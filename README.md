@@ -53,6 +53,8 @@ For the iPad, the iPhone and the Apple TV, see [Install](#install).
 | **More options** | stun punch and executions on anyone, fast loading, continuing the last save, a mods folder, saves shared through iCloud Drive | the same |
 | **Controls** | keyboard and mouse, controllers | touch controls, controllers, keyboard |
 
+**Touch controls:** on the iPad or iPhone, use the on-screen left and right analog sticks and the four-way D-pad. Tap the gear button in the top-right corner to edit the touch layout: drag a button to move it, tap it to select it, then adjust its size and opacity with the sliders. Tap the check mark to finish. Layout changes are saved on the device separately for on-foot, vehicle and menu controls.
+
 The iPad's build also runs on an iPhone (experimental): the same, at the
 phone's own wide resolutions, played with a controller or a keyboard (the
 iPad's touch controls are there too, but small on a phone).
