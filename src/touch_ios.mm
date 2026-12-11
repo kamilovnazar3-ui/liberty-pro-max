@@ -125,7 +125,7 @@ bool RealPad() {
 
 @implementation GtaivTouchView {
   struct Track {
-    int button = -1;  // index in the layout; else the stick (left) or the camera (right)
+    int button = -1;  // index in the active touch layout; otherwise a virtual stick
     bool left = false;
     bool right = false;
     CGPoint start{}, at{}, last{};
@@ -151,7 +151,7 @@ bool RealPad() {
     _layout = -1;
     _ring = [self circle:NO];
     _knob = [self circle:NO];
-    _ring.hidden = _knob.hidden = YES;
+    _ring.hidden = _knob.hidden = _rightRing.hidden = _rightKnob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
     _rightRing = [self circle:NO];
@@ -232,6 +232,7 @@ bool RealPad() {
   [_buttons removeAllObjects];
   _layout = layout;
   _laidOutFor = self.bounds.size;
+  _selectedButton = -1;
   [self loadCustomButtons];
   for (const Def& d : kLayouts[layout]) {
     UIView* v = [self circle:d.main];
@@ -279,9 +280,8 @@ bool RealPad() {
     const CGPoint p = [touch locationInView:self];
     Track t;
     t.start = t.at = t.last = p;
-    for (size_t i = 0; i < layout.size(); i++) {
-      const CGPoint c = [self place:layout[i]];
-      if (std::hypot(p.x - c.x, p.y - c.y) <= [self radius:layout[i]] * 1.1) t.button = int(i);
+    for (size_t i = 0; i < _buttons.count; i++) {
+      if (CGRectContainsPoint(CGRectInset(_buttons[i].frame, -8, -8), p)) t.button = int(i);
     }
     if(_editing){NSInteger hit=-1;for(NSUInteger i=0;i<_buttons.count;++i)if(CGRectContainsPoint(CGRectInset(_buttons[i].frame,-18,-18),p))hit=(NSInteger)i;t.button=(int)hit;if(hit>=0)[self selectEditorButton:hit];_tracks[(__bridge void*)touch]=t;continue;}
     t.left=t.button<0&&p.x<self.bounds.size.width/2;t.right=t.button<0&&!t.left;
