@@ -152,7 +152,7 @@ bool RealPad() {
     _layout = -1;
     _ring = [self circle:NO];
     _knob = [self circle:NO];
-    _ring.hidden = _knob.hidden = _rightRing.hidden = _rightKnob.hidden = YES;
+    _ring.hidden = _knob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
     _rightRing = [self circle:NO];
@@ -228,7 +228,7 @@ bool RealPad() {
 - (void)showLayout:(int)layout {
   [self releaseAll];
   _tracks.clear();
-  _ring.hidden = _knob.hidden = YES;
+  _ring.hidden = _knob.hidden = _rightRing.hidden = _rightKnob.hidden = YES;
   for (UIView* v in _buttons) [v removeFromSuperview];
   [_buttons removeAllObjects];
   _layout = layout;
