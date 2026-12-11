@@ -49,6 +49,7 @@ const std::vector<Def> kLayouts[3] = {
      {"Reload", 1890, 470, 85, B, false},
      {"Crouch", 1880, 240, 75, LS, false},
      {"Weapon", 1640, 150, 70, RIGHT, false},
+     {"D-pad ↑", 250, 1500, 58, UP, false},
      {"D-pad ↓", 250, 1740, 58, DOWN, false},
      {"D-pad ←", 130, 1620, 58, LEFT, false},
      {"D-pad →", 370, 1620, 58, RIGHT, false},
