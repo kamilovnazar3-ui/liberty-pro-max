@@ -1,0 +1,35 @@
+name: iOS touch controls syntax check
+
+on:
+  push:
+    branches: [xbox-controller-ci]
+    paths:
+      - "src/touch_ios.mm"
+      - ".github/workflows/touch-controls.yml"
+  pull_request:
+    paths:
+      - "src/touch_ios.mm"
+      - ".github/workflows/touch-controls.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-touch-controls:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL3 headers
+        run: brew install sdl3
+      - name: Check Objective-C++ against the iOS SDK
+        shell: bash
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SDL_PREFIX="$(brew --prefix sdl3)"
+          xcrun --sdk iphoneos clang++ \
+            -target arm64-apple-ios17.0 \
+            -isysroot "$SDK" \
+            -fobjc-arc -std=c++20 -fsyntax-only \
+            -I"$SDL_PREFIX/include" \
+            src/touch_ios.mm
