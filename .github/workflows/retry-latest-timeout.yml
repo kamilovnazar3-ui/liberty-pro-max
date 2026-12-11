@@ -1,0 +1,62 @@
+name: Retry latest timed-out build
+
+on:
+  workflow_run:
+    workflows:
+      - iOS touch controls syntax check
+      - Build signed iOS IPA
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-latest:
+    if: >-
+      (github.event.workflow_run.conclusion == 'cancelled' ||
+       github.event.workflow_run.conclusion == 'timed_out' ||
+       github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retry only timed-out jobs from the latest run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Do not retry an older run if a newer build has already started.
+          latest="$(gh api "repos/$REPOSITORY/actions/workflows/$WORKFLOW_ID/runs?branch=$HEAD_BRANCH&per_page=1")"
+          latest_id="$(jq -r '.workflow_runs[0].id // empty' <<<"$latest")"
+          latest_sha="$(jq -r '.workflow_runs[0].head_sha // empty' <<<"$latest")"
+
+          if [[ "$latest_id" != "$RUN_ID" || "$latest_sha" != "$HEAD_SHA" ]]; then
+            echo "Skipping: this is not the latest run for this workflow and branch."
+            exit 0
+          fi
+
+          jobs="$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100")"
+          mapfile -t retry_ids < <(
+            jq -r '.jobs[]
+              | select(.conclusion == "cancelled" or .conclusion == "timed_out")
+              | .id' <<<"$jobs"
+          )
+
+          if (( ${#retry_ids[@]} == 0 )); then
+            echo "No timed-out or cancelled jobs to retry."
+            exit 0
+          fi
+
+          echo "Retrying attempt $((RUN_ATTEMPT + 1)) of at most 3 for latest run $RUN_ID."
+          for job_id in "${retry_ids[@]}"; do
+            gh api --method POST "repos/$REPOSITORY/actions/jobs/$job_id/rerun"
+          done
