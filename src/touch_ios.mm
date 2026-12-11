@@ -198,7 +198,7 @@ bool RealPad() {
   return d.r / 2 * std::min(s.width / 1366, s.height / 1024);
 }
 
-- (void)layoutSubviews { [super layoutSubviews]; _editToggle.frame=CGRectMake(self.bounds.size.width-58,12,46,46); _editPanel.frame=CGRectMake(MAX(8,self.bounds.size.width-270),64,260,76); }
+- (void)layoutSubviews { [super layoutSubviews]; _editToggle.frame=CGRectMake((self.bounds.size.width-46)/2,12,46,46); _editPanel.frame=CGRectMake((self.bounds.size.width-260)/2,64,260,76); }
 - (NSString*)customizationKey { return [NSString stringWithFormat:@"GTAIVTouchLayoutV1.%d",_layout]; }
 - (void)loadCustomButtons {
   [_customButtons removeAllObjects]; NSArray* saved=[NSUserDefaults.standardUserDefaults arrayForKey:[self customizationKey]];
