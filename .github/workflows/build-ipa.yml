@@ -23,6 +23,7 @@ jobs:
       BUILD: ${{ github.workspace }}/out/apple/build-ios
       PREFIX: ${{ github.workspace }}/out/apple/prefix-ios
       ICONS: ${{ github.workspace }}/out/icons
+      OUT: ${{ github.workspace }}/out
     steps:
       - name: Check required repository configuration
         shell: bash
