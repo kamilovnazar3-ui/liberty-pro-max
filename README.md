@@ -131,3 +131,8 @@ It will be taken down on request, without dispute.
 ## License
 
 GPL-3.0 (see `LICENSE`), as several fixes follow FusionFix's code.
+
+
+## Build a signed iOS IPA on GitHub
+
+See [the GitHub Actions IPA build guide](docs/github-ipa-build.md) for the private macOS runner, local game folder, Apple signing setup, and artifact download steps.
