@@ -266,7 +266,9 @@ bool RealPad() {
   for (const auto& [t, track] : _tracks)
     if (track.button >= 0 && layout[track.button].press == layout[button].press) held = true;
   [self set:layout[button].press down:held];
-  _buttons[button].alpha = down ? 0.75 : 0.4;
+  const CGFloat baseAlpha = _customButtons && button < (int)_customButtons.count
+      ? [_customButtons[(NSUInteger)button][@"alpha"] doubleValue] : 0.4;
+  _buttons[button].alpha = down ? std::min<CGFloat>(1.0, baseAlpha + 0.25) : baseAlpha;
 }
 
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
