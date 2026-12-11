@@ -127,6 +127,7 @@ bool RealPad() {
   struct Track {
     int button = -1;  // index in the layout; else the stick (left) or the camera (right)
     bool left = false;
+    bool right = false;
     CGPoint start{}, at{}, last{};
   };
   std::unordered_map<void*, Track> _tracks;
@@ -134,6 +135,8 @@ bool RealPad() {
   int _layout;
   UIView* _ring;
   UIView* _knob;
+  UIView* _rightRing;
+  UIView* _rightKnob;
   CGSize _laidOutFor;
   CGFloat _lookX, _lookY;
   CFTimeInterval _lastTick;
@@ -151,6 +154,11 @@ bool RealPad() {
     _ring.hidden = _knob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
+    _rightRing = [self circle:NO];
+    _rightKnob = [self circle:NO];
+    _rightRing.hidden = _rightKnob.hidden = YES;
+    [self addSubview:_rightRing];
+    [self addSubview:_rightKnob];
   }
   return self;
 }
@@ -237,6 +245,7 @@ bool RealPad() {
       if (std::hypot(p.x - c.x, p.y - c.y) <= [self radius:layout[i]] * 1.1) t.button = int(i);
     }
     t.left = t.button < 0 && p.x < self.bounds.size.width / 2;
+    t.right = t.button < 0 && !t.left;
     _tracks[(__bridge void*)touch] = t;
     if (t.button >= 0) {
       [self press:t.button down:true];
@@ -257,16 +266,25 @@ bool RealPad() {
     if (it == _tracks.end()) continue;
     Track& t = it->second;
     t.at = [touch locationInView:self];
-    if (t.left && g_pad) {
+    if ((t.left || t.right) && g_pad) {
       CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
       const CGFloat len = std::hypot(dx, dy);
       if (len > kStickRadius) {
         dx *= kStickRadius / len;
         dy *= kStickRadius / len;
       }
-      _knob.center = CGPointMake(t.start.x + dx, t.start.y + dy);
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, Axis(dx / kStickRadius));
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, Axis(dy / kStickRadius));
+      UIView* knob = t.left ? _knob : _rightKnob;
+      if (t.right && _rightRing.hidden) {
+        _rightRing.frame = CGRectMake(t.start.x-kStickRadius,t.start.y-kStickRadius,2*kStickRadius,2*kStickRadius);
+        _rightRing.layer.cornerRadius = kStickRadius;
+        _rightKnob.bounds = CGRectMake(0,0,90,90);
+        _rightKnob.layer.cornerRadius = 45;
+        _rightKnob.center = t.start;
+        _rightRing.hidden = _rightKnob.hidden = NO;
+      }
+      knob.center = CGPointMake(t.start.x + dx, t.start.y + dy);
+      SDL_SetJoystickVirtualAxis(g_pad, t.left ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX, Axis(dx / kStickRadius));
+      SDL_SetJoystickVirtualAxis(g_pad, t.left ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY, Axis(dy / kStickRadius));
     }
   }
 }
@@ -279,11 +297,13 @@ bool RealPad() {
     _tracks.erase(it);
     if (t.button >= 0) {
       [self press:t.button down:false];
-    } else if (t.left) {
-      _ring.hidden = _knob.hidden = YES;
+    } else if (t.left || t.right) {
+      UIView* ring = t.left ? _ring : _rightRing;
+      UIView* knob = t.left ? _knob : _rightKnob;
+      ring.hidden = knob.hidden = YES;
       if (g_pad) {
-        SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, 0);
-        SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, 0);
+        SDL_SetJoystickVirtualAxis(g_pad, t.left ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX, 0);
+        SDL_SetJoystickVirtualAxis(g_pad, t.left ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY, 0);
       }
     }
   }
