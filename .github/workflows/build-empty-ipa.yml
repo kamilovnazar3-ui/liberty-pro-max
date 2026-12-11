@@ -109,6 +109,9 @@ jobs:
           APP_ID="$(cat "$RUNNER_TEMP/appid.txt")"
           BUNDLE_ID="${APP_ID#*.}"
           [[ "$BUNDLE_ID" != "$APP_ID" && -n "$BUNDLE_ID" ]] || { echo "::error::Provisioning profile has no usable application identifier."; exit 1; }
+          if [[ "$BUNDLE_ID" == "*" ]]; then BUNDLE_ID="com.liberty.promax.empty"; fi
+          TEAM_ID="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.team-identifier' "$RUNNER_TEMP/profile.plist")"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
           echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
           echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           echo "PROFILE_PLIST=$RUNNER_TEMP/profile.plist" >> "$GITHUB_ENV"
@@ -144,6 +147,16 @@ jobs:
           [[ -n "$SIGN_ID" ]] || { echo "::error::No Apple signing identity found in the supplied certificate."; exit 1; }
 
           /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$PROFILE_PLIST" > "$RUNNER_TEMP/entitlements.plist"
+          /usr/bin/python3 - "$RUNNER_TEMP/entitlements.plist" "$TEAM_ID" "$BUNDLE_ID" <<'PY'
+          import plistlib, sys
+          path, team, bundle = sys.argv[1:]
+          with open(path, "rb") as f:
+              entitlements = plistlib.load(f)
+          entitlements["application-identifier"] = f"{team}.{bundle}"
+          entitlements["com.apple.developer.team-identifier"] = team
+          with open(path, "wb") as f:
+              plistlib.dump(entitlements, f)
+          PY
           codesign --force --sign "$SIGN_ID" --entitlements "$RUNNER_TEMP/entitlements.plist" --generate-entitlement-der --timestamp=none "$APP"
           codesign --verify --strict "$APP"
 
