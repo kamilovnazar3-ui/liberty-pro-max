@@ -6,6 +6,7 @@ on:
     paths:
       - "src/touch_ios.mm"
       - ".github/workflows/touch-controls.yml"
+      - ".github/workflows/build-ipa.yml"
   pull_request:
     paths:
       - "src/touch_ios.mm"
