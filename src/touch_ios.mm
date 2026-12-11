@@ -1,9 +1,10 @@
 // Touch controls on the iPad: an overlay on the game's view that drives a
 // virtual gamepad, which the game reads like any other (xinput.cpp). One
 // layout on foot, one in a vehicle, one in the menus (bench.cpp says which).
-// The left half of the screen is a stick that appears under the finger, the
-// right half moves the camera, the rest are buttons. A real controller hides
-// it all and takes the virtual one's place; GTAIV_TOUCH=0 turns it off.
+// Floating analog sticks, a four-way D-pad and context-sensitive buttons
+// drive an SDL virtual gamepad. The on-screen editor saves each layout's
+// button positions, sizes and opacity in device preferences. A real controller
+// hides the overlay; GTAIV_TOUCH=0 turns touch controls off.
 
 #import <UIKit/UIKit.h>
 
