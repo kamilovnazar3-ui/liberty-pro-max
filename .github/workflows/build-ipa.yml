@@ -39,12 +39,25 @@ jobs:
         shell: bash
         env:
           DROPBOX_ACCESS_TOKEN: ${{ secrets.DROPBOX_ACCESS_TOKEN }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$DROPBOX_ACCESS_TOKEN" || {
-            echo "::error::Add the DROPBOX_ACCESS_TOKEN repository secret before running this workflow."
+          # Prefer an offline refresh token so builds do not depend on a
+          # short-lived Dropbox access token expiring between runs.
+          if [[ -n "$DROPBOX_REFRESH_TOKEN" && -n "$DROPBOX_APP_KEY" && -n "$DROPBOX_APP_SECRET" ]]; then
+            token_response="$(curl --fail --silent --show-error --retry 3 \
+              -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
+              --data-urlencode "grant_type=refresh_token" \
+              --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
+              https://api.dropbox.com/oauth2/token)"
+            DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$token_response")"
+          fi
+          if [[ -z "$DROPBOX_ACCESS_TOKEN" ]]; then
+            echo "::error::Set DROPBOX_REFRESH_TOKEN, DROPBOX_APP_KEY and DROPBOX_APP_SECRET (recommended), or a valid DROPBOX_ACCESS_TOKEN repository secret."
             exit 1
-          }
+          fi
           mkdir -p "$RUNNER_TEMP/gtaiv-game"
           response="$RUNNER_TEMP/dropbox-response"
           http_code="$(curl --silent --show-error --retry 3 \
