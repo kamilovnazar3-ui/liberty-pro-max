@@ -191,6 +191,12 @@ bool RealPad() {
 
 - (void)toggleEditing {
   _editing = !_editing;
+  // Do not leave a virtual stick, trigger, or camera axis held when switching
+  // between gameplay and layout editing.
+  [self releaseAll];
+  _tracks.clear();
+  _ring.hidden = _knob.hidden = YES;
+  _lookX = _lookY = 0;
   [_editToggle setTitle:(_editing ? @"Done" : @"Edit controls") forState:UIControlStateNormal];
   _smaller.hidden = _larger.hidden = !_editing;
   for (UIView* v in _buttons) v.layer.borderColor = (_editing ? UIColor.systemYellowColor : UIColor.whiteColor).CGColor;
@@ -398,6 +404,15 @@ bool RealPad() {
 - (void)tick {
   const int want = g_context.load();
   if (want != _layout || !CGSizeEqualToSize(_laidOutFor, self.bounds.size)) [self showLayout:want];
+  if (_editing) {
+    // Editing touches are positional only; never let the camera consume them.
+    _lookX = _lookY = 0;
+    if (g_pad) {
+      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTX, 0);
+      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTY, 0);
+    }
+    return;
+  }
   const CFTimeInterval now = CACurrentMediaTime();
   const CGFloat dt = _lastTick > 0 ? std::max<CGFloat>(now - _lastTick, 1.0 / 240) : 1.0 / 60;
   _lastTick = now;
