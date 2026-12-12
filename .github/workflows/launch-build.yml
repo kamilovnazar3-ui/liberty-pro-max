@@ -67,6 +67,10 @@ jobs:
                 echo "Build run: $url"
                 echo "Build status: $status; conclusion: ${conclusion:-pending}"
 
+                if [[ "$status" == "in_progress" ]]; then
+                  echo "A macOS runner has started the real build. Follow the run here: $url"
+                  exit 0
+                fi
                 if [[ "$status" == "completed" ]]; then
                   if [[ "$conclusion" == "success" ]]; then
                     echo "Real iOS IPA build completed successfully."
