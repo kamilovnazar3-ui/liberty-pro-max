@@ -461,7 +461,7 @@ bool RealPad() {
   [presenter presentViewController:menu animated:YES completion:nil];
 }
 
-- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }
+- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }
 
 - (UIView*)circle:(BOOL)main {
   UIView* v = [UIView new];
