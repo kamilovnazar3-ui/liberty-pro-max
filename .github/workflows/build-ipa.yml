@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build-ipa:
     # GitHub-hosted Apple-Silicon runner (no personal/self-hosted Mac required).
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 360
     env:
       GTAIV_GAME_DIR: ${{ runner.temp }}/gtaiv
