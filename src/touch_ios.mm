@@ -143,6 +143,10 @@ bool RealPad() {
   CFTimeInterval _lastTick;
   BOOL _editing;
   CGFloat _stickRadius;
+  CGFloat _lookSensitivity;
+  UIButton* _sensDown;
+  UIButton* _sensUp;
+  UILabel* _sensLabel;
   NSInteger _selectedButton;
   UIButton* _editToggle;
   UIButton* _smaller;
@@ -160,6 +164,8 @@ bool RealPad() {
     _knob = [self circle:NO];
     _stickRadius = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchStickRadius"];
     if (_stickRadius < 24 || _stickRadius > 140) _stickRadius = kDefaultStickRadius;
+    _lookSensitivity = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchLookSensitivity"];
+    if (_lookSensitivity < 1 || _lookSensitivity > 30) _lookSensitivity = 1;
     _ring.hidden = _knob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
@@ -189,8 +195,49 @@ bool RealPad() {
     _larger.frame = CGRectMake(184, 12, 42, 38);
     [_smaller addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
     [_larger addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
+
+    _sensDown = [UIButton buttonWithType:UIButtonTypeSystem];
+    _sensUp = [UIButton buttonWithType:UIButtonTypeSystem];
+    _sensLabel = [UILabel new];
+    [_sensDown setTitle:@"−" forState:UIControlStateNormal];
+    [_sensUp setTitle:@"+" forState:UIControlStateNormal];
+    for (UIButton* b in @[_sensDown, _sensUp]) {
+      b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
+      [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+      b.titleLabel.font = [UIFont boldSystemFontOfSize:24];
+      b.layer.cornerRadius = 9;
+      [self addSubview:b];
+    }
+    _sensLabel.textColor = UIColor.whiteColor;
+    _sensLabel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
+    _sensLabel.textAlignment = NSTextAlignmentCenter;
+    _sensLabel.font = [UIFont boldSystemFontOfSize:13];
+    _sensLabel.layer.cornerRadius = 8;
+    _sensLabel.clipsToBounds = YES;
+    [self addSubview:_sensLabel];
+    [_sensDown addTarget:self action:@selector(changeLookSensitivity:) forControlEvents:UIControlEventTouchUpInside];
+    [_sensUp addTarget:self action:@selector(changeLookSensitivity:) forControlEvents:UIControlEventTouchUpInside];
+    [self updateSensitivityLabel];
   }
   return self;
+}
+
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  const CGFloat right = CGRectGetWidth(self.bounds) - 12;
+  _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
+  _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
+  _sensDown.frame = CGRectMake(right - 42 - 6 - 54 - 6 - 42, 12, 42, 38);
+}
+
+- (void)updateSensitivityLabel {
+  _sensLabel.text = [NSString stringWithFormat:@"%.0fx", _lookSensitivity];
+}
+
+- (void)changeLookSensitivity:(UIButton*)sender {
+  _lookSensitivity = std::clamp<CGFloat>(_lookSensitivity + (sender == _sensUp ? 1 : -1), 1, 30);
+  [[NSUserDefaults standardUserDefaults] setDouble:_lookSensitivity forKey:@"GtaivTouchLookSensitivity"];
+  [self updateSensitivityLabel];
 }
 
 - (void)toggleEditing {
@@ -462,8 +509,9 @@ bool RealPad() {
     t.last = t.at;
   }
   const CGFloat ease = 1 - std::pow(0.5, dt * 60);  // a half each 60th of a second
-  _lookX += (dx / (kLookFullSpeed * dt) - _lookX) * ease;
-  _lookY += (dy / (kLookFullSpeed * dt) - _lookY) * ease;
+  const CGFloat sensitivity = _lookSensitivity;  // 1x–30x multiplies the actual camera input
+  _lookX += ((dx * sensitivity) / (kLookFullSpeed * dt) - _lookX) * ease;
+  _lookY += ((dy * sensitivity) / (kLookFullSpeed * dt) - _lookY) * ease;
   if (g_pad) {
     SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTX, Axis(_lookX));
     SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTY, Axis(_lookY));
