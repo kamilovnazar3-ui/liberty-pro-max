@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -355,7 +356,7 @@ bool RealPad() {
   _selectedButton = -1;
   _laidOutFor = self.bounds.size;
   _defs=kLayouts[layout]; NSArray* savedLayout=[[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
-  if(savedLayout){ _restoredLabels=[NSMutableArray array]; std::vector<Def> restored; for(NSDictionary* item in savedLayout){ NSString* label=item[@"label"]; if(![label isKindOfClass:NSString.class]) continue; [_restoredLabels addObject:label]; NSString* kept=_restoredLabels.lastObject; restored.push_back({kept.UTF8String,0,0,0,[item[@"press"] intValue],[item[@"main"] boolValue]}); } if(!restored.empty()) _defs=std::move(restored); }
+  if(savedLayout){ _restoredLabels=[NSMutableArray array]; std::vector<Def> restored; for(NSDictionary* item in savedLayout){ NSString* label=item[@"label"]; if(![label isKindOfClass:NSString.class]) continue; [_restoredLabels addObject:label]; NSString* kept=_restoredLabels.lastObject; restored.push_back({kept.UTF8String,0,0,0,[item[@"press"] intValue],[item[@"main"] boolValue]}); } _defs=std::move(restored); }
   for(NSUInteger defIndex=0;defIndex<_defs.size();defIndex++){ const Def& d=_defs[defIndex];
     UIView* v = [self circle:d.main];
     const CGFloat r = [self radius:d];
