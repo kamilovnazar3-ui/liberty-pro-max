@@ -2,11 +2,6 @@ name: Build Liberty Pro Max iOS IPA
 
 on:
   workflow_dispatch:
-    inputs:
-      game_exe_url:
-        description: "Direct HTTPS download URL for your own unmodified GTA IV 1.0.8.0 GTAIV.exe"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -35,17 +30,25 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           brew install cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python
 
-      - name: Download and verify the user's GTA IV executable
+      - name: Download and verify the user's GTA IV executable from Dropbox
         shell: bash
         env:
-          GAME_EXE_URL: ${{ inputs.game_exe_url }}
+          DROPBOX_ACCESS_TOKEN: ${{ secrets.DROPBOX_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "$DROPBOX_ACCESS_TOKEN" || {
+            echo "::error::Add the DROPBOX_ACCESS_TOKEN repository secret before running this workflow."
+            exit 1
+          }
           mkdir -p "$RUNNER_TEMP/gtaiv-game"
-          curl --fail --location --silent --show-error --retry 3 \
-            "$GAME_EXE_URL" -o "$RUNNER_TEMP/gtaiv-game/GTAIV.exe"
+          curl --fail --silent --show-error --retry 3 \
+            -X POST \
+            -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+            -H 'Dropbox-API-Arg: {"path":"/GTAIV.exe"}' \
+            https://content.dropboxapi.com/2/files/download \
+            -o "$RUNNER_TEMP/gtaiv-game/GTAIV.exe"
           echo "GTAIV_GAME_DIR=$RUNNER_TEMP/gtaiv-game" >> "$GITHUB_ENV"
-          echo "Downloaded GTAIV.exe; tools/lift.sh will verify its required SHA-256."
+          echo "Downloaded GTAIV.exe from Dropbox; tools/lift.sh will verify its required SHA-256."
 
       - name: Fetch the pinned x86recomp source
         shell: bash
