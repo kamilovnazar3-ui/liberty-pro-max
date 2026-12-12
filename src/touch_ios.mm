@@ -133,6 +133,7 @@ bool RealPad() {
 }  // namespace
 
 @interface GtaivTouchView : UIView
+- (void)suspendForRealController;
 @end
 
 @implementation GtaivTouchView {
