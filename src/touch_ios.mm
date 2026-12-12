@@ -325,9 +325,13 @@ bool RealPad() {
       _tracks[(__bridge void*)touch] = t;
       continue;
     }
-    for (size_t i = 0; i < layout.size(); i++) {
-      const CGPoint c = [self place:layout[i]];
-      if (std::hypot(p.x - c.x, p.y - c.y) <= [self radius:layout[i]] * 1.1) t.button = int(i);
+    // Hit-test the actual rendered button frames, not the default layout
+    // coordinates. This keeps moved and resized controls interactive after
+    // the user's layout has been restored from preferences.
+    for (NSUInteger i = 0; i < _buttons.count; i++) {
+      UIView* v = _buttons[i];
+      if (std::hypot(p.x - v.center.x, p.y - v.center.y) <= v.bounds.size.width * 0.55)
+        t.button = (int)i;
     }
     t.left = t.button < 0 && p.x < self.bounds.size.width / 2;
     _tracks[(__bridge void*)touch] = t;
