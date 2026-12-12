@@ -1,0 +1,32 @@
+name: Check iOS touch controls
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/touch_ios.mm"
+      - ".github/workflows/check-touch-ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  objcxx-syntax:
+    runs-on: macos-26
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install SDL3 headers
+        run: brew install sdl3
+      - name: Compile-check native iOS touch controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SDL_PREFIX="$(brew --prefix sdl3)"
+          xcrun --sdk iphoneos clang++ \
+            -target arm64-apple-ios17.0 \
+            -isysroot "$SDK" \
+            -std=c++20 -fobjc-arc -fsyntax-only \
+            -I"$SDL_PREFIX/include" \
+            src/touch_ios.mm
