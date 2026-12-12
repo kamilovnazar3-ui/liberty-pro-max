@@ -129,3 +129,20 @@ It will be taken down on request, without dispute.
 ## License
 
 GPL-3.0 (see `LICENSE`), as several fixes follow FusionFix's code.
+
+
+## Cloud iOS IPA build (GitHub Actions)
+
+The repository's `.github/workflows/build-ipa.yml` builds on GitHub-hosted Apple Silicon (`macos-26`); a personal or self-hosted Mac is not required. Run it from **Actions → Build signed iOS IPA → Run workflow** after configuring these repository secrets:
+
+| Secret | Value |
+|---|---|
+| `GTAIV_EXE_URL` | Private direct-download HTTPS URL that returns your own `GTAIV.exe` (not a web preview/login page). |
+| `GTAIV_EXE_DOWNLOAD_TOKEN` | Optional bearer token if the download host requires one. |
+| `APPLE_CERTIFICATE_P12_BASE64` | Base64-encoded Apple signing `.p12` certificate. |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for that `.p12`. |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded iOS provisioning profile matching the certificate, App ID, and device. |
+
+The workflow downloads only `GTAIV.exe`, verifies its SHA-256 against the supported 1.0.8.0 executable, runs the lifter, and deletes the downloaded executable at job cleanup. It does not download the rest of the game. The IPA contains the compiled app/runtime, not `GTAIV.exe` or the game's `pc/textures` assets. The game data itself must be supplied separately on the device as described above.
+
+The provisioning profile must grant the entitlements declared in `port/ios/LibertyProMax.entitlements` (Extended Virtual Addressing and Increased Memory Limit) and match the signing certificate. A generic/free provisioning profile will not provide those capabilities.
