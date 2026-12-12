@@ -131,6 +131,7 @@ bool RealPad() {
     int button = -1;  // index in the layout; else the stick (left) or the camera (right)
     bool left = false;
     CGPoint start{}, at{}, last{};
+    CGPoint buttonOffset{};
   };
   std::unordered_map<void*, Track> _tracks;
   NSMutableArray<UIView*>* _buttons;
@@ -320,6 +321,8 @@ bool RealPad() {
       }
       if (t.button >= 0) {
         _selectedButton = t.button;
+        t.buttonOffset = CGPointMake(_buttons[t.button].center.x - p.x,
+                                     _buttons[t.button].center.y - p.y);
         _buttons[t.button].alpha = 0.9;
       }
       _tracks[(__bridge void*)touch] = t;
@@ -360,8 +363,8 @@ bool RealPad() {
         const CGFloat halfW = v.bounds.size.width / 2;
         const CGFloat halfH = v.bounds.size.height / 2;
         v.center = CGPointMake(
-            std::clamp(t.at.x, halfW, std::max(halfW, self.bounds.size.width - halfW)),
-            std::clamp(t.at.y, halfH, std::max(halfH, self.bounds.size.height - halfH)));
+            std::clamp(t.at.x + t.buttonOffset.x, halfW, std::max(halfW, self.bounds.size.width - halfW)),
+            std::clamp(t.at.y + t.buttonOffset.y, halfH, std::max(halfH, self.bounds.size.height - halfH)));
         [self saveButton:t.button];
       }
       continue;  // never forward edit-mode touches to the game controls
