@@ -131,6 +131,7 @@ bool RealPad() {
   struct Track {
     int button = -1;  // index in the layout; else the stick (left) or the camera (right)
     bool left = false;
+    bool right = false;
     CGPoint start{}, at{}, last{};
     CGPoint buttonOffset{};
   };
@@ -141,6 +142,8 @@ bool RealPad() {
   int _layout;
   UIView* _ring;
   UIView* _knob;
+  UIView* _lookRing;
+  UIView* _lookKnob;
   CGSize _laidOutFor;
   CGFloat _lookX, _lookY;
   CFTimeInterval _lastTick;
@@ -174,6 +177,13 @@ bool RealPad() {
     _ring.hidden = _knob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
+    _lookRing = [self circle:NO];
+    _lookKnob = [self circle:NO];
+    _lookRing.alpha = 0.28;
+    _lookKnob.alpha = 0.62;
+    _lookRing.hidden = _lookKnob.hidden = YES;
+    [self addSubview:_lookRing];
+    [self addSubview:_lookKnob];
     _selectedButton = -1;
     _editToggle = [UIButton buttonWithType:UIButtonTypeSystem];
     [_editToggle setTitle:@"Edit controls" forState:UIControlStateNormal];
@@ -401,6 +411,7 @@ bool RealPad() {
   [self releaseAll];
   _tracks.clear();
   _ring.hidden = _knob.hidden = YES;
+  _lookRing.hidden = _lookKnob.hidden = YES;
   for (UIView* v in _buttons) [v removeFromSuperview];
   [_buttons removeAllObjects];
   _layout = layout;
@@ -499,6 +510,7 @@ bool RealPad() {
         t.button = (int)i;
     }
     t.left = t.button < 0 && p.x < self.bounds.size.width / 2;
+    t.right = t.button < 0 && !t.left;
     _tracks[(__bridge void*)touch] = t;
     if (t.button >= 0) {
       [self press:t.button down:true];
@@ -510,6 +522,15 @@ bool RealPad() {
       _knob.layer.cornerRadius = knobSide / 2;
       _knob.center = p;
       _ring.hidden = _knob.hidden = NO;
+    } else if (t.right) {
+      _lookRing.bounds = CGRectMake(0, 0, _stickRadius * 2, _stickRadius * 2);
+      _lookRing.center = p;
+      _lookRing.layer.cornerRadius = _stickRadius;
+      const CGFloat knobSide = _stickRadius * 0.7;
+      _lookKnob.bounds = CGRectMake(0, 0, knobSide, knobSide);
+      _lookKnob.center = p;
+      _lookKnob.layer.cornerRadius = knobSide / 2;
+      _lookRing.hidden = _lookKnob.hidden = NO;
     }
   }
 }
@@ -531,6 +552,12 @@ bool RealPad() {
         [self saveButton:t.button];
       }
       continue;  // never forward edit-mode touches to the game controls
+    }
+    if (t.right) {
+      CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
+      const CGFloat len = std::hypot(dx, dy);
+      if (len > _stickRadius) { dx *= _stickRadius / len; dy *= _stickRadius / len; }
+      _lookKnob.center = CGPointMake(t.start.x + dx, t.start.y + dy);
     }
     if (t.left && g_pad) {
       CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
@@ -565,6 +592,10 @@ bool RealPad() {
         SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, 0);
         SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, 0);
       }
+    } else if (t.right) {
+      bool anotherRightTouch = false;
+      for (const auto& entry : _tracks) anotherRightTouch = anotherRightTouch || entry.second.right;
+      if (!anotherRightTouch) _lookRing.hidden = _lookKnob.hidden = YES;
     }
   }
 }
@@ -592,7 +623,7 @@ bool RealPad() {
   _lastTick = now;
   CGFloat dx = 0, dy = 0;
   for (auto& [key, t] : _tracks) {
-    if (t.button >= 0 || t.left) continue;
+    if (t.button >= 0 || t.left || !t.right) continue;
     dx += t.at.x - t.last.x;
     dy += t.at.y - t.last.y;
     t.last = t.at;
