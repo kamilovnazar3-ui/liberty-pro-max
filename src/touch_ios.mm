@@ -488,6 +488,14 @@ bool RealPad() {
   for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) SDL_SetJoystickVirtualAxis(g_pad, i, 0);
 }
 
+- (void)suspendForRealController {
+  [self releaseAll];
+  _tracks.clear();
+  _ring.hidden = _knob.hidden = YES;
+  _lookRing.hidden = _lookKnob.hidden = YES;
+  _lookX = _lookY = 0;
+}
+
 - (void)showLayout:(int)layout {
   [self releaseAll];
   _tracks.clear();
@@ -736,8 +744,12 @@ bool RealPad() {
   if (!(SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO)) return;
   if (!(SDL_WasInit(SDL_INIT_GAMEPAD) & SDL_INIT_GAMEPAD)) return;  // (the game's first look at pads)
   const bool real = RealPad();
-  if (real) DetachPad();
-  else AttachPad();
+  if (real) {
+    if (self.view) [self.view suspendForRealController];
+    DetachPad();
+  } else {
+    AttachPad();
+  }
   if (!self.view) {
     UIWindow* window = nil;
     for (UIScene* scene in UIApplication.sharedApplication.connectedScenes)
