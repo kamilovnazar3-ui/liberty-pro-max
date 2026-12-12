@@ -1,13 +1,18 @@
-name: Build signed iOS IPA
+name: Build Liberty Pro Max iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      game_exe_url:
+        description: 'Private direct HTTPS download URL for your own GTAIV.exe (1.0.8.0)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: signed-ios-ipa
+  group: liberty-ios-ipa
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +23,7 @@ jobs:
     env:
       GTAIV_GAME_DIR: ${{ runner.temp }}/gtaiv
       GTAIV_APPLE_BUILD: ${{ github.workspace }}/out/apple
-      PROFILE: ${{ github.workspace }}/out/apple/profiles/libertypromax.mobileprovision
+      PROFILE: ''
       BUILD: ${{ github.workspace }}/out/apple/build-ios
       PREFIX: ${{ github.workspace }}/out/apple/prefix-ios
       ICONS: ${{ github.workspace }}/out/icons
@@ -27,26 +32,6 @@ jobs:
       MAKEFLAGS: -j2
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check required repository secrets
-        shell: bash
-        env:
-          GAME_URL: ${{ secrets.GTAIV_EXE_URL }}
-          GAME_TOKEN: ${{ secrets.GTAIV_EXE_DOWNLOAD_TOKEN }}
-          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          PROFILE_DATA: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
-        run: |
-          set -euo pipefail
-          [[ -n "$GAME_URL" ]] || {
-            echo "::error::Add the secret GTAIV_EXE_URL with a private direct-download URL for your own GTAIV.exe."
-            exit 1
-          }
-          [[ -n "$CERTIFICATE" && -n "$CERTIFICATE_PASSWORD" && -n "$PROFILE_DATA" ]] || {
-            echo "::error::Add APPLE_CERTIFICATE_P12_BASE64, APPLE_CERTIFICATE_PASSWORD and IOS_PROVISIONING_PROFILE_BASE64 secrets."
-            exit 1
-          }
-          if [[ -n "$GAME_TOKEN" ]]; then echo "Private game download token configured."; fi
 
       - name: Verify cloud Apple-Silicon build environment
         shell: bash
@@ -64,19 +49,12 @@ jobs:
       - name: Download and verify the user's GTA IV executable
         shell: bash
         env:
-          GAME_URL: ${{ secrets.GTAIV_EXE_URL }}
-          GAME_TOKEN: ${{ secrets.GTAIV_EXE_DOWNLOAD_TOKEN }}
+          GAME_URL: ${{ inputs.game_exe_url }}
         run: |
           set -euo pipefail
           mkdir -p "$GTAIV_GAME_DIR"
-          if [[ -n "$GAME_TOKEN" ]]; then
-            curl --fail --location --retry 3 --silent --show-error \
-              -H "Authorization: Bearer $GAME_TOKEN" "$GAME_URL" \
-              -o "$GTAIV_GAME_DIR/GTAIV.exe"
-          else
-            curl --fail --location --retry 3 --silent --show-error \
-              "$GAME_URL" -o "$GTAIV_GAME_DIR/GTAIV.exe"
-          fi
+          curl --fail --location --retry 3 --silent --show-error \
+            "$GAME_URL" -o "$GTAIV_GAME_DIR/GTAIV.exe"
           echo "3d90e7c516fa450ca002e5031e62c0f66b404590f33e6cc9793b0da4fffbfd0f  $GTAIV_GAME_DIR/GTAIV.exe" | shasum -a 256 -c -
           file "$GTAIV_GAME_DIR/GTAIV.exe"
 
@@ -96,37 +74,6 @@ jobs:
           mkdir -p vendor
           git clone --branch liberty https://github.com/Awis13/x86recomp vendor/x86recomp
           git -C vendor/x86recomp checkout "$(awk '{print $2}' X86RECOMP)"
-
-      - name: Import Apple signing certificate and profile
-        shell: bash
-        env:
-          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          PROFILE_DATA: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
-        run: |
-          set -euo pipefail
-          KEYCHAIN="$RUNNER_TEMP/ios-signing.keychain-db"
-          CERT="$RUNNER_TEMP/apple-signing.p12"
-          mkdir -p "$(dirname "$PROFILE")"
-          printf '%s' "$CERTIFICATE" | base64 --decode > "$CERT"
-          printf '%s' "$PROFILE_DATA" | base64 --decode > "$PROFILE"
-          security create-keychain -p "$RUNNER_TEMP/keychain-pass" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$RUNNER_TEMP/keychain-pass" "$KEYCHAIN"
-          security import "$CERT" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$RUNNER_TEMP/keychain-pass" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN"
-          security default-keychain -d user -s "$KEYCHAIN"
-          security find-identity -v -p codesigning "$KEYCHAIN"
-          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
-          /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.kernel.extended-virtual-addressing" "$RUNNER_TEMP/profile.plist" | grep -qi true || {
-            echo "::error::Provisioning profile does not grant Extended Virtual Addressing."
-            exit 1
-          }
-          /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.kernel.increased-memory-limit" "$RUNNER_TEMP/profile.plist" | grep -qi true || {
-            echo "::error::Provisioning profile does not grant Increased Memory Limit."
-            exit 1
-          }
 
       - name: Build native lifter and translate GTAIV.exe into generated C++
         shell: bash
@@ -155,8 +102,8 @@ jobs:
           else
             echo "No game asset folder supplied; continuing without the original game icon."
           fi
-          BUILD="$BUILD" PREFIX="$PREFIX" PROFILE="$PROFILE" ICONS="$ICONS" tools/ios_bundle.sh
-          codesign --verify --strict out/LibertyProMax.app
+          BUILD="$BUILD" PREFIX="$PREFIX" ICONS="$ICONS" tools/ios_bundle.sh
+          codesign --verify --deep --strict out/LibertyProMax.app
 
       - name: Package IPA
         shell: bash
@@ -193,10 +140,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Remove temporary signing material
+      - name: Remove temporary build inputs
         if: always()
         shell: bash
         run: |
-          security delete-keychain "$RUNNER_TEMP/ios-signing.keychain-db" || true
-          rm -f "$RUNNER_TEMP/apple-signing.p12" "$PROFILE"
           rm -rf "$GTAIV_GAME_DIR"
