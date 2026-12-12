@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/build-ipa.yml'
+      - 'src/touch_ios.mm'
   workflow_dispatch:
 
 permissions:
