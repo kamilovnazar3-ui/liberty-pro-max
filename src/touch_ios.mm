@@ -312,9 +312,60 @@ bool RealPad() {
 }
 
 - (void)addControl {
-  if(!_editing || _layout<0) return;
-  static const Def catalog[]={{"A",0,0,58,A,false},{"B",0,0,58,B,false},{"X",0,0,58,X,false},{"Y",0,0,58,Y,false},{"L1",0,0,58,LB,false},{"L2",0,0,58,kLeftTrigger,false},{"L3",0,0,58,LS,false},{"R1",0,0,58,RB,false},{"R2",0,0,58,kRightTrigger,false},{"R3",0,0,58,RS,false},{"D-Up",0,0,58,UP,false},{"D-Down",0,0,58,DOWN,false},{"D-Left",0,0,58,LEFT,false},{"D-Right",0,0,58,RIGHT,false},{"START",0,0,58,START,false},{"SELECT",0,0,58,BACK,false}};
-  const Def& d=catalog[_catalogIndex++%(sizeof(catalog)/sizeof(catalog[0]))]; _defs.push_back(d); UIView* v=[self circle:NO]; v.bounds=CGRectMake(0,0,58,58); v.center=CGPointMake(self.bounds.size.width*.5,self.bounds.size.height*.5); v.layer.cornerRadius=29; UILabel* l=[[UILabel alloc]initWithFrame:v.bounds]; l.text=@(d.label); l.textAlignment=NSTextAlignmentCenter; l.textColor=UIColor.whiteColor; l.font=[UIFont boldSystemFontOfSize:14]; [v addSubview:l]; [self insertSubview:v belowSubview:_ring]; [_buttons addObject:v]; _selectedButton=(NSInteger)_buttons.count-1; [self saveCurrentLayout];
+  if (!_editing || _layout < 0) return;
+  static const Def catalog[] = {
+    {"A",0,0,58,A,false}, {"B",0,0,58,B,false}, {"X",0,0,58,X,false}, {"Y",0,0,58,Y,false},
+    {"L1",0,0,58,LB,false}, {"L2",0,0,58,kLeftTrigger,false}, {"L3",0,0,58,LS,false},
+    {"R1",0,0,58,RB,false}, {"R2",0,0,58,kRightTrigger,false}, {"R3",0,0,58,RS,false},
+    {"D-Up",0,0,58,UP,false}, {"D-Down",0,0,58,DOWN,false},
+    {"D-Left",0,0,58,LEFT,false}, {"D-Right",0,0,58,RIGHT,false},
+    {"START",0,0,58,START,false}, {"SELECT",0,0,58,BACK,false}
+  };
+  UIAlertController* picker = [UIAlertController alertControllerWithTitle:@"Add control"
+      message:@"Choose the exact gamepad button to add." preferredStyle:UIAlertControllerStyleActionSheet];
+  for (NSUInteger i = 0; i < sizeof(catalog)/sizeof(catalog[0]); ++i) {
+    NSString* title = [NSString stringWithUTF8String:catalog[i].label];
+    [picker addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+      handler:^(UIAlertAction* action) { [self addControlFromCatalog:(NSInteger)i]; }]];
+  }
+  [picker addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  UIViewController* presenter = self.window.rootViewController;
+  while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+  if (presenter) {
+    UIPopoverPresentationController* pop = picker.popoverPresentationController;
+    pop.sourceView = _addButton;
+    pop.sourceRect = _addButton.bounds;
+    [presenter presentViewController:picker animated:YES completion:nil];
+  }
+}
+
+- (void)addControlFromCatalog:(NSInteger)index {
+  if (!_editing || _layout < 0) return;
+  static const Def catalog[] = {
+    {"A",0,0,58,A,false}, {"B",0,0,58,B,false}, {"X",0,0,58,X,false}, {"Y",0,0,58,Y,false},
+    {"L1",0,0,58,LB,false}, {"L2",0,0,58,kLeftTrigger,false}, {"L3",0,0,58,LS,false},
+    {"R1",0,0,58,RB,false}, {"R2",0,0,58,kRightTrigger,false}, {"R3",0,0,58,RS,false},
+    {"D-Up",0,0,58,UP,false}, {"D-Down",0,0,58,DOWN,false},
+    {"D-Left",0,0,58,LEFT,false}, {"D-Right",0,0,58,RIGHT,false},
+    {"START",0,0,58,START,false}, {"SELECT",0,0,58,BACK,false}
+  };
+  if (index < 0 || index >= (NSInteger)(sizeof(catalog)/sizeof(catalog[0]))) return;
+  const Def& d = catalog[index];
+  _defs.push_back(d);
+  UIView* v = [self circle:NO];
+  v.bounds = CGRectMake(0,0,58,58);
+  v.center = CGPointMake(self.bounds.size.width*.5,self.bounds.size.height*.5);
+  v.layer.cornerRadius = 29;
+  UILabel* l = [[UILabel alloc] initWithFrame:v.bounds];
+  l.text = @(d.label);
+  l.textAlignment = NSTextAlignmentCenter;
+  l.textColor = UIColor.whiteColor;
+  l.font = [UIFont boldSystemFontOfSize:14];
+  [v addSubview:l];
+  [self insertSubview:v belowSubview:_ring];
+  [_buttons addObject:v];
+  _selectedButton = (NSInteger)_buttons.count - 1;
+  [self saveCurrentLayout];
 }
 - (void)deleteSelectedControl { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; [_buttons[_selectedButton] removeFromSuperview]; [_buttons removeObjectAtIndex:_selectedButton]; _defs.erase(_defs.begin()+_selectedButton); _selectedButton=-1; [self saveCurrentLayout]; }
 - (void)changeSelectedOpacity:(UIButton*)sender { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; UIView* v=_buttons[_selectedButton]; v.alpha=std::clamp<CGFloat>(v.alpha+(sender==_opacityUp?0.1:-0.1),0.08,1.0); [self saveCurrentLayout]; }
