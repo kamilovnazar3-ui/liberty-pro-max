@@ -86,6 +86,7 @@ jobs:
           xcrun --sdk iphoneos swiftc \
             -sdk "$SDK" \
             -target arm64-apple-ios17.0 \
+            -parse-as-library \
             -framework UIKit \
             "$GITHUB_WORKSPACE/out/EmptyShell.swift" \
             -o "$APP/LibertyProMax"
