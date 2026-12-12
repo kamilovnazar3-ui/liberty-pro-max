@@ -259,6 +259,7 @@ bool RealPad() {
   for (UIView* v in _buttons) [v removeFromSuperview];
   [_buttons removeAllObjects];
   _layout = layout;
+  _selectedButton = -1;
   _laidOutFor = self.bounds.size;
   for (const Def& d : kLayouts[layout]) {
     UIView* v = [self circle:d.main];
@@ -352,7 +353,11 @@ bool RealPad() {
     if (_editing) {
       if (t.button >= 0) {
         UIView* v = _buttons[t.button];
-        v.center = t.at;
+        const CGFloat halfW = v.bounds.size.width / 2;
+        const CGFloat halfH = v.bounds.size.height / 2;
+        v.center = CGPointMake(
+            std::clamp(t.at.x, halfW, std::max(halfW, self.bounds.size.width - halfW)),
+            std::clamp(t.at.y, halfH, std::max(halfH, self.bounds.size.height - halfH)));
         [self saveButton:t.button];
       }
       continue;  // never forward edit-mode touches to the game controls
