@@ -53,6 +53,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(uname -m)" == arm64 ]] || { echo "::error::Expected Apple Silicon, got $(uname -m)"; exit 1; }
+          echo "Runner resources:"
+          sysctl hw.memsize hw.ncpu
+          df -h "$GITHUB_WORKSPACE"
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           cmake --version
@@ -114,6 +117,16 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$RUNNER_TEMP/keychain-pass" "$KEYCHAIN"
           security list-keychains -d user -s "$KEYCHAIN"
           security default-keychain -d user -s "$KEYCHAIN"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.kernel.extended-virtual-addressing" "$RUNNER_TEMP/profile.plist" | grep -qi true || {
+            echo "::error::Provisioning profile does not grant Extended Virtual Addressing."
+            exit 1
+          }
+          /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.kernel.increased-memory-limit" "$RUNNER_TEMP/profile.plist" | grep -qi true || {
+            echo "::error::Provisioning profile does not grant Increased Memory Limit."
+            exit 1
+          }
 
       - name: Build native lifter and translate GTAIV.exe into generated C++
         shell: bash
@@ -122,6 +135,9 @@ jobs:
           cmake --preset release
           cmake --build --preset release --parallel 2
           tools/lift.sh
+          # The executable is only an input to lifting; generated C++ is now
+          # sufficient for the rest of the build. Remove the proprietary EXE.
+          rm -f "$GTAIV_GAME_DIR/GTAIV.exe"
           cmake --preset release
           cmake --build --preset release --parallel 2
 
@@ -164,6 +180,18 @@ jobs:
           path: out/LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build diagnostics if the job fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liberty-Pro-Max-build-diagnostics
+          path: |
+            out/**/*.log
+            out/**/CMakeCache.txt
+            out/**/CMakeFiles/CMakeOutput.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Remove temporary signing material
         if: always()
