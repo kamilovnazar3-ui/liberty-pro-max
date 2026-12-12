@@ -210,7 +210,7 @@ bool RealPad() {
     _larger.frame = CGRectMake(184, 12, 42, 38);
     [_smaller addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
     [_larger addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
-    NSArray<NSString*>* titles = @[@"Add", @"Delete", @"Opacity −", @"Opacity +", @"Reset"];
+    NSArray<NSString*>* titles = @[@"Add", @"Delete", @"Opacity −", @"Opacity +", @"Presets"];
     NSMutableArray<UIButton*>* tools = [NSMutableArray array];
     for (NSString* title in titles) { UIButton* b=[UIButton buttonWithType:UIButtonTypeSystem]; [b setTitle:title forState:UIControlStateNormal]; b.titleLabel.font=[UIFont boldSystemFontOfSize:11]; b.backgroundColor=[UIColor colorWithWhite:0 alpha:0.72]; [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal]; b.layer.cornerRadius=7; b.hidden=YES; [self addSubview:b]; [tools addObject:b]; }
     _addButton=tools[0]; _deleteButton=tools[1]; _opacityDown=tools[2]; _opacityUp=tools[3]; _resetLayout=tools[4];
@@ -218,7 +218,7 @@ bool RealPad() {
     [_deleteButton addTarget:self action:@selector(deleteSelectedControl) forControlEvents:UIControlEventTouchUpInside];
     [_opacityDown addTarget:self action:@selector(changeSelectedOpacity:) forControlEvents:UIControlEventTouchUpInside];
     [_opacityUp addTarget:self action:@selector(changeSelectedOpacity:) forControlEvents:UIControlEventTouchUpInside];
-    [_resetLayout addTarget:self action:@selector(resetCurrentLayout) forControlEvents:UIControlEventTouchUpInside];
+    [_resetLayout addTarget:self action:@selector(showPresetMenu) forControlEvents:UIControlEventTouchUpInside];
 
     _sensDown = [UIButton buttonWithType:UIButtonTypeSystem];
     _sensUp = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -273,6 +273,7 @@ bool RealPad() {
   [self releaseAll];
   _tracks.clear();
   _ring.hidden = _knob.hidden = YES;
+  _lookRing.hidden = _lookKnob.hidden = YES;
   _lookX = _lookY = 0;
   [_editToggle setTitle:(_editing ? @"Done" : @"Edit controls") forState:UIControlStateNormal];
   _smaller.hidden = _larger.hidden = !_editing;
@@ -379,7 +380,79 @@ bool RealPad() {
 }
 - (void)deleteSelectedControl { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; [_buttons[_selectedButton] removeFromSuperview]; [_buttons removeObjectAtIndex:_selectedButton]; _defs.erase(_defs.begin()+_selectedButton); _selectedButton=-1; [self saveCurrentLayout]; }
 - (void)changeSelectedOpacity:(UIButton*)sender { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; UIView* v=_buttons[_selectedButton]; v.alpha=std::clamp<CGFloat>(v.alpha+(sender==_opacityUp?0.1:-0.1),0.08,1.0); [self saveCurrentLayout]; }
-- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }
+- (NSString*)presetDataKey { return [NSString stringWithFormat:@"GtaivTouchPresets.%d", _layout]; }
+
+- (void)showPresetMenu {
+  if (!_editing || _layout < 0) return;
+  UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Layout presets"
+      message:@"Save this layout, load a saved preset, or restore the original controls."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Save current layout as preset"
+      style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        UIAlertController* prompt = [UIAlertController alertControllerWithTitle:@"Save preset"
+            message:@"Enter a name for this layout." preferredStyle:UIAlertControllerStyleAlert];
+        [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
+          field.placeholder = @"Preset name";
+          field.text = [NSString stringWithFormat:@"Preset %lu",
+              (unsigned long)[[[NSUserDefaults standardUserDefaults] arrayForKey:[self presetDataKey]] count] + 1];
+        }];
+        [prompt addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [prompt addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction* saveAction) {
+              NSString* name = [prompt.textFields.firstObject.text stringByTrimmingCharactersInSet:
+                  [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              if (name.length == 0) name = @"Untitled";
+              [self saveCurrentLayout];
+              NSMutableArray* presets = [[[NSUserDefaults standardUserDefaults] arrayForKey:[self presetDataKey]] mutableCopy];
+              if (!presets) presets = [NSMutableArray array];
+              [presets addObject:@{@"name":name, @"controls":[[[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]] copy] ?: @[]}];
+              [[NSUserDefaults standardUserDefaults] setObject:presets forKey:[self presetDataKey]];
+            }]];
+        UIViewController* presenter = self.window.rootViewController;
+        while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+        [presenter presentViewController:prompt animated:YES completion:nil];
+      }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Load saved preset"
+      style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        NSArray* presets = [[NSUserDefaults standardUserDefaults] arrayForKey:[self presetDataKey]];
+        if (presets.count == 0) {
+          UIAlertController* empty = [UIAlertController alertControllerWithTitle:@"No saved presets"
+              message:@"Save the current layout first." preferredStyle:UIAlertControllerStyleAlert];
+          [empty addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+          UIViewController* presenter = self.window.rootViewController;
+          while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+          [presenter presentViewController:empty animated:YES completion:nil];
+          return;
+        }
+        UIAlertController* choices = [UIAlertController alertControllerWithTitle:@"Load preset"
+            message:@"Choose a saved layout." preferredStyle:UIAlertControllerStyleActionSheet];
+        for (NSDictionary* preset in presets) {
+          NSString* name = [preset[@"name"] isKindOfClass:NSString.class] ? preset[@"name"] : @"Preset";
+          NSArray* controls = [preset[@"controls"] isKindOfClass:NSArray.class] ? preset[@"controls"] : @[];
+          [choices addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault
+              handler:^(UIAlertAction* chooseAction) {
+                [[NSUserDefaults standardUserDefaults] setObject:controls forKey:[self layoutDataKey]];
+                [self showLayout:_layout];
+              }]];
+        }
+        [choices addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        choices.popoverPresentationController.sourceView = _resetLayout;
+        choices.popoverPresentationController.sourceRect = _resetLayout.bounds;
+        UIViewController* presenter = self.window.rootViewController;
+        while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+        [presenter presentViewController:choices animated:YES completion:nil];
+      }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Restore original layout"
+      style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) { [self resetCurrentLayout]; }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  menu.popoverPresentationController.sourceView = _resetLayout;
+  menu.popoverPresentationController.sourceRect = _resetLayout.bounds;
+  UIViewController* presenter = self.window.rootViewController;
+  while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+  [presenter presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }
 
 - (UIView*)circle:(BOOL)main {
   UIView* v = [UIView new];
@@ -504,10 +577,14 @@ bool RealPad() {
     // Hit-test the actual rendered button frames, not the default layout
     // coordinates. This keeps moved and resized controls interactive after
     // the user's layout has been restored from preferences.
+    CGFloat bestDistance = CGFLOAT_MAX;
     for (NSUInteger i = 0; i < _buttons.count; i++) {
       UIView* v = _buttons[i];
-      if (std::hypot(p.x - v.center.x, p.y - v.center.y) <= v.bounds.size.width * 0.55)
+      CGFloat distance = std::hypot(p.x - v.center.x, p.y - v.center.y);
+      if (distance <= v.bounds.size.width * 0.55 && distance < bestDistance) {
+        bestDistance = distance;
         t.button = (int)i;
+      }
     }
     t.left = t.button < 0 && p.x < self.bounds.size.width / 2;
     t.right = t.button < 0 && !t.left;
