@@ -84,7 +84,7 @@ const std::vector<Def> kLayouts[3] = {
      {"R2", 2080, 1850, 58, kRightTrigger, false}, {"R3", 2320, 1850, 58, RS, false}},
 };
 
-constexpr CGFloat kStickRadius = 80;
+constexpr CGFloat kDefaultStickRadius = 58;
 constexpr CGFloat kLookFullSpeed = 840;  // points a second for the right stick at full
 
 Sint16 Axis(CGFloat v) { return Sint16(std::clamp(v, -1.0, 1.0) * 32767); }
@@ -142,6 +142,7 @@ bool RealPad() {
   CGFloat _lookX, _lookY;
   CFTimeInterval _lastTick;
   BOOL _editing;
+  CGFloat _stickRadius;
   NSInteger _selectedButton;
   UIButton* _editToggle;
   UIButton* _smaller;
@@ -157,6 +158,8 @@ bool RealPad() {
     _layout = -1;
     _ring = [self circle:NO];
     _knob = [self circle:NO];
+    _stickRadius = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchStickRadius"];
+    if (_stickRadius < 24 || _stickRadius > 140) _stickRadius = kDefaultStickRadius;
     _ring.hidden = _knob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
@@ -217,9 +220,19 @@ bool RealPad() {
 }
 
 - (void)resizeSelected:(UIButton*)sender {
+  CGFloat delta = (sender == _larger ? 8 : -8);
+  if (_selectedButton == -2) {
+    _stickRadius = std::clamp(_stickRadius + delta, 24.0, 140.0);
+    [[NSUserDefaults standardUserDefaults] setDouble:_stickRadius forKey:@"GtaivTouchStickRadius"];
+    const CGFloat knobSide = _stickRadius * 0.7;
+    _ring.bounds = CGRectMake(0, 0, _stickRadius * 2, _stickRadius * 2);
+    _ring.layer.cornerRadius = _stickRadius;
+    _knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
+    _knob.layer.cornerRadius = knobSide / 2;
+    return;
+  }
   if (_selectedButton < 0 || _selectedButton >= (NSInteger)_buttons.count) return;
   UIView* v = _buttons[_selectedButton];
-  CGFloat delta = (sender == _larger ? 12 : -12);
   CGFloat side = std::clamp(v.bounds.size.width + delta, 34.0, 180.0);
   v.bounds = CGRectMake(0, 0, side, side);
   v.layer.cornerRadius = side / 2;
@@ -324,6 +337,18 @@ bool RealPad() {
         t.buttonOffset = CGPointMake(_buttons[t.button].center.x - p.x,
                                      _buttons[t.button].center.y - p.y);
         _buttons[t.button].alpha = 0.9;
+      } else if (p.x < self.bounds.size.width / 2) {
+        t.button = -2;  // select the left stick for size adjustment
+        _selectedButton = -2;
+        const CGPoint center = CGPointMake(self.bounds.size.width * 0.25, self.bounds.size.height * 0.70);
+        _ring.bounds = CGRectMake(0, 0, _stickRadius * 2, _stickRadius * 2);
+        _ring.center = center;
+        _ring.layer.cornerRadius = _stickRadius;
+        const CGFloat knobSide = _stickRadius * 0.7;
+        _knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
+        _knob.center = center;
+        _knob.layer.cornerRadius = knobSide / 2;
+        _ring.hidden = _knob.hidden = NO;
       }
       _tracks[(__bridge void*)touch] = t;
       continue;
@@ -341,10 +366,11 @@ bool RealPad() {
     if (t.button >= 0) {
       [self press:t.button down:true];
     } else if (t.left) {
-      _ring.frame = CGRectMake(p.x - kStickRadius, p.y - kStickRadius, 2 * kStickRadius, 2 * kStickRadius);
-      _ring.layer.cornerRadius = kStickRadius;
-      _knob.bounds = CGRectMake(0, 0, 56, 56);
-      _knob.layer.cornerRadius = 28;
+      _ring.frame = CGRectMake(p.x - _stickRadius, p.y - _stickRadius, 2 * _stickRadius, 2 * _stickRadius);
+      _ring.layer.cornerRadius = _stickRadius;
+      const CGFloat knobSide = _stickRadius * 0.7;
+      _knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
+      _knob.layer.cornerRadius = knobSide / 2;
       _knob.center = p;
       _ring.hidden = _knob.hidden = NO;
     }
@@ -372,13 +398,13 @@ bool RealPad() {
     if (t.left && g_pad) {
       CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
       const CGFloat len = std::hypot(dx, dy);
-      if (len > kStickRadius) {
-        dx *= kStickRadius / len;
-        dy *= kStickRadius / len;
+      if (len > _stickRadius) {
+        dx *= _stickRadius / len;
+        dy *= _stickRadius / len;
       }
       _knob.center = CGPointMake(t.start.x + dx, t.start.y + dy);
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, Axis(dx / kStickRadius));
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, Axis(dy / kStickRadius));
+      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, Axis(dx / _stickRadius));
+      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, Axis(dy / _stickRadius));
     }
   }
 }
