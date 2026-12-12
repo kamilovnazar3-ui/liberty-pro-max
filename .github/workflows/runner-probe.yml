@@ -17,7 +17,7 @@ jobs:
         run: echo "Ubuntu hosted runner acquired successfully."
 
   macos-probe:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Confirm Apple Silicon hosted runner
         run: |
