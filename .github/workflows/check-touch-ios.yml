@@ -6,11 +6,6 @@ on:
     paths:
       - "src/touch_ios.mm"
       - ".github/workflows/check-touch-ios.yml"
-  push:
-    branches: [feature/native-touch-editor]
-    paths:
-      - "src/touch_ios.mm"
-      - ".github/workflows/check-touch-ios.yml"
 
 permissions:
   contents: read
