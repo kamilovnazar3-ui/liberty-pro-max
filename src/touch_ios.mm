@@ -355,7 +355,7 @@ bool RealPad() {
   _selectedButton = -1;
   _laidOutFor = self.bounds.size;
   _defs=kLayouts[layout]; NSArray* savedLayout=[[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
-  if(savedLayout.count){ _restoredLabels=[NSMutableArray array]; std::vector<Def> restored; for(NSDictionary* item in savedLayout){ NSString* label=item[@"label"]; if(![label isKindOfClass:NSString.class]) continue; [_restoredLabels addObject:label]; NSString* kept=_restoredLabels.lastObject; restored.push_back({kept.UTF8String,0,0,0,[item[@"press"] intValue],[item[@"main"] boolValue]}); } if(!restored.empty()) _defs=std::move(restored); }
+  if(savedLayout){ _restoredLabels=[NSMutableArray array]; std::vector<Def> restored; for(NSDictionary* item in savedLayout){ NSString* label=item[@"label"]; if(![label isKindOfClass:NSString.class]) continue; [_restoredLabels addObject:label]; NSString* kept=_restoredLabels.lastObject; restored.push_back({kept.UTF8String,0,0,0,[item[@"press"] intValue],[item[@"main"] boolValue]}); } if(!restored.empty()) _defs=std::move(restored); }
   for(NSUInteger defIndex=0;defIndex<_defs.size();defIndex++){ const Def& d=_defs[defIndex];
     UIView* v = [self circle:d.main];
     const CGFloat r = [self radius:d];
@@ -396,7 +396,12 @@ bool RealPad() {
   for (const auto& [t, track] : _tracks)
     if (track.button >= 0 && layout[track.button].press == layout[button].press) held = true;
   [self set:layout[button].press down:held];
-  _buttons[button].alpha = down ? 0.75 : 0.4;
+  if (down) _buttons[button].alpha = 0.75;
+  else {
+    NSArray* saved = [[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
+    CGFloat baseAlpha = (button < (int)saved.count && saved[button][@"alpha"]) ? [saved[button][@"alpha"] doubleValue] : 0.4;
+    _buttons[button].alpha = std::clamp<CGFloat>(baseAlpha, 0.08, 1.0);
+  }
 }
 
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
@@ -417,7 +422,6 @@ bool RealPad() {
         _selectedButton = t.button;
         t.buttonOffset = CGPointMake(_buttons[t.button].center.x - p.x,
                                      _buttons[t.button].center.y - p.y);
-        _buttons[t.button].alpha = 0.9;
       } else if (p.x < self.bounds.size.width / 2) {
         t.button = -2;  // select the left stick for size adjustment
         _selectedButton = -2;
@@ -498,7 +502,6 @@ bool RealPad() {
     _tracks.erase(it);
     if (_editing) {
       if (t.button >= 0) {
-        _buttons[t.button].alpha = 0.4;
         [self saveButton:t.button];
       }
       continue;  // an empty edit-mode touch must not move the camera or press a control
