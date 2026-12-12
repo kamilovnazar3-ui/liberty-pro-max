@@ -125,7 +125,7 @@ jobs:
           plutil -lint "$APP/Info.plist"
           test -x "$APP/LibertyProMax"
           file "$APP/LibertyProMax"
-          lipo -verify_arch arm64 "$APP/LibertyProMax"
+          lipo "$APP/LibertyProMax" -verify_arch arm64
 
       - name: Package and validate IPA
         shell: bash
