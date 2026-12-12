@@ -35,7 +35,8 @@ jobs:
             started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "macOS build launch attempt $attempt of 5"
 
-            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            response_file="$(mktemp)"
+            code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
               --request POST \
               --header "Authorization: Bearer $GH_TOKEN" \
               --header 'Accept: application/vnd.github+json' \
@@ -44,8 +45,11 @@ jobs:
               "$dispatch_url")"
             if [[ "$code" != "204" ]]; then
               echo "::error::GitHub workflow dispatch returned HTTP $code"
+              cat "$response_file"
+              rm -f "$response_file"
               exit 1
             fi
+            rm -f "$response_file"
 
             run_id=""
             for poll in $(seq 1 720); do
