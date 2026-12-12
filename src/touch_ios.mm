@@ -93,7 +93,7 @@ const std::vector<Def> kLayouts[3] = {
      {"R2", 2080, 1850, 58, kRightTrigger, false}, {"R3", 2320, 1850, 58, RS, false}},
 };
 
-constexpr CGFloat kDefaultStickRadius = 58;
+constexpr CGFloat kDefaultStickRadius = 42;
 constexpr CGFloat kLookFullSpeed = 840;  // points a second for the right stick at full
 
 Sint16 Axis(CGFloat v) { return Sint16(std::clamp(v, -1.0, 1.0) * 32767); }
