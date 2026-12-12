@@ -46,12 +46,23 @@ jobs:
             exit 1
           }
           mkdir -p "$RUNNER_TEMP/gtaiv-game"
-          curl --fail --silent --show-error --retry 3 \
+          response="$RUNNER_TEMP/dropbox-response"
+          http_code="$(curl --silent --show-error --retry 3 \
+            --output "$response" --write-out '%{http_code}' \
             -X POST \
             -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
             -H 'Dropbox-API-Arg: {"path":"/GTAIV.exe"}' \
-            https://content.dropboxapi.com/2/files/download \
-            -o "$RUNNER_TEMP/gtaiv-game/GTAIV.exe"
+            https://content.dropboxapi.com/2/files/download || true)"
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::Dropbox download failed (HTTP $http_code). Check that DROPBOX_ACCESS_TOKEN is valid, has files.content.read access, and /GTAIV.exe exists."
+            cat "$response" || true
+            exit 1
+          fi
+          mv "$response" "$RUNNER_TEMP/gtaiv-game/GTAIV.exe"
+          if [[ "$(dd if="$RUNNER_TEMP/gtaiv-game/GTAIV.exe" bs=1 count=2 2>/dev/null)" != "MZ" ]]; then
+            echo "::error::Dropbox returned a response that is not a Windows executable. Check the Dropbox file path and permissions."
+            exit 1
+          fi
           echo "GTAIV_GAME_DIR=$RUNNER_TEMP/gtaiv-game" >> "$GITHUB_ENV"
           echo "Downloaded GTAIV.exe from Dropbox; tools/lift.sh will verify its required SHA-256."
 
