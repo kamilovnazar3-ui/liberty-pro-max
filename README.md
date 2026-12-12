@@ -133,16 +133,8 @@ GPL-3.0 (see `LICENSE`), as several fixes follow FusionFix's code.
 
 ## Cloud iOS IPA build (GitHub Actions)
 
-The repository's `.github/workflows/build-ipa.yml` builds on GitHub-hosted Apple Silicon (`macos-26`); a personal or self-hosted Mac is not required. Run it from **Actions → Build signed iOS IPA → Run workflow** after configuring these repository secrets:
+The real iOS build is defined in `.github/workflows/build-ipa.yml` and uses a GitHub-hosted Apple Silicon runner (`macos-26`). It compiles the native game runtime from your own GTA IV 1.0.8.0 executable, packages the actual app, and uploads `LibertyProMax.ipa` as the `Liberty-Pro-Max-iOS-IPA` artifact. The executable is deleted after code lifting and is not included in the IPA; game assets are not included either.
 
-| Secret | Value |
-|---|---|
-| `GTAIV_EXE_URL` | Private direct-download HTTPS URL that returns your own `GTAIV.exe` (not a web preview/login page). |
-| `GTAIV_EXE_DOWNLOAD_TOKEN` | Optional bearer token if the download host requires one. |
-| `APPLE_CERTIFICATE_P12_BASE64` | Base64-encoded Apple signing `.p12` certificate. |
-| `APPLE_CERTIFICATE_PASSWORD` | Password for that `.p12`. |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded iOS provisioning profile matching the certificate, App ID, and device. |
+The workflow currently requires a one-time direct HTTPS download URL for your own `GTAIV.exe` as its `game_exe_url` input. It does not require an Apple signing certificate or provisioning profile; it produces an ad-hoc-signed bundle for SideStore to re-sign. This does **not** bypass Apple's restricted Extended Virtual Addressing and Increased Memory Limit entitlements: a normal/free SideStore signing identity may not be able to grant them, so installation or gameplay on an iPhone is not guaranteed.
 
-The workflow downloads only `GTAIV.exe`, verifies its SHA-256 against the supported 1.0.8.0 executable, runs the lifter, and deletes the downloaded executable at job cleanup. It does not download the rest of the game. The IPA contains the compiled app/runtime, not `GTAIV.exe` or the game's `pc/textures` assets. The game data itself must be supplied separately on the device as described above.
-
-The provisioning profile must grant the entitlements declared in `port/ios/LibertyProMax.entitlements` (Extended Virtual Addressing and Increased Memory Limit) and match the signing certificate. A generic/free provisioning profile will not provide those capabilities.
+Only use the `Build Liberty Pro Max iOS IPA` workflow. The former minimal test-shell workflow has been removed because it produced an empty demonstration app, not the game.
