@@ -2,6 +2,9 @@ name: Build empty Liberty Pro Max IPA
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -12,7 +15,7 @@ concurrency:
 
 jobs:
   build-empty-ipa:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Check signing configuration
