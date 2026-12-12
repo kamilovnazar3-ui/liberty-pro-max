@@ -84,7 +84,7 @@ const std::vector<Def> kLayouts[3] = {
      {"R2", 2080, 1850, 58, kRightTrigger, false}, {"R3", 2320, 1850, 58, RS, false}},
 };
 
-constexpr CGFloat kStickRadius = 125;
+constexpr CGFloat kStickRadius = 80;
 constexpr CGFloat kLookFullSpeed = 840;  // points a second for the right stick at full
 
 Sint16 Axis(CGFloat v) { return Sint16(std::clamp(v, -1.0, 1.0) * 32767); }
@@ -343,8 +343,8 @@ bool RealPad() {
     } else if (t.left) {
       _ring.frame = CGRectMake(p.x - kStickRadius, p.y - kStickRadius, 2 * kStickRadius, 2 * kStickRadius);
       _ring.layer.cornerRadius = kStickRadius;
-      _knob.bounds = CGRectMake(0, 0, 90, 90);
-      _knob.layer.cornerRadius = 45;
+      _knob.bounds = CGRectMake(0, 0, 56, 56);
+      _knob.layer.cornerRadius = 28;
       _knob.center = p;
       _ring.hidden = _knob.hidden = NO;
     }
