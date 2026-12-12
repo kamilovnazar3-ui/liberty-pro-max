@@ -1,6 +1,10 @@
 name: Build Liberty Pro Max iOS IPA
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
 
 permissions:
