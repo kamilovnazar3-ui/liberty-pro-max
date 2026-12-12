@@ -343,11 +343,13 @@ bool RealPad() {
     if (it == _tracks.end()) continue;
     Track& t = it->second;
     t.at = [touch locationInView:self];
-    if (_editing && t.button >= 0) {
-      UIView* v = _buttons[t.button];
-      v.center = t.at;
-      [self saveButton:t.button];
-      continue;
+    if (_editing) {
+      if (t.button >= 0) {
+        UIView* v = _buttons[t.button];
+        v.center = t.at;
+        [self saveButton:t.button];
+      }
+      continue;  // never forward edit-mode touches to the game controls
     }
     if (t.left && g_pad) {
       CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
@@ -369,9 +371,12 @@ bool RealPad() {
     if (it == _tracks.end()) continue;
     const Track t = it->second;
     _tracks.erase(it);
-    if (_editing && t.button >= 0) {
-      _buttons[t.button].alpha = 0.4;
-      [self saveButton:t.button];
+    if (_editing) {
+      if (t.button >= 0) {
+        _buttons[t.button].alpha = 0.4;
+        [self saveButton:t.button];
+      }
+      continue;  // an empty edit-mode touch must not move the camera or press a control
     } else if (t.button >= 0) {
       [self press:t.button down:false];
     } else if (t.left) {
