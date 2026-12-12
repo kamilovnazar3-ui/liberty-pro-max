@@ -63,6 +63,26 @@ jobs:
           git -C vendor/x86recomp checkout 94d677cb5347886ca95f2a0b63f505468d90b2ab
           test "$(git -C vendor/x86recomp rev-parse HEAD)" = "94d677cb5347886ca95f2a0b63f505468d90b2ab"
 
+      - name: Patch MetalFX API for the runner SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("vendor/x86recomp/src/runtime/gfx/rt_denoise.mm")
+          s = p.read_text()
+          old = """    MTLTextureUsage reactive_usage;
+              if (@available(macOS 27.0, iOS 27.0, tvOS 27.0, *))
+                reactive_usage = sc.reactiveMaskTextureUsage;
+              else
+                reactive_usage = sc.reactiveTextureUsage;"""
+          new = """    MTLTextureUsage reactive_usage = sc.reactiveTextureUsage;"""
+          if old not in s:
+              raise SystemExit("Expected MetalFX compatibility block was not found; refusing an unsafe patch.")
+          p.write_text(s.replace(old, new, 1))
+          print("Patched MetalFX reactive texture usage for the installed SDK.")
+          PY
+
       - name: Build host-side lifter
         shell: bash
         run: |
