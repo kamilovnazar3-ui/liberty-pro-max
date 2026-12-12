@@ -135,6 +135,8 @@ bool RealPad() {
   };
   std::unordered_map<void*, Track> _tracks;
   NSMutableArray<UIView*>* _buttons;
+  std::vector<Def> _defs;
+  NSMutableArray<NSString*>* _restoredLabels;
   int _layout;
   UIView* _ring;
   UIView* _knob;
@@ -151,6 +153,8 @@ bool RealPad() {
   UIButton* _editToggle;
   UIButton* _smaller;
   UIButton* _larger;
+  UIButton* _addButton; UIButton* _deleteButton; UIButton* _opacityDown; UIButton* _opacityUp; UIButton* _resetLayout;
+  NSUInteger _catalogIndex;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -195,6 +199,15 @@ bool RealPad() {
     _larger.frame = CGRectMake(184, 12, 42, 38);
     [_smaller addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
     [_larger addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
+    NSArray<NSString*>* titles = @[@"Add", @"Delete", @"Opacity −", @"Opacity +", @"Reset"];
+    NSMutableArray<UIButton*>* tools = [NSMutableArray array];
+    for (NSString* title in titles) { UIButton* b=[UIButton buttonWithType:UIButtonTypeSystem]; [b setTitle:title forState:UIControlStateNormal]; b.titleLabel.font=[UIFont boldSystemFontOfSize:11]; b.backgroundColor=[UIColor colorWithWhite:0 alpha:0.72]; [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal]; b.layer.cornerRadius=7; b.hidden=YES; [self addSubview:b]; [tools addObject:b]; }
+    _addButton=tools[0]; _deleteButton=tools[1]; _opacityDown=tools[2]; _opacityUp=tools[3]; _resetLayout=tools[4];
+    [_addButton addTarget:self action:@selector(addControl) forControlEvents:UIControlEventTouchUpInside];
+    [_deleteButton addTarget:self action:@selector(deleteSelectedControl) forControlEvents:UIControlEventTouchUpInside];
+    [_opacityDown addTarget:self action:@selector(changeSelectedOpacity:) forControlEvents:UIControlEventTouchUpInside];
+    [_opacityUp addTarget:self action:@selector(changeSelectedOpacity:) forControlEvents:UIControlEventTouchUpInside];
+    [_resetLayout addTarget:self action:@selector(resetCurrentLayout) forControlEvents:UIControlEventTouchUpInside];
 
     _sensDown = [UIButton buttonWithType:UIButtonTypeSystem];
     _sensUp = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -226,6 +239,8 @@ bool RealPad() {
   [super layoutSubviews];
   const CGFloat right = CGRectGetWidth(self.bounds) - 12;
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
+  CGFloat tw=std::max<CGFloat>(48,(CGRectGetWidth(self.bounds)-48)/5); NSArray<UIButton*>* tools=@[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
+  for(NSUInteger i=0;i<tools.count;i++) tools[i].frame=CGRectMake(12+i*(tw+6),56,tw,32);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - 42 - 6 - 54 - 6 - 42, 12, 42, 38);
 }
@@ -250,9 +265,16 @@ bool RealPad() {
   _lookX = _lookY = 0;
   [_editToggle setTitle:(_editing ? @"Done" : @"Edit controls") forState:UIControlStateNormal];
   _smaller.hidden = _larger.hidden = !_editing;
+  for(UIButton* b in @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout]) b.hidden=!_editing;
   for (UIView* v in _buttons) v.layer.borderColor = (_editing ? UIColor.systemYellowColor : UIColor.whiteColor).CGColor;
 }
 
+- (NSString*)layoutDataKey { return [NSString stringWithFormat:@"GtaivTouchLayoutData.%d",_layout]; }
+- (void)saveCurrentLayout {
+  if(_layout<0 || _layout>2 || self.bounds.size.width<=0) return; NSMutableArray* a=[NSMutableArray array];
+  for(NSUInteger i=0;i<_buttons.count && i<_defs.size();i++){ UIView* v=_buttons[i]; const Def& d=_defs[i]; [a addObject:@{@"label":@(d.label),@"press":@(d.press),@"main":@(d.main),@"x":@(v.center.x/self.bounds.size.width),@"y":@(v.center.y/self.bounds.size.height),@"r":@(v.bounds.size.width/self.bounds.size.width),@"alpha":@(v.alpha)}]; }
+  [[NSUserDefaults standardUserDefaults] setObject:a forKey:[self layoutDataKey]];
+}
 - (NSString*)preferenceKey:(NSInteger)index {
   return [NSString stringWithFormat:@"GtaivTouchLayout.%d.%ld", _layout, (long)index];
 }
@@ -264,6 +286,7 @@ bool RealPad() {
                           @"y": @(v.center.y / self.bounds.size.height),
                           @"r": @(v.bounds.size.width / self.bounds.size.width)};
   [[NSUserDefaults standardUserDefaults] setObject:value forKey:[self preferenceKey:index]];
+  [self saveCurrentLayout];
 }
 
 - (void)resizeSelected:(UIButton*)sender {
@@ -286,6 +309,15 @@ bool RealPad() {
   for (UIView* sub in v.subviews) sub.frame = v.bounds;
   [self saveButton:_selectedButton];
 }
+
+- (void)addControl {
+  if(!_editing || _layout<0) return;
+  static const Def catalog[]={{"A",0,0,58,A,false},{"B",0,0,58,B,false},{"X",0,0,58,X,false},{"Y",0,0,58,Y,false},{"L1",0,0,58,LB,false},{"L2",0,0,58,kLeftTrigger,false},{"L3",0,0,58,LS,false},{"R1",0,0,58,RB,false},{"R2",0,0,58,kRightTrigger,false},{"R3",0,0,58,RS,false},{"D-Up",0,0,58,UP,false},{"D-Down",0,0,58,DOWN,false},{"D-Left",0,0,58,LEFT,false},{"D-Right",0,0,58,RIGHT,false},{"START",0,0,58,START,false},{"SELECT",0,0,58,BACK,false}};
+  const Def& d=catalog[_catalogIndex++%(sizeof(catalog)/sizeof(catalog[0]))]; _defs.push_back(d); UIView* v=[self circle:NO]; v.bounds=CGRectMake(0,0,58,58); v.center=CGPointMake(self.bounds.size.width*.5,self.bounds.size.height*.5); v.layer.cornerRadius=29; UILabel* l=[[UILabel alloc]initWithFrame:v.bounds]; l.text=@(d.label); l.textAlignment=NSTextAlignmentCenter; l.textColor=UIColor.whiteColor; l.font=[UIFont boldSystemFontOfSize:14]; [v addSubview:l]; [self insertSubview:v belowSubview:_ring]; [_buttons addObject:v]; _selectedButton=(NSInteger)_buttons.count-1; [self saveCurrentLayout];
+}
+- (void)deleteSelectedControl { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; [_buttons[_selectedButton] removeFromSuperview]; [_buttons removeObjectAtIndex:_selectedButton]; _defs.erase(_defs.begin()+_selectedButton); _selectedButton=-1; [self saveCurrentLayout]; }
+- (void)changeSelectedOpacity:(UIButton*)sender { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; UIView* v=_buttons[_selectedButton]; v.alpha=std::clamp<CGFloat>(v.alpha+(sender==_opacityUp?0.1:-0.1),0.08,1.0); [self saveCurrentLayout]; }
+- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }
 
 - (UIView*)circle:(BOOL)main {
   UIView* v = [UIView new];
@@ -322,19 +354,21 @@ bool RealPad() {
   _layout = layout;
   _selectedButton = -1;
   _laidOutFor = self.bounds.size;
-  for (const Def& d : kLayouts[layout]) {
+  _defs=kLayouts[layout]; NSArray* savedLayout=[[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
+  if(savedLayout.count){ _restoredLabels=[NSMutableArray array]; std::vector<Def> restored; for(NSDictionary* item in savedLayout){ NSString* label=item[@"label"]; if(![label isKindOfClass:NSString.class]) continue; [_restoredLabels addObject:label]; NSString* kept=_restoredLabels.lastObject; restored.push_back({kept.UTF8String,0,0,0,[item[@"press"] intValue],[item[@"main"] boolValue]}); } if(!restored.empty()) _defs=std::move(restored); }
+  for(NSUInteger defIndex=0;defIndex<_defs.size();defIndex++){ const Def& d=_defs[defIndex];
     UIView* v = [self circle:d.main];
     const CGFloat r = [self radius:d];
     const CGPoint c = [self place:d];
     v.frame = CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r);
-    NSDictionary* saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:[self preferenceKey:_buttons.count]];
+    NSDictionary* saved=savedLayout.count>defIndex?savedLayout[defIndex]:nil; if(!saved) saved=[[NSUserDefaults standardUserDefaults] dictionaryForKey:[self preferenceKey:_buttons.count]];
     if (saved) {
       CGFloat sx = [saved[@"x"] doubleValue] * self.bounds.size.width;
       CGFloat sy = [saved[@"y"] doubleValue] * self.bounds.size.height;
       CGFloat sr = [saved[@"r"] doubleValue] * self.bounds.size.width;
       if (sr >= 28 && sr <= 220) v.frame = CGRectMake(0, 0, sr, sr), v.center = CGPointMake(sx, sy);
     }
-    v.layer.cornerRadius = v.bounds.size.width / 2;
+    v.layer.cornerRadius=v.bounds.size.width/2; if(saved[@"alpha"]) v.alpha=std::clamp<CGFloat>([saved[@"alpha"] doubleValue],0.08,1.0);
     UILabel* l = [[UILabel alloc] initWithFrame:v.bounds];
     l.text = @(d.label);
     l.numberOfLines = 2;
@@ -356,7 +390,7 @@ bool RealPad() {
 }
 
 - (void)press:(int)button down:(bool)down {
-  const std::vector<Def>& layout = kLayouts[_layout];
+  const std::vector<Def>& layout = _defs;
   // (Two buttons can press the same thing: held while either is.)
   bool held = down;
   for (const auto& [t, track] : _tracks)
@@ -367,7 +401,7 @@ bool RealPad() {
 
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   if (_layout < 0) return;
-  const std::vector<Def>& layout = kLayouts[_layout];
+  const std::vector<Def>& layout = _defs;
   for (UITouch* touch in touches) {
     const CGPoint p = [touch locationInView:self];
     Track t;
