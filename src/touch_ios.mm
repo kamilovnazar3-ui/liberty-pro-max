@@ -209,7 +209,7 @@ bool RealPad() {
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
     _leftStickX = [defaults objectForKey:@"GtaivTouchLeftStickX"] ? [defaults doubleForKey:@"GtaivTouchLeftStickX"] : 0.25;
     _leftStickY = [defaults objectForKey:@"GtaivTouchLeftStickY"] ? [defaults doubleForKey:@"GtaivTouchLeftStickY"] : 0.70;
-    _leftStickX = std::clamp<CGFloat>(_leftStickX, 0.05, 0.95);
+    _leftStickX = std::clamp<CGFloat>(_leftStickX, 0.05, 0.49);
     _leftStickY = std::clamp<CGFloat>(_leftStickY, 0.05, 0.95);
     _lookSensitivity = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchLookSensitivity"];
     if (_lookSensitivity < 1 || _lookSensitivity > 30) _lookSensitivity = 1;
@@ -544,7 +544,20 @@ bool RealPad() {
   [presenter presentViewController:menu animated:YES completion:nil];
 }
 
-- (void)resetCurrentLayout { if(!_editing||_layout<0)return; [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self layoutDataKey]]; for(NSUInteger i=0;i<kLayouts[_layout].size();i++) [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self preferenceKey:i]]; [self showLayout:_layout]; }
+- (void)resetCurrentLayout {
+  if (!_editing || _layout < 0) return;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  [defaults removeObjectForKey:[self layoutDataKey]];
+  for (NSUInteger i=0; i<kLayouts[_layout].size(); ++i)
+    [defaults removeObjectForKey:[self preferenceKey:i]];
+  _stickRadius = kDefaultStickRadius;
+  _leftStickX = 0.25;
+  _leftStickY = 0.70;
+  [defaults setDouble:_stickRadius forKey:@"GtaivTouchStickRadius"];
+  [defaults setDouble:_leftStickX forKey:@"GtaivTouchLeftStickX"];
+  [defaults setDouble:_leftStickY forKey:@"GtaivTouchLeftStickY"];
+  [self showLayout:_layout];
+}
 
 - (UIView*)circle:(BOOL)main {
   UIView* v = [UIView new];
@@ -767,7 +780,7 @@ bool RealPad() {
         if (_defs[t.button].kind == kRightStickControl) [self layoutRightStickView:v];
         [self saveButton:t.button];
       } else if (t.leftStickHandle) {
-        const CGFloat x = std::clamp(t.at.x+t.buttonOffset.x, _stickRadius, std::max(_stickRadius,self.bounds.size.width-_stickRadius));
+        const CGFloat x = std::clamp(t.at.x+t.buttonOffset.x, _stickRadius, std::max(_stickRadius,self.bounds.size.width*0.49));
         const CGFloat y = std::clamp(t.at.y+t.buttonOffset.y, _stickRadius, std::max(_stickRadius,self.bounds.size.height-_stickRadius));
         _leftStickX = x / self.bounds.size.width;
         _leftStickY = y / self.bounds.size.height;
