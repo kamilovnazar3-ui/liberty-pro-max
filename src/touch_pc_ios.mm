@@ -1,0 +1,517 @@
+// Native PC keyboard/mouse touch controls for GTA IV on iOS.
+// This is a separate build variant; the original SDL gamepad overlay remains intact.
+
+#import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "runtime/hle/input_state.h"
+
+namespace {
+enum Context { kOnFoot, kInVehicle, kMenu };
+std::atomic<int> g_context{kMenu};
+
+enum InputKind { kKey = 0, kMouseButton = 1, kWheel = 2 };
+struct Def {
+  std::string label;
+  InputKind kind;
+  int code;
+  CGFloat x, y, size, alpha; // normalized position, point diameter, opacity
+};
+
+constexpr uint8_t VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_ESCAPE = 0x1B;
+constexpr uint8_t VK_SPACE = 0x20, VK_LEFT = 0x25, VK_UP = 0x26;
+constexpr uint8_t VK_RIGHT = 0x27, VK_DOWN = 0x28, VK_BACK = 0x08;
+constexpr int MOUSE_LEFT = 0, MOUSE_RIGHT = 1;
+constexpr int WHEEL_UP = 1, WHEEL_DOWN = -1;
+
+void SetKey(uint8_t vk, bool down) {
+  const uint8_t previous = recomp::g_key_down[vk].exchange(down ? 1 : 0);
+  if (bool(previous) == down) return;
+  if (down) recomp::g_key_pressed_since[vk].store(1);
+  bool ext = false;
+  const uint8_t scan = recomp::ScanCodeForVk(vk, &ext);
+  if (scan) recomp::EmitRawInput(recomp::RawInput::Key,
+      uint8_t(scan | (ext ? 0x80 : 0)), down ? 1 : 0);
+}
+void SetMouseButton(int button, bool down) {
+  recomp::EmitRawInput(recomp::RawInput::MouseButton, uint8_t(button), down ? 1 : 0);
+}
+void MoveMouse(CGFloat dx, CGFloat dy, CGFloat sensitivity) {
+  const int x = int(std::lround(dx * sensitivity));
+  const int y = int(std::lround(dy * sensitivity));
+  if (x) recomp::EmitRawInput(recomp::RawInput::MouseX, 0, x);
+  if (y) recomp::EmitRawInput(recomp::RawInput::MouseY, 0, y);
+}
+void MouseWheel(int direction) {
+  recomp::EmitRawInput(recomp::RawInput::Wheel, 0, direction * 120);
+}
+
+std::vector<Def> DefaultLayout(int context) {
+  if (context == kInVehicle) return {
+    {"W",kKey,'W',.88,.78,66,.42}, {"S",kKey,'S',.88,.93,66,.42},
+    {"SPACE",kKey,VK_SPACE,.73,.91,58,.42}, {"F",kKey,'F',.94,.60,58,.42},
+    {"LMB",kMouseButton,MOUSE_LEFT,.91,.40,68,.48},
+    {"RMB",kMouseButton,MOUSE_RIGHT,.77,.40,68,.42},
+    {"G",kKey,'G',.64,.82,52,.38}, {"H",kKey,'H',.64,.69,52,.38},
+    {"C",kKey,'C',.53,.91,52,.38}, {"V",kKey,'V',.53,.77,52,.38},
+    {"Q",kKey,'Q',.70,.57,52,.38}, {"Z",kKey,'Z',.60,.57,52,.38},
+    {"WHEEL +",kWheel,WHEEL_UP,.89,.23,54,.38},
+    {"WHEEL -",kWheel,WHEEL_DOWN,.77,.23,54,.38},
+    {"X",kKey,'X',.63,.43,48,.34}, {"B",kKey,'B',.53,.43,48,.34}
+  };
+  if (context == kMenu) return {
+    {"W",kKey,'W',.88,.78,60,.40}, {"A",kKey,'A',.78,.88,60,.40},
+    {"S",kKey,'S',.88,.88,60,.40}, {"D",kKey,'D',.98,.88,60,.40},
+    {"ENTER",kKey,0x0D,.91,.60,64,.42},
+    {"ESC",kKey,VK_ESCAPE,.77,.60,58,.42},
+    {"LMB",kMouseButton,MOUSE_LEFT,.91,.39,64,.42},
+    {"RMB",kMouseButton,MOUSE_RIGHT,.77,.39,64,.42},
+    {"WHEEL +",kWheel,WHEEL_UP,.91,.22,52,.36},
+    {"WHEEL -",kWheel,WHEEL_DOWN,.77,.22,52,.36}
+  };
+  return {
+    {"SHIFT",kKey,VK_SHIFT,.91,.79,62,.44},
+    {"SPACE",kKey,VK_SPACE,.78,.92,62,.44},
+    {"LMB",kMouseButton,MOUSE_LEFT,.92,.43,72,.48},
+    {"RMB",kMouseButton,MOUSE_RIGHT,.77,.43,72,.44},
+    {"F",kKey,'F',.91,.61,58,.42},
+    {"E",kKey,'E',.77,.61,58,.42},
+    {"CTRL",kKey,VK_CONTROL,.63,.90,54,.38},
+    {"Q",kKey,'Q',.63,.75,54,.38},
+    {"R",kKey,'R',.63,.60,54,.38},
+    {"C",kKey,'C',.51,.91,50,.36},
+    {"V",kKey,'V',.51,.77,50,.36},
+    {"PHONE",kKey,VK_UP,.51,.62,58,.38},
+    {"T",kKey,'T',.51,.47,50,.36},
+    {"WHEEL +",kWheel,WHEEL_UP,.91,.23,54,.38},
+    {"WHEEL -",kWheel,WHEEL_DOWN,.77,.23,54,.38},
+    {"1",kKey,'1',.63,.45,46,.34}, {"2",kKey,'2',.69,.45,46,.34},
+    {"3",kKey,'3',.75,.45,46,.34}, {"4",kKey,'4',.81,.45,46,.34}
+  };
+}
+
+const std::vector<Def>& Catalog() {
+  static const std::vector<Def> items = {
+    {"W",kKey,'W',0,0,58,.42},{"A",kKey,'A',0,0,58,.42},
+    {"S",kKey,'S',0,0,58,.42},{"D",kKey,'D',0,0,58,.42},
+    {"SHIFT",kKey,VK_SHIFT,0,0,58,.42},{"SPACE",kKey,VK_SPACE,0,0,58,.42},
+    {"CTRL",kKey,VK_CONTROL,0,0,58,.42},{"E",kKey,'E',0,0,58,.42},
+    {"F",kKey,'F',0,0,58,.42},{"Q",kKey,'Q',0,0,58,.42},
+    {"R",kKey,'R',0,0,58,.42},{"G",kKey,'G',0,0,58,.42},
+    {"H",kKey,'H',0,0,58,.42},{"C",kKey,'C',0,0,58,.42},
+    {"V",kKey,'V',0,0,58,.42},{"X",kKey,'X',0,0,58,.42},
+    {"Z",kKey,'Z',0,0,58,.42},{"B",kKey,'B',0,0,58,.42},
+    {"1",kKey,'1',0,0,52,.40},{"2",kKey,'2',0,0,52,.40},
+    {"3",kKey,'3',0,0,52,.40},{"4",kKey,'4',0,0,52,.40},
+    {"5",kKey,'5',0,0,52,.40},{"6",kKey,'6',0,0,52,.40},
+    {"7",kKey,'7',0,0,52,.40},{"8",kKey,'8',0,0,52,.40},
+    {"9",kKey,'9',0,0,52,.40},{"0",kKey,'0',0,0,52,.40},
+    {"UP",kKey,VK_UP,0,0,54,.40},{"DOWN",kKey,VK_DOWN,0,0,54,.40},
+    {"LEFT",kKey,VK_LEFT,0,0,54,.40},{"RIGHT",kKey,VK_RIGHT,0,0,54,.40},
+    {"ENTER",kKey,0x0D,0,0,58,.40},{"ESC",kKey,VK_ESCAPE,0,0,58,.40},
+    {"BACKSPACE",kKey,VK_BACK,0,0,58,.40},
+    {"LMB",kMouseButton,MOUSE_LEFT,0,0,62,.46},
+    {"RMB",kMouseButton,MOUSE_RIGHT,0,0,62,.42},
+    {"WHEEL +",kWheel,WHEEL_UP,0,0,54,.38},
+    {"WHEEL -",kWheel,WHEEL_DOWN,0,0,54,.38}
+  };
+  return items;
+}
+NSString* LayoutKey(int context) {
+  return [NSString stringWithFormat:@"GtaivPCTouchLayout.%d",context];
+}
+NSString* PresetKey(int context) {
+  return [NSString stringWithFormat:@"GtaivPCTouchPresets.%d",context];
+}
+}
+
+@interface GtaivPCTouchView : UIView
+- (void)tick;
+@end
+
+@implementation GtaivPCTouchView {
+  struct Track {
+    NSInteger control = -1;
+    bool leftStick = false;
+    bool camera = false;
+    bool ignored = false;
+    CGPoint start{}, last{}, at{}, offset{};
+  };
+  std::unordered_map<void*,Track> _tracks;
+  std::vector<Def> _defs;
+  NSMutableArray<UIView*>* _views;
+  UIView* _stickRing;
+  UIView* _stickKnob;
+  UIButton* _edit;
+  UIButton* _add;
+  UIButton* _remove;
+  UIButton* _smaller;
+  UIButton* _larger;
+  UIButton* _opacityDown;
+  UIButton* _opacityUp;
+  UIButton* _sensitivityDown;
+  UIButton* _sensitivityUp;
+  UILabel* _sensitivityLabel;
+  NSInteger _selected;
+  int _layout;
+  BOOL _editing;
+  CGFloat _stickX, _stickY, _stickRadius, _sensitivity;
+  bool _moveW=false,_moveA=false,_moveS=false,_moveD=false;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+  if ((self=[super initWithFrame:frame])) {
+    self.backgroundColor=UIColor.clearColor;
+    self.multipleTouchEnabled=YES;
+    self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    _views=[NSMutableArray array];
+    _selected=-1; _layout=-1;
+    NSUserDefaults* d=NSUserDefaults.standardUserDefaults;
+    _stickX=[d objectForKey:@"GtaivPCTouchStickX"]?[d doubleForKey:@"GtaivPCTouchStickX"]:.24;
+    _stickY=[d objectForKey:@"GtaivPCTouchStickY"]?[d doubleForKey:@"GtaivPCTouchStickY"]:.76;
+    _stickRadius=52;
+    _sensitivity=[d objectForKey:@"GtaivPCTouchSensitivity"]?[d doubleForKey:@"GtaivPCTouchSensitivity"]:1.0;
+    _sensitivity=std::clamp<CGFloat>(_sensitivity,1,30);
+    _stickRing=[self circle:UIColor.clearColor];
+    _stickKnob=[self circle:[UIColor colorWithWhite:1 alpha:.42]];
+    _stickRing.layer.borderColor=[UIColor colorWithWhite:1 alpha:.45].CGColor;
+    _stickRing.layer.borderWidth=2;
+    _stickRing.hidden=_stickKnob.hidden=YES;
+    [self addSubview:_stickRing]; [self addSubview:_stickKnob];
+    _edit=[self tool:@"⚙" action:@selector(toggleEdit)];
+    _edit.frame=CGRectMake(10,10,38,38);
+    NSArray* titles=@[@"Add",@"Delete",@"Size −",@"Size +",@"Opacity −",@"Opacity +",@"Sens −",@"Sens +"];
+    SEL actions[]={@selector(addControl),@selector(deleteControl),@selector(resizeControl:),@selector(resizeControl:),@selector(changeOpacity:),@selector(changeOpacity:),@selector(changeSensitivity:),@selector(changeSensitivity:)};
+    NSMutableArray* buttons=[NSMutableArray array];
+    for(NSUInteger i=0;i<titles.count;i++){
+      UIButton* b=[self tool:titles[i] action:actions[i]];
+      b.tag=(NSInteger)i; b.hidden=YES; [buttons addObject:b];
+    }
+    _add=buttons[0]; _remove=buttons[1]; _smaller=buttons[2]; _larger=buttons[3];
+    _opacityDown=buttons[4]; _opacityUp=buttons[5];
+    _sensitivityDown=buttons[6]; _sensitivityUp=buttons[7];
+    _sensitivityLabel=[UILabel new];
+    _sensitivityLabel.textColor=UIColor.whiteColor;
+    _sensitivityLabel.font=[UIFont boldSystemFontOfSize:12];
+    _sensitivityLabel.textAlignment=NSTextAlignmentCenter;
+    _sensitivityLabel.backgroundColor=[UIColor colorWithWhite:0 alpha:.62];
+    _sensitivityLabel.layer.cornerRadius=6; _sensitivityLabel.clipsToBounds=YES;
+    _sensitivityLabel.hidden=YES; [self addSubview:_sensitivityLabel];
+  }
+  return self;
+}
+- (UIButton*)tool:(NSString*)title action:(SEL)action {
+  UIButton* b=[UIButton buttonWithType:UIButtonTypeSystem];
+  [b setTitle:title forState:UIControlStateNormal];
+  b.titleLabel.font=[UIFont boldSystemFontOfSize:12];
+  [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+  b.backgroundColor=[UIColor colorWithWhite:0 alpha:.62];
+  b.layer.cornerRadius=7;
+  [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+  [self addSubview:b]; return b;
+}
+- (UIView*)circle:(UIColor*)color {
+  UIView* v=[UIView new]; v.userInteractionEnabled=NO;
+  v.backgroundColor=color; v.layer.cornerRadius=30; return v;
+}
+- (void)layoutTools {
+  CGFloat x=56, y=10;
+  NSArray* controls=@[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp];
+  for(NSUInteger i=0;i<controls.count;i++){
+    UIButton* b=controls[i]; b.frame=CGRectMake(x,y,54,34); x+=58;
+    if(x+54>self.bounds.size.width){x=56;y+=40;}
+  }
+  _sensitivityLabel.frame=CGRectMake(x,y,54,34);
+  _sensitivityLabel.text=[NSString stringWithFormat:@"%.0f×",_sensitivity];
+}
+- (void)saveLayout {
+  NSMutableArray* arr=[NSMutableArray arrayWithCapacity:_defs.size()];
+  for(NSUInteger i=0;i<_defs.size();i++){
+    Def& d=_defs[i]; UIView* v=_views[i];
+    d.x=v.center.x/self.bounds.size.width; d.y=v.center.y/self.bounds.size.height;
+    d.size=v.bounds.size.width; d.alpha=v.alpha;
+    [arr addObject:@{@"label":[NSString stringWithUTF8String:d.label.c_str()],
+      @"kind":@(d.kind),@"code":@(d.code),@"x":@(d.x),@"y":@(d.y),
+      @"size":@(d.size),@"alpha":@(d.alpha)}];
+  }
+  [NSUserDefaults.standardUserDefaults setObject:arr forKey:LayoutKey(_layout)];
+}
+- (void)saveControl:(NSUInteger)i {
+  if(i>=_defs.size()) return;
+  UIView* v=_views[i]; Def& d=_defs[i];
+  d.x=v.center.x/self.bounds.size.width; d.y=v.center.y/self.bounds.size.height;
+  d.size=v.bounds.size.width; d.alpha=v.alpha;
+  [self saveLayout];
+}
+- (void)releaseAll {
+  for(int k=0;k<256;k++) if(recomp::g_key_down[k]) SetKey(uint8_t(k),false);
+  for(int b=0;b<5;b++) SetMouseButton(b,false);
+  _moveW=_moveA=_moveS=_moveD=false;
+}
+- (void)applyKey:(int)vk down:(bool)down {
+  if(vk>0 && vk<256) SetKey(uint8_t(vk),down);
+}
+- (void)press:(NSInteger)i down:(bool)down {
+  if(i<0||i>=(NSInteger)_defs.size()) return;
+  const Def& d=_defs[i];
+  if(d.kind==kKey) [self applyKey:d.code down:down];
+  else if(d.kind==kMouseButton) SetMouseButton(d.code,down);
+  else if(d.kind==kWheel && down) MouseWheel(d.code);
+  _views[i].alpha=down?std::min<CGFloat>(1,_defs[i].alpha+.25):_defs[i].alpha;
+}
+- (void)updateMovement:(CGPoint)p start:(CGPoint)start {
+  CGFloat dx=p.x-start.x,dy=p.y-start.y;
+  CGFloat len=std::hypot(dx,dy);
+  if(len>_stickRadius){dx*=_stickRadius/len;dy*=_stickRadius/len;}
+  _stickKnob.center=CGPointMake(start.x+dx,start.y+dy);
+  const CGFloat nx=dx/_stickRadius,ny=dy/_stickRadius;
+  bool w=ny<-.28,a=nx<-.28,s=ny>.28,d=nx>.28;
+  if(w!=_moveW){SetKey('W',w);_moveW=w;}
+  if(a!=_moveA){SetKey('A',a);_moveA=a;}
+  if(s!=_moveS){SetKey('S',s);_moveS=s;}
+  if(d!=_moveD){SetKey('D',d);_moveD=d;}
+}
+- (void)rebuild {
+  [self releaseAll]; _tracks.clear();
+  _stickRing.hidden=_stickKnob.hidden=YES;
+  for(UIView* v in _views)[v removeFromSuperview];
+  [_views removeAllObjects];
+  _layout=g_context.load();
+  _defs=DefaultLayout(_layout);
+  NSArray* saved=[NSUserDefaults.standardUserDefaults arrayForKey:LayoutKey(_layout)];
+  if(saved){
+    std::vector<Def> restored;
+    for(id item in saved){
+      if(![item isKindOfClass:NSDictionary.class])continue;
+      NSString* label=item[@"label"];
+      if(![label isKindOfClass:NSString.class]||!label.length)continue;
+      const int kind=[item[@"kind"] intValue];
+      if(kind<kKey||kind>kWheel)continue;
+      restored.push_back({label.UTF8String?:"Control",InputKind(kind),[item[@"code"] intValue],
+        [item[@"x"] doubleValue],[item[@"y"] doubleValue],
+        std::clamp<CGFloat>([item[@"size"] doubleValue],30,180),
+        std::clamp<CGFloat>([item[@"alpha"] doubleValue],.08,1)});
+    }
+    if(!restored.empty())_defs=std::move(restored);
+  }
+  for(const Def& d:_defs){
+    UIView* v=[self circle:[UIColor colorWithWhite:0 alpha:.72]];
+    v.bounds=CGRectMake(0,0,d.size,d.size);
+    v.center=CGPointMake(d.x*self.bounds.size.width,d.y*self.bounds.size.height);
+    v.layer.cornerRadius=d.size*.5; v.layer.borderColor=[UIColor colorWithWhite:1 alpha:.65].CGColor;
+    v.layer.borderWidth=1; v.alpha=d.alpha;
+    UILabel* label=[[UILabel alloc]initWithFrame:v.bounds];
+    label.text=[NSString stringWithUTF8String:d.label.c_str()];
+    label.textColor=UIColor.whiteColor; label.font=[UIFont boldSystemFontOfSize:12];
+    label.textAlignment=NSTextAlignmentCenter; label.adjustsFontSizeToFitWidth=YES;
+    label.minimumScaleFactor=.6; [v addSubview:label];
+    [self insertSubview:v belowSubview:_stickRing]; [_views addObject:v];
+  }
+  _stickRing.center=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
+  [self layoutTools];
+}
+- (void)toggleEdit {
+  _editing=!_editing;
+  for(UIButton* b in @[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp])b.hidden=!_editing;
+  _sensitivityLabel.hidden=!_editing;
+  if(!_editing){[self saveLayout];_selected=-1;_stickRing.hidden=YES;}
+  else [self layoutTools];
+}
+- (void)addControl {
+  UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Add PC control" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+  for(const Def& d:Catalog()){
+    NSString* title=[NSString stringWithUTF8String:d.label.c_str()];
+    [a addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+      Def copy=d; copy.x=.78; copy.y=.72;
+      _defs.push_back(copy);
+      UIView* v=[self circle:[UIColor colorWithWhite:0 alpha:.72]];
+      v.bounds=CGRectMake(0,0,copy.size,copy.size);v.center=CGPointMake(copy.x*self.bounds.size.width,copy.y*self.bounds.size.height);
+      v.layer.cornerRadius=copy.size*.5;v.alpha=copy.alpha;
+      UILabel* l=[[UILabel alloc]initWithFrame:v.bounds];l.text=title;l.textColor=UIColor.whiteColor;
+      l.font=[UIFont boldSystemFontOfSize:12];l.textAlignment=NSTextAlignmentCenter;l.adjustsFontSizeToFitWidth=YES;
+      [v addSubview:l];[self insertSubview:v belowSubview:_stickRing];[_views addObject:v];
+      _selected=(NSInteger)_views.count-1;[self saveLayout];
+    }]];
+  }
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  a.popoverPresentationController.sourceView=_add;a.popoverPresentationController.sourceRect=_add.bounds;
+  UIViewController* p=self.window.rootViewController;while(p.presentedViewController)p=p.presentedViewController;
+  [p presentViewController:a animated:YES completion:nil];
+}
+- (void)deleteControl {
+  if(_selected<0||_selected>=(NSInteger)_views.count)return;
+  [_views[_selected] removeFromSuperview];_views.erase(_views.begin()+_selected);
+  _defs.erase(_defs.begin()+_selected);_selected=-1;[self saveLayout];
+}
+- (void)resizeControl:(UIButton*)sender {
+  if(_selected<0||_selected>=(NSInteger)_views.count)return;
+  CGFloat delta=sender==_larger?8:-8;UIView* v=_views[_selected];
+  CGFloat size=std::clamp<CGFloat>(v.bounds.size.width+delta,30,180);
+  v.bounds=CGRectMake(0,0,size,size);v.layer.cornerRadius=size*.5;
+  for(UIView* sub in v.subviews)sub.frame=v.bounds;[self saveControl:_selected];
+}
+- (void)changeOpacity:(UIButton*)sender {
+  if(_selected<0||_selected>=(NSInteger)_views.count)return;
+  UIView* v=_views[_selected];v.alpha=std::clamp<CGFloat>(v.alpha+(sender==_opacityUp?.08:-.08),.08,1);
+  [self saveControl:_selected];
+}
+- (void)changeSensitivity:(UIButton*)sender {
+  _sensitivity=std::clamp<CGFloat>(_sensitivity+(sender==_sensitivityUp?1:-1),1,30);
+  [NSUserDefaults.standardUserDefaults setDouble:_sensitivity forKey:@"GtaivPCTouchSensitivity"];
+  [self layoutTools];
+}
+- (void)savePreset {
+  UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Save layout preset" message:@"Name this preset" preferredStyle:UIAlertControllerStyleAlert];
+  [a addTextFieldWithConfigurationHandler:^(UITextField* f){f.placeholder=@"Preset name";}];
+  [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+    NSString* name=a.textFields.firstObject.text.length?a.textFields.firstObject.text:@"Preset";
+    NSMutableArray* presets=[NSUserDefaults.standardUserDefaults arrayForKey:PresetKey(_layout)].mutableCopy?:[NSMutableArray array];
+    [presets addObject:@{@"name":name,@"controls":[NSUserDefaults.standardUserDefaults arrayForKey:LayoutKey(_layout)]?:@[]}];
+    [NSUserDefaults.standardUserDefaults setObject:presets forKey:PresetKey(_layout)];
+  }]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  UIViewController* p=self.window.rootViewController;while(p.presentedViewController)p=p.presentedViewController;
+  [p presentViewController:a animated:YES completion:nil];
+}
+- (void)openPresets {
+  UIAlertController* a=[UIAlertController alertControllerWithTitle:@"PC touch layouts" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+  [a addAction:[UIAlertAction actionWithTitle:@"Save preset" style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){[self savePreset];}]];
+  NSArray* presets=[NSUserDefaults.standardUserDefaults arrayForKey:PresetKey(_layout)]?:@[];
+  for(NSDictionary* preset in presets){
+    NSString* name=preset[@"name"]?:@"Preset";
+    [a addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction* x){
+      [NSUserDefaults.standardUserDefaults setObject:preset[@"controls"]?:@[] forKey:LayoutKey(_layout)];[self rebuild];
+    }]];
+  }
+  [a addAction:[UIAlertAction actionWithTitle:@"Restore defaults" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* x){
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:LayoutKey(_layout)];[self rebuild];
+  }]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  a.popoverPresentationController.sourceView=_edit;a.popoverPresentationController.sourceRect=_edit.bounds;
+  UIViewController* p=self.window.rootViewController;while(p.presentedViewController)p=p.presentedViewController;
+  [p presentViewController:a animated:YES completion:nil];
+}
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+  for(UITouch* touch in touches){
+    CGPoint p=[touch locationInView:self];Track t;t.start=t.last=t.at=p;
+    if(_editing){
+      CGFloat best=CGFLOAT_MAX;
+      for(NSUInteger i=0;i<_views.count;i++){
+        UIView* v=_views[i];CGFloat d=std::hypot(p.x-v.center.x,p.y-v.center.y);
+        if(d<v.bounds.size.width*.65&&d<best){best=d;t.control=(NSInteger)i;}
+      }
+      if(t.control>=0){_selected=t.control;t.offset=CGPointMake(_views[t.control].center.x-p.x,_views[t.control].center.y-p.y);}
+      else if(p.x<self.bounds.size.width*.5){t.leftStick=true;t.offset=CGPointMake(self.bounds.size.width*_stickX-p.x,self.bounds.size.height*_stickY-p.y);_selected=-2;}
+      _tracks[(__bridge void*)touch]=t;continue;
+    }
+    CGFloat best=CGFLOAT_MAX;
+    for(NSUInteger i=0;i<_views.count;i++){
+      UIView* v=_views[i];CGFloat d=std::hypot(p.x-v.center.x,p.y-v.center.y);
+      if(d<v.bounds.size.width*.55&&d<best){best=d;t.control=(NSInteger)i;}
+    }
+    if(t.control>=0){
+      [self press:t.control down:true];
+    }else if(p.x<self.bounds.size.width*.5){
+      bool occupied=false;for(auto& e:_tracks)occupied=occupied||e.second.leftStick;
+      if(occupied)t.ignored=true;
+      else{
+        t.leftStick=true;t.start=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
+        _stickRing.bounds=CGRectMake(0,0,_stickRadius*2,_stickRadius*2);_stickRing.center=t.start;
+        _stickKnob.bounds=CGRectMake(0,0,_stickRadius*.7,_stickRadius*.7);_stickKnob.center=t.start;
+        _stickRing.hidden=_stickKnob.hidden=NO;[self updateMovement:p start:t.start];
+      }
+    }else t.camera=true;
+    _tracks[(__bridge void*)touch]=t;
+  }
+}
+- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+  for(UITouch* touch in touches){
+    auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
+    Track& t=it->second;t.at=[touch locationInView:self];
+    if(_editing){
+      if(t.control>=0){
+        UIView* v=_views[t.control];CGFloat half=v.bounds.size.width*.5;
+        v.center=CGPointMake(std::clamp(t.at.x+t.offset.x,half,self.bounds.size.width-half),
+          std::clamp(t.at.y+t.offset.y,half,self.bounds.size.height-half));
+        [self saveControl:t.control];
+      }else if(t.leftStick){
+        _stickX=std::clamp<CGFloat>((t.at.x+t.offset.x)/self.bounds.size.width,.05,.49);
+        _stickY=std::clamp<CGFloat>((t.at.y+t.offset.y)/self.bounds.size.height,.05,.95);
+        _stickRing.center=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
+        [NSUserDefaults.standardUserDefaults setDouble:_stickX forKey:@"GtaivPCTouchStickX"];
+        [NSUserDefaults.standardUserDefaults setDouble:_stickY forKey:@"GtaivPCTouchStickY"];
+      }
+      continue;
+    }
+    if(t.control>=0)continue;
+    if(t.leftStick&&!t.ignored)[self updateMovement:t.at start:t.start];
+    else if(t.camera)MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,_sensitivity);
+    t.last=t.at;
+  }
+}
+- (void)endTouches:(NSSet<UITouch*>*)touches {
+  for(UITouch* touch in touches){
+    auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
+    Track t=it->second;_tracks.erase(it);
+    if(_editing){if(t.control>=0)[self saveControl:t.control];continue;}
+    if(t.control>=0)[self press:t.control down:false];
+    if(t.leftStick&&!t.ignored){
+      if(_moveW)SetKey('W',false);if(_moveA)SetKey('A',false);
+      if(_moveS)SetKey('S',false);if(_moveD)SetKey('D',false);
+      _moveW=_moveA=_moveS=_moveD=false;_stickRing.hidden=_stickKnob.hidden=YES;
+    }
+  }
+}
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {[self endTouches:touches];}
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {[self endTouches:touches];}
+- (void)tick {
+  int wanted=g_context.load();
+  if(wanted!=_layout||_views.count==0)[self rebuild];
+  if(_editing)return;
+}
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  if(_layout>=0&&_views.count==0)[self rebuild];
+  [self layoutTools];
+}
+@end
+
+@interface GtaivPCTouchDriver : NSObject
+@property(strong) GtaivPCTouchView* view;
+- (void)frame:(CADisplayLink*)link;
+@end
+@implementation GtaivPCTouchDriver
+- (void)frame:(CADisplayLink*)link {
+  if(!(SDL_WasInit(SDL_INIT_VIDEO)&SDL_INIT_VIDEO))return;
+  if(!self.view){
+    UIWindow* window=nil;
+    for(UIScene* scene in UIApplication.sharedApplication.connectedScenes)
+      if([scene isKindOfClass:UIWindowScene.class])
+        for(UIWindow* w in ((UIWindowScene*)scene).windows)
+          if(w.isKeyWindow&&w.rootViewController.view)window=w;
+    if(!window)return;
+    UIView* top=window.rootViewController.view;
+    self.view=[[GtaivPCTouchView alloc]initWithFrame:top.bounds];
+    [top addSubview:self.view];
+  }
+  [self.view tick];
+}
+@end
+
+void GtaivTouchStart() {
+  static GtaivPCTouchDriver* driver=[GtaivPCTouchDriver new];
+  CADisplayLink* link=[CADisplayLink displayLinkWithTarget:driver selector:@selector(frame:)];
+  link.preferredFrameRateRange=CAFrameRateRangeMake(30,60,60);
+  [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+void GtaivTouchContext(bool in_game,bool in_vehicle,bool menu) {
+  g_context.store(!in_game||menu?kMenu:in_vehicle?kInVehicle:kOnFoot);
+}
