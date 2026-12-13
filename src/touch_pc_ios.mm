@@ -31,6 +31,8 @@ struct Def {
 constexpr uint8_t VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_ESCAPE = 0x1B;
 constexpr uint8_t VK_SPACE = 0x20, VK_LEFT = 0x25, VK_UP = 0x26;
 constexpr uint8_t VK_RIGHT = 0x27, VK_DOWN = 0x28, VK_BACK = 0x08;
+constexpr uint8_t VK_CAPS = 0x14, VK_F2 = 0x71, VK_NUM0 = 0x60;
+constexpr uint8_t VK_NUM2 = 0x62, VK_NUM4 = 0x64, VK_NUM6 = 0x66, VK_NUM8 = 0x68;
 constexpr int MOUSE_LEFT = 0, MOUSE_RIGHT = 1;
 constexpr int WHEEL_UP = 1, WHEEL_DOWN = -1;
 
@@ -111,6 +113,13 @@ const std::vector<Def>& Catalog() {
     {"H",kKey,'H',0,0,58,.42},{"C",kKey,'C',0,0,58,.42},
     {"V",kKey,'V',0,0,58,.42},{"X",kKey,'X',0,0,58,.42},
     {"Z",kKey,'Z',0,0,58,.42},{"B",kKey,'B',0,0,58,.42},
+    {"N",kKey,'N',0,0,58,.42},{"T",kKey,'T',0,0,58,.42},
+    {"U",kKey,'U',0,0,58,.42},{"Y",kKey,'Y',0,0,58,.42},
+    {"P",kKey,'P',0,0,58,.42},{"CAPS",kKey,VK_CAPS,0,0,58,.42},
+    {"F2",kKey,VK_F2,0,0,58,.42},
+    {"NUM 0",kKey,VK_NUM0,0,0,58,.42},{"NUM 2",kKey,VK_NUM2,0,0,58,.42},
+    {"NUM 4",kKey,VK_NUM4,0,0,58,.42},{"NUM 6",kKey,VK_NUM6,0,0,58,.42},
+    {"NUM 8",kKey,VK_NUM8,0,0,58,.42},
     {"1",kKey,'1',0,0,52,.40},{"2",kKey,'2',0,0,52,.40},
     {"3",kKey,'3',0,0,52,.40},{"4",kKey,'4',0,0,52,.40},
     {"5",kKey,'5',0,0,52,.40},{"6",kKey,'6',0,0,52,.40},
@@ -370,7 +379,7 @@ NSString* PresetKey(int context) {
   _defs.erase(_defs.begin()+_selected);_selected=-1;[self saveLayout];
 }
 - (void)resizeControl:(UIButton*)sender {
-  if(_selected < -2 || (_selected >= 0 && _selected >= (NSInteger)_views.count))return;
+  if(_selected == -1 || _selected < -2 || (_selected >= 0 && _selected >= (NSInteger)_views.count))return;
   CGFloat delta=sender==_larger?8:-8;
   if(_selected==-2){_stickRadius=std::clamp<CGFloat>(_stickRadius+delta,28,110);_stickRing.bounds=CGRectMake(0,0,_stickRadius*2,_stickRadius*2);[NSUserDefaults.standardUserDefaults setDouble:_stickRadius forKey:@"GtaivPCTouchStickRadius"];return;}
   UIView* v=_views[_selected];
