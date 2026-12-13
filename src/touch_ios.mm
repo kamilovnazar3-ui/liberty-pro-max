@@ -112,7 +112,7 @@ const std::vector<Def>& ControlCatalog() {
   return catalog;
 }
 
-constexpr CGFloat kDefaultStickRadius = 42;
+constexpr CGFloat kDefaultStickRadius = 32;
 constexpr NSInteger kRightStickKnobTag = 9401;
 constexpr CGFloat kLookFullSpeed = 840;  // points a second for the right stick at full
 
@@ -205,7 +205,11 @@ bool RealPad() {
     _ring = [self circle:NO];
     _knob = [self circle:NO];
     _stickRadius = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchStickRadius"];
-    if (_stickRadius < 24 || _stickRadius > 140) _stickRadius = kDefaultStickRadius;
+    // 42pt was the old oversized default; migrate it to the more compact size.
+    if (_stickRadius < 24 || _stickRadius > 140 || std::abs(_stickRadius - 42.0) < 0.01) {
+      _stickRadius = kDefaultStickRadius;
+      [[NSUserDefaults standardUserDefaults] setDouble:_stickRadius forKey:@"GtaivTouchStickRadius"];
+    }
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
     _leftStickX = [defaults objectForKey:@"GtaivTouchLeftStickX"] ? [defaults doubleForKey:@"GtaivTouchLeftStickX"] : 0.25;
     _leftStickY = [defaults objectForKey:@"GtaivTouchLeftStickY"] ? [defaults doubleForKey:@"GtaivTouchLeftStickY"] : 0.70;
@@ -580,10 +584,10 @@ bool RealPad() {
 }
 
 - (void)releaseAll {
+  _lookX = _lookY = 0;
   if (!g_pad) return;
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) SDL_SetJoystickVirtualButton(g_pad, i, false);
   for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) SDL_SetJoystickVirtualAxis(g_pad, i, 0);
-  _lookX = _lookY = 0;
 }
 
 - (void)suspendForRealController {
