@@ -611,17 +611,47 @@ bool RealPad() {
     _restoredLabels = [NSMutableArray arrayWithCapacity:savedLayout.count];
     std::vector<Def> restored;
     restored.reserve(savedLayout.count);
+    NSUInteger savedIndex = 0;
     for (id object in savedLayout) {
+      const NSUInteger currentIndex = savedIndex++;
       if (![object isKindOfClass:NSDictionary.class]) continue;
       NSDictionary* item = (NSDictionary*)object;
-      NSString* label = item[@"label"];
-      if (![label isKindOfClass:NSString.class] || label.length == 0) continue;
-      NSString* stableLabel = [label copy];
-      [_restoredLabels addObject:stableLabel];
+      const int pressValue = [item[@"press"] intValue];
       const int kindValue = [item[@"kind"] respondsToSelector:@selector(intValue)] ? [item[@"kind"] intValue] : 0;
       const ControlKind kind = kindValue == (int)kRightStickControl ? kRightStickControl : kButtonControl;
+      NSString* label = item[@"label"];
+      const BOOL badLabel = ![label isKindOfClass:NSString.class] || label.length == 0 ||
+          [label caseInsensitiveCompare:@"main"] == NSOrderedSame;
+      if (badLabel) {
+        // Repair older/corrupt saves that stored the generic "main" label
+        // for every element instead of each control's own name.
+        if (kind == kRightStickControl) {
+          label = @"Right Stick";
+        } else if (currentIndex < kLayouts[layout].size() &&
+                   kLayouts[layout][currentIndex].press == pressValue) {
+          label = [NSString stringWithUTF8String:kLayouts[layout][currentIndex].label];
+        } else if (pressValue == A) label = @"A";
+        else if (pressValue == B) label = @"B";
+        else if (pressValue == X) label = @"X";
+        else if (pressValue == Y) label = @"Y";
+        else if (pressValue == LB) label = @"L1";
+        else if (pressValue == kLeftTrigger) label = @"LT";
+        else if (pressValue == LS) label = @"L3";
+        else if (pressValue == RB) label = @"R1";
+        else if (pressValue == kRightTrigger) label = @"RT";
+        else if (pressValue == RS) label = @"R3";
+        else if (pressValue == UP) label = @"D-Up";
+        else if (pressValue == DOWN) label = @"D-Down";
+        else if (pressValue == LEFT) label = @"D-Left";
+        else if (pressValue == RIGHT) label = @"D-Right";
+        else if (pressValue == START) label = @"START";
+        else if (pressValue == BACK) label = @"SELECT";
+        else label = [NSString stringWithFormat:@"Control %lu", (unsigned long)(currentIndex + 1)];
+      }
+      NSString* stableLabel = [label copy];
+      [_restoredLabels addObject:stableLabel];
       restored.push_back({(const char*)[_restoredLabels.lastObject UTF8String], 0, 0, 0,
-                          [item[@"press"] intValue], [item[@"main"] boolValue], kind});
+                          pressValue, [item[@"main"] boolValue], kind});
     }
     _defs = std::move(restored);
   } else {
