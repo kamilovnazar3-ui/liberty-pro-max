@@ -370,7 +370,7 @@ NSString* PresetKey(int context) {
   _defs.erase(_defs.begin()+_selected);_selected=-1;[self saveLayout];
 }
 - (void)resizeControl:(UIButton*)sender {
-  if(_selected<0||_selected>=(NSInteger)_views.count)return;
+  if(_selected < -2 || (_selected >= 0 && _selected >= (NSInteger)_views.count))return;
   CGFloat delta=sender==_larger?8:-8;
   if(_selected==-2){_stickRadius=std::clamp<CGFloat>(_stickRadius+delta,28,110);_stickRing.bounds=CGRectMake(0,0,_stickRadius*2,_stickRadius*2);[NSUserDefaults.standardUserDefaults setDouble:_stickRadius forKey:@"GtaivPCTouchStickRadius"];return;}
   UIView* v=_views[_selected];
