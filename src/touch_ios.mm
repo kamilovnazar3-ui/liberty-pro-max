@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -30,7 +31,7 @@ constexpr int kLeftTrigger = -1, kRightTrigger = -2;
 enum ControlKind { kButtonControl = 0, kRightStickControl = 1 };
 
 struct Def {
-  const char* label;
+  std::string label;
   float x, y, r;
   int press;
   bool main;
@@ -170,7 +171,6 @@ bool RealPad() {
   std::unordered_map<void*, Track> _tracks;
   NSMutableArray<UIView*>* _buttons;
   std::vector<Def> _defs;
-  NSMutableArray<NSString*>* _restoredLabels;
   int _layout;
   UIView* _ring;
   UIView* _knob;
@@ -340,7 +340,7 @@ bool RealPad() {
     UIView* v = _buttons[i];
     const Def& d = _defs[i];
     [saved addObject:@{
-      @"label": [NSString stringWithUTF8String:d.label ?: "Control"],
+      @"label": [NSString stringWithUTF8String:(d.label.empty() ? "Control" : d.label.c_str())],
       @"press": @(d.press),
       @"main": @(d.main),
       @"kind": @((int)d.kind),
@@ -396,7 +396,7 @@ bool RealPad() {
       message:@"Choose a gamepad button, trigger, or right analog stick."
       preferredStyle:UIAlertControllerStyleActionSheet];
   for (NSUInteger i=0; i<catalog.size(); ++i) {
-    NSString* title = [NSString stringWithUTF8String:catalog[i].label];
+    NSString* title = [NSString stringWithUTF8String:catalog[i].label.c_str()];
     [picker addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
       handler:^(UIAlertAction* action) { [self addControlFromCatalog:(NSInteger)i]; }]];
   }
@@ -424,7 +424,7 @@ bool RealPad() {
     [self layoutRightStickView:v];
   } else {
     UILabel* label = [[UILabel alloc] initWithFrame:v.bounds];
-    label.text = [NSString stringWithUTF8String:d.label ?: "Control"];
+    label.text = [NSString stringWithUTF8String:(d.label.empty() ? "Control" : d.label.c_str())];
     label.numberOfLines = 2;
     label.textAlignment = NSTextAlignmentCenter;
     label.textColor = UIColor.whiteColor;
@@ -612,7 +612,6 @@ bool RealPad() {
   _defs = kLayouts[layout];
   NSArray* savedLayout = [[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
   if (savedLayout) {
-    _restoredLabels = [NSMutableArray arrayWithCapacity:savedLayout.count];
     std::vector<Def> restored;
     restored.reserve(savedLayout.count);
     NSUInteger savedIndex = 0;
@@ -633,7 +632,7 @@ bool RealPad() {
           label = @"Right Stick";
         } else if (currentIndex < kLayouts[layout].size() &&
                    kLayouts[layout][currentIndex].press == pressValue) {
-          label = [NSString stringWithUTF8String:kLayouts[layout][currentIndex].label];
+          label = [NSString stringWithUTF8String:kLayouts[layout][currentIndex].label.c_str()];
         } else if (pressValue == A) label = @"A";
         else if (pressValue == B) label = @"B";
         else if (pressValue == X) label = @"X";
@@ -652,14 +651,11 @@ bool RealPad() {
         else if (pressValue == BACK) label = @"SELECT";
         else label = [NSString stringWithFormat:@"Control %lu", (unsigned long)(currentIndex + 1)];
       }
-      NSString* stableLabel = [label copy];
-      [_restoredLabels addObject:stableLabel];
-      restored.push_back({(const char*)[_restoredLabels.lastObject UTF8String], 0, 0, 0,
+      const char* labelUtf8 = [label UTF8String];
+      restored.push_back({std::string(labelUtf8 ? labelUtf8 : "Control"), 0, 0, 0,
                           pressValue, [item[@"main"] boolValue], kind});
     }
     _defs = std::move(restored);
-  } else {
-    _restoredLabels = nil;
   }
   for (NSUInteger i=0; i<_defs.size(); ++i) {
     const Def& d = _defs[i];
