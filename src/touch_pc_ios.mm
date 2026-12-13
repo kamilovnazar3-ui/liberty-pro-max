@@ -4,6 +4,8 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -159,6 +161,7 @@ NSString* PresetKey(int context) {
   UIButton* _opacityUp;
   UIButton* _sensitivityDown;
   UIButton* _sensitivityUp;
+  UIButton* _presets;
   UILabel* _sensitivityLabel;
   NSInteger _selected;
   int _layout;
@@ -188,8 +191,8 @@ NSString* PresetKey(int context) {
     [self addSubview:_stickRing]; [self addSubview:_stickKnob];
     _edit=[self tool:@"⚙" action:@selector(toggleEdit)];
     _edit.frame=CGRectMake(10,10,38,38);
-    NSArray* titles=@[@"Add",@"Delete",@"Size −",@"Size +",@"Opacity −",@"Opacity +",@"Sens −",@"Sens +"];
-    SEL actions[]={@selector(addControl),@selector(deleteControl),@selector(resizeControl:),@selector(resizeControl:),@selector(changeOpacity:),@selector(changeOpacity:),@selector(changeSensitivity:),@selector(changeSensitivity:)};
+    NSArray* titles=@[@"Add",@"Delete",@"Size −",@"Size +",@"Opacity −",@"Opacity +",@"Sens −",@"Sens +",@"Presets"];
+    SEL actions[]={@selector(addControl),@selector(deleteControl),@selector(resizeControl:),@selector(resizeControl:),@selector(changeOpacity:),@selector(changeOpacity:),@selector(changeSensitivity:),@selector(changeSensitivity:),@selector(openPresets)};
     NSMutableArray* buttons=[NSMutableArray array];
     for(NSUInteger i=0;i<titles.count;i++){
       UIButton* b=[self tool:titles[i] action:actions[i]];
@@ -197,7 +200,7 @@ NSString* PresetKey(int context) {
     }
     _add=buttons[0]; _remove=buttons[1]; _smaller=buttons[2]; _larger=buttons[3];
     _opacityDown=buttons[4]; _opacityUp=buttons[5];
-    _sensitivityDown=buttons[6]; _sensitivityUp=buttons[7];
+    _sensitivityDown=buttons[6]; _sensitivityUp=buttons[7]; _presets=buttons[8];
     _sensitivityLabel=[UILabel new];
     _sensitivityLabel.textColor=UIColor.whiteColor;
     _sensitivityLabel.font=[UIFont boldSystemFontOfSize:12];
@@ -224,7 +227,7 @@ NSString* PresetKey(int context) {
 }
 - (void)layoutTools {
   CGFloat x=56, y=10;
-  NSArray* controls=@[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp];
+  NSArray* controls=@[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp,_presets];
   for(NSUInteger i=0;i<controls.count;i++){
     UIButton* b=controls[i]; b.frame=CGRectMake(x,y,54,34); x+=58;
     if(x+54>self.bounds.size.width){x=56;y+=40;}
@@ -295,7 +298,7 @@ NSString* PresetKey(int context) {
       if(![label isKindOfClass:NSString.class]||!label.length)continue;
       const int kind=[item[@"kind"] intValue];
       if(kind<kKey||kind>kWheel)continue;
-      restored.push_back({label.UTF8String?:"Control",InputKind(kind),[item[@"code"] intValue],
+      restored.push_back({label.UTF8String ? label.UTF8String : "Control",InputKind(kind),[item[@"code"] intValue],
         [item[@"x"] doubleValue],[item[@"y"] doubleValue],
         std::clamp<CGFloat>([item[@"size"] doubleValue],30,180),
         std::clamp<CGFloat>([item[@"alpha"] doubleValue],.08,1)});
@@ -320,7 +323,7 @@ NSString* PresetKey(int context) {
 }
 - (void)toggleEdit {
   _editing=!_editing;
-  for(UIButton* b in @[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp])b.hidden=!_editing;
+  for(UIButton* b in @[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp,_presets])b.hidden=!_editing;
   _sensitivityLabel.hidden=!_editing;
   if(!_editing){[self saveLayout];_selected=-1;_stickRing.hidden=YES;}
   else [self layoutTools];
@@ -348,7 +351,7 @@ NSString* PresetKey(int context) {
 }
 - (void)deleteControl {
   if(_selected<0||_selected>=(NSInteger)_views.count)return;
-  [_views[_selected] removeFromSuperview];_views.erase(_views.begin()+_selected);
+  [_views[_selected] removeFromSuperview];[_views removeObjectAtIndex:(NSUInteger)_selected];
   _defs.erase(_defs.begin()+_selected);_selected=-1;[self saveLayout];
 }
 - (void)resizeControl:(UIButton*)sender {
