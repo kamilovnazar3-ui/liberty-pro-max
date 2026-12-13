@@ -31,6 +31,8 @@ jobs:
     # Apple Silicon runner; the iOS build uses the host's shader tools and LLVM.
     runs-on: macos-26
     timeout-minutes: 360
+    env:
+      CONTROL_VARIANT: ${{ inputs.control_variant || (github.ref == 'refs/heads/pc-native-touch' && 'pc-touch' || 'gamepad') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -158,8 +160,6 @@ jobs:
 
       - name: Compile the native iOS app
         shell: bash
-        env:
-          CONTROL_VARIANT: ${{ inputs.control_variant || (github.ref == 'refs/heads/pc-native-touch' && 'pc-touch' || 'gamepad') }}
         run: |
           set -euo pipefail
           PC_TOUCH=OFF
