@@ -772,6 +772,10 @@ bool RealPad() {
       t.left = p.x < self.bounds.size.width * 0.5;
       t.right = !t.left;
       if (t.left) {
+        for (const auto& entry : _tracks)
+          if (entry.second.left && !entry.second.ignored) { t.ignored = true; break; }
+      }
+      if (t.left && !t.ignored) {
         t.start = CGPointMake(self.bounds.size.width*_leftStickX, self.bounds.size.height*_leftStickY);
         _ring.bounds = CGRectMake(0,0,_stickRadius*2,_stickRadius*2);
         _ring.center = t.start;
@@ -826,7 +830,7 @@ bool RealPad() {
     }
     if (t.rightStick && !t.ignored) {
       [self updateRightStick:t.button at:t.at];
-    } else if (t.left && g_pad) {
+    } else if (t.left && !t.ignored && g_pad) {
       CGFloat dx = t.at.x-t.start.x, dy = t.at.y-t.start.y;
       const CGFloat len = std::hypot(dx,dy);
       if (len > _stickRadius) { dx *= _stickRadius/len; dy *= _stickRadius/len; }
