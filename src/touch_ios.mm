@@ -232,8 +232,6 @@ bool RealPad() {
     [_editToggle addTarget:self action:@selector(toggleEditing) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_editToggle];
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
-
-    _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
     _larger = [UIButton buttonWithType:UIButtonTypeSystem];
