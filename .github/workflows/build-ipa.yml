@@ -157,7 +157,7 @@ jobs:
       - name: Compile the native iOS app
         shell: bash
         env:
-          CONTROL_VARIANT: ${{ github.event_name == 'workflow_dispatch' && inputs.control_variant || 'gamepad' }}
+          CONTROL_VARIANT: ${{ inputs.control_variant || (github.ref == 'refs/heads/pc-native-touch' && 'pc-touch' || 'gamepad') }}
         run: |
           set -euo pipefail
           PC_TOUCH=OFF
