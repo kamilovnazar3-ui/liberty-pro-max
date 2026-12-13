@@ -859,7 +859,7 @@ bool RealPad() {
         SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTX,0);
         SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTY,0);
       }
-    } else if (t.left) {
+    } else if (t.left && !t.ignored) {
       _ring.hidden = _knob.hidden = YES;
       if (g_pad) {
         SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTX,0);
