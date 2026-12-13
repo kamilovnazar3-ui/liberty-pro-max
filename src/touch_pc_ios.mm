@@ -439,7 +439,13 @@ NSString* PresetKey(int context) {
         if(d<v.bounds.size.width*.65&&d<best){best=d;t.control=(NSInteger)i;}
       }
       if(t.control>=0){_selected=t.control;t.offset=CGPointMake(_views[t.control].center.x-p.x,_views[t.control].center.y-p.y);}
-      else if(p.x<self.bounds.size.width*.5){t.leftStick=true;t.offset=CGPointMake(self.bounds.size.width*_stickX-p.x,self.bounds.size.height*_stickY-p.y);_selected=-2;}
+      else if(p.x<self.bounds.size.width*.5){
+        t.leftStick=true;t.offset=CGPointMake(self.bounds.size.width*_stickX-p.x,self.bounds.size.height*_stickY-p.y);_selected=-2;
+        _stickRing.bounds=CGRectMake(0,0,_stickRadius*2,_stickRadius*2);
+        _stickRing.layer.cornerRadius=_stickRadius;
+        _stickRing.center=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
+        _stickRing.hidden=NO;
+      }
       _tracks[(__bridge void*)touch]=t;continue;
     }
     CGFloat best=CGFLOAT_MAX;
