@@ -27,11 +27,14 @@ constexpr int kLeftTrigger = -1, kRightTrigger = -2;
 
 // x and y on the layouts' 2732 x 2048 screen, y up from the bottom edge; r on
 // its 2x scale.
+enum ControlKind { kButtonControl = 0, kRightStickControl = 1 };
+
 struct Def {
   const char* label;
   float x, y, r;
   int press;
   bool main;
+  ControlKind kind = kButtonControl;
 };
 constexpr int A = SDL_GAMEPAD_BUTTON_SOUTH, B = SDL_GAMEPAD_BUTTON_EAST, X = SDL_GAMEPAD_BUTTON_WEST,
               Y = SDL_GAMEPAD_BUTTON_NORTH, LS = SDL_GAMEPAD_BUTTON_LEFT_STICK,
@@ -93,7 +96,24 @@ const std::vector<Def> kLayouts[3] = {
      {"R2", 2080, 1850, 58, kRightTrigger, false}, {"R3", 2320, 1850, 58, RS, false}},
 };
 
+const std::vector<Def>& ControlCatalog() {
+  static const std::vector<Def> catalog = {
+      {"A",0,0,58,A,false}, {"B",0,0,58,B,false},
+      {"X",0,0,58,X,false}, {"Y",0,0,58,Y,false},
+      {"L1",0,0,58,LB,false}, {"L2",0,0,58,kLeftTrigger,false},
+      {"LT",0,0,58,kLeftTrigger,false}, {"L3",0,0,58,LS,false},
+      {"R1",0,0,58,RB,false}, {"R2",0,0,58,kRightTrigger,false},
+      {"RT",0,0,58,kRightTrigger,false}, {"R3",0,0,58,RS,false},
+      {"D-Up",0,0,58,UP,false}, {"D-Down",0,0,58,DOWN,false},
+      {"D-Left",0,0,58,LEFT,false}, {"D-Right",0,0,58,RIGHT,false},
+      {"START",0,0,58,START,false}, {"SELECT",0,0,58,BACK,false},
+      {"Right Stick",0,0,112,0,false,kRightStickControl}
+  };
+  return catalog;
+}
+
 constexpr CGFloat kDefaultStickRadius = 42;
+constexpr NSInteger kRightStickKnobTag = 9401;
 constexpr CGFloat kLookFullSpeed = 840;  // points a second for the right stick at full
 
 Sint16 Axis(CGFloat v) { return Sint16(std::clamp(v, -1.0, 1.0) * 32767); }
@@ -140,7 +160,10 @@ bool RealPad() {
   struct Track {
     int button = -1;  // index in the layout; else the stick (left) or the camera (right)
     bool left = false;
-    bool right = false;
+    bool right = false;       // invisible raw camera swipe
+    bool rightStick = false;  // added, visible right analog stick
+    bool ignored = false;     // a second finger cannot steal an occupied stick
+    bool leftStickHandle = false;
     CGPoint start{}, at{}, last{};
     CGPoint buttonOffset{};
   };
@@ -158,6 +181,8 @@ bool RealPad() {
   CFTimeInterval _lastTick;
   BOOL _editing;
   CGFloat _stickRadius;
+  CGFloat _leftStickX;
+  CGFloat _leftStickY;
   CGFloat _lookSensitivity;
   UIButton* _sensDown;
   UIButton* _sensUp;
@@ -181,28 +206,33 @@ bool RealPad() {
     _knob = [self circle:NO];
     _stickRadius = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchStickRadius"];
     if (_stickRadius < 24 || _stickRadius > 140) _stickRadius = kDefaultStickRadius;
+    NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+    _leftStickX = [defaults objectForKey:@"GtaivTouchLeftStickX"] ? [defaults doubleForKey:@"GtaivTouchLeftStickX"] : 0.25;
+    _leftStickY = [defaults objectForKey:@"GtaivTouchLeftStickY"] ? [defaults doubleForKey:@"GtaivTouchLeftStickY"] : 0.70;
+    _leftStickX = std::clamp<CGFloat>(_leftStickX, 0.05, 0.95);
+    _leftStickY = std::clamp<CGFloat>(_leftStickY, 0.05, 0.95);
     _lookSensitivity = [[NSUserDefaults standardUserDefaults] doubleForKey:@"GtaivTouchLookSensitivity"];
     if (_lookSensitivity < 1 || _lookSensitivity > 30) _lookSensitivity = 1;
     _ring.hidden = _knob.hidden = YES;
     [self addSubview:_ring];
     [self addSubview:_knob];
+    // The native camera swipe zone is intentionally invisible, including on touch.
     _lookRing = [self circle:NO];
     _lookKnob = [self circle:NO];
-    _lookRing.alpha = 0.28;
-    _lookKnob.alpha = 0.62;
     _lookRing.hidden = _lookKnob.hidden = YES;
-    [self addSubview:_lookRing];
-    [self addSubview:_lookKnob];
+    _lookRing.userInteractionEnabled = _lookKnob.userInteractionEnabled = NO;
     _selectedButton = -1;
     _editToggle = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_editToggle setTitle:@"Edit" forState:UIControlStateNormal];
-    _editToggle.backgroundColor = [UIColor colorWithWhite:0 alpha:0.30];
-    [_editToggle setTitleColor:[UIColor colorWithWhite:1 alpha:0.78] forState:UIControlStateNormal];
-    _editToggle.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
-    _editToggle.layer.cornerRadius = 8;
-    _editToggle.frame = CGRectMake(12, 12, 60, 34);
+    if (@available(iOS 13.0, *)) [_editToggle setImage:[UIImage systemImageNamed:@"gearshape.fill"] forState:UIControlStateNormal];
+    _editToggle.accessibilityLabel = @"Edit controls";
+    _editToggle.tintColor = [UIColor colorWithWhite:1 alpha:0.9];
+    _editToggle.backgroundColor = [UIColor colorWithWhite:0 alpha:0.24];
+    _editToggle.layer.cornerRadius = 9;
+    _editToggle.frame = CGRectMake(12, 12, 38, 38);
     [_editToggle addTarget:self action:@selector(toggleEditing) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_editToggle];
+    _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -216,8 +246,8 @@ bool RealPad() {
       b.hidden = YES;
       [self addSubview:b];
     }
-    _smaller.frame = CGRectMake(136, 12, 42, 38);
-    _larger.frame = CGRectMake(184, 12, 42, 38);
+    _smaller.frame = CGRectMake(58, 12, 36, 38);
+    _larger.frame = CGRectMake(100, 12, 36, 38);
     [_smaller addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
     [_larger addTarget:self action:@selector(resizeSelected:) forControlEvents:UIControlEventTouchUpInside];
     NSArray<NSString*>* titles = @[@"Add", @"Delete", @"Opacity −", @"Opacity +", @"Presets"];
@@ -237,6 +267,7 @@ bool RealPad() {
     [_sensUp setTitle:@"+" forState:UIControlStateNormal];
     for (UIButton* b in @[_sensDown, _sensUp]) {
       b.backgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
+      b.hidden = YES;
       [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
       b.titleLabel.font = [UIFont boldSystemFontOfSize:24];
       b.layer.cornerRadius = 9;
@@ -249,6 +280,7 @@ bool RealPad() {
     _sensLabel.layer.cornerRadius = 8;
     _sensLabel.clipsToBounds = YES;
     [self addSubview:_sensLabel];
+    _sensLabel.hidden = YES;
     [_sensDown addTarget:self action:@selector(changeLookSensitivity:) forControlEvents:UIControlEventTouchUpInside];
     [_sensUp addTarget:self action:@selector(changeLookSensitivity:) forControlEvents:UIControlEventTouchUpInside];
     [self updateSensitivityLabel];
@@ -258,12 +290,16 @@ bool RealPad() {
 
 - (void)layoutSubviews {
   [super layoutSubviews];
-  const CGFloat right = CGRectGetWidth(self.bounds) - 12;
+  const CGFloat width = CGRectGetWidth(self.bounds);
+  const CGFloat right = width - 12;
+  const CGFloat groupWidth = 42 + 6 + 54 + 6 + 42;
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
-  CGFloat tw=std::max<CGFloat>(48,(CGRectGetWidth(self.bounds)-48)/5); NSArray<UIButton*>* tools=@[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
-  for(NSUInteger i=0;i<tools.count;i++) tools[i].frame=CGRectMake(12+i*(tw+6),56,tw,32);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
-  _sensDown.frame = CGRectMake(right - 42 - 6 - 54 - 6 - 42, 12, 42, 38);
+  _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
+  const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
+  NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
+  for (NSUInteger i=0; i<tools.count; ++i)
+    tools[i].frame = CGRectMake(12 + i * (available + 6), 58, available, 32);
 }
 
 - (void)updateSensitivityLabel {
@@ -278,25 +314,43 @@ bool RealPad() {
 
 - (void)toggleEditing {
   _editing = !_editing;
-  // Do not leave a virtual stick, trigger, or camera axis held when switching
-  // between gameplay and layout editing.
   [self releaseAll];
   _tracks.clear();
   _ring.hidden = _knob.hidden = YES;
   _lookRing.hidden = _lookKnob.hidden = YES;
   _lookX = _lookY = 0;
-  [_editToggle setTitle:(_editing ? @"Done" : @"Edit") forState:UIControlStateNormal];
+  _sensDown.hidden = _sensUp.hidden = _sensLabel.hidden = !_editing;
   _smaller.hidden = _larger.hidden = !_editing;
-  for(UIButton* b in @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout]) b.hidden=!_editing;
-  for (UIView* v in _buttons) v.layer.borderColor = (_editing ? UIColor.systemYellowColor : UIColor.whiteColor).CGColor;
+  for (UIButton* b in @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout]) b.hidden = !_editing;
+  _editToggle.accessibilityLabel = _editing ? @"Finish editing controls" : @"Edit controls";
+  _editToggle.tintColor = _editing ? UIColor.systemYellowColor : [UIColor colorWithWhite:1 alpha:0.9];
+  for (NSUInteger i=0; i<_buttons.count; ++i) {
+    UIView* v = _buttons[i];
+    v.layer.borderColor = (_editing ? UIColor.systemYellowColor : UIColor.whiteColor).CGColor;
+  }
 }
 
 - (NSString*)layoutDataKey { return [NSString stringWithFormat:@"GtaivTouchLayoutData.%d",_layout]; }
 - (void)saveCurrentLayout {
-  if(_layout<0 || _layout>2 || self.bounds.size.width<=0) return; NSMutableArray* a=[NSMutableArray array];
-  for(NSUInteger i=0;i<_buttons.count && i<_defs.size();i++){ UIView* v=_buttons[i]; const Def& d=_defs[i]; [a addObject:@{@"label":@(d.label),@"press":@(d.press),@"main":@(d.main),@"x":@(v.center.x/self.bounds.size.width),@"y":@(v.center.y/self.bounds.size.height),@"r":@(v.bounds.size.width/self.bounds.size.width),@"alpha":@(v.alpha)}]; }
-  [[NSUserDefaults standardUserDefaults] setObject:a forKey:[self layoutDataKey]];
+  if (_layout < 0 || _layout > 2 || self.bounds.size.width <= 0 || self.bounds.size.height <= 0) return;
+  NSMutableArray* saved = [NSMutableArray arrayWithCapacity:_buttons.count];
+  for (NSUInteger i=0; i<_buttons.count && i<_defs.size(); ++i) {
+    UIView* v = _buttons[i];
+    const Def& d = _defs[i];
+    [saved addObject:@{
+      @"label": [NSString stringWithUTF8String:d.label ?: "Control"],
+      @"press": @(d.press),
+      @"main": @(d.main),
+      @"kind": @((int)d.kind),
+      @"x": @(v.center.x / self.bounds.size.width),
+      @"y": @(v.center.y / self.bounds.size.height),
+      @"r": @(v.bounds.size.width / self.bounds.size.width),
+      @"alpha": @(v.alpha)
+    }];
+  }
+  [[NSUserDefaults standardUserDefaults] setObject:saved forKey:[self layoutDataKey]];
 }
+
 - (NSString*)preferenceKey:(NSInteger)index {
   return [NSString stringWithFormat:@"GtaivTouchLayout.%d.%ld", _layout, (long)index];
 }
@@ -312,39 +366,34 @@ bool RealPad() {
 }
 
 - (void)resizeSelected:(UIButton*)sender {
-  CGFloat delta = (sender == _larger ? 8 : -8);
+  const CGFloat delta = sender == _larger ? 8 : -8;
   if (_selectedButton == -2) {
     _stickRadius = std::clamp(_stickRadius + delta, 24.0, 140.0);
     [[NSUserDefaults standardUserDefaults] setDouble:_stickRadius forKey:@"GtaivTouchStickRadius"];
-    const CGFloat knobSide = _stickRadius * 0.7;
     _ring.bounds = CGRectMake(0, 0, _stickRadius * 2, _stickRadius * 2);
     _ring.layer.cornerRadius = _stickRadius;
+    const CGFloat knobSide = _stickRadius * 0.7;
     _knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
     _knob.layer.cornerRadius = knobSide / 2;
     return;
   }
   if (_selectedButton < 0 || _selectedButton >= (NSInteger)_buttons.count) return;
   UIView* v = _buttons[_selectedButton];
-  CGFloat side = std::clamp(v.bounds.size.width + delta, 34.0, 180.0);
+  const CGFloat side = std::clamp(v.bounds.size.width + delta, 34.0, 220.0);
   v.bounds = CGRectMake(0, 0, side, side);
   v.layer.cornerRadius = side / 2;
-  for (UIView* sub in v.subviews) sub.frame = v.bounds;
+  if (_defs[_selectedButton].kind == kRightStickControl) [self layoutRightStickView:v];
+  else for (UIView* sub in v.subviews) sub.frame = v.bounds;
   [self saveButton:_selectedButton];
 }
 
 - (void)addControl {
   if (!_editing || _layout < 0) return;
-  static const Def catalog[] = {
-    {"A",0,0,58,A,false}, {"B",0,0,58,B,false}, {"X",0,0,58,X,false}, {"Y",0,0,58,Y,false},
-    {"L1",0,0,58,LB,false}, {"L2",0,0,58,kLeftTrigger,false}, {"L3",0,0,58,LS,false},
-    {"R1",0,0,58,RB,false}, {"R2",0,0,58,kRightTrigger,false}, {"R3",0,0,58,RS,false},
-    {"D-Up",0,0,58,UP,false}, {"D-Down",0,0,58,DOWN,false},
-    {"D-Left",0,0,58,LEFT,false}, {"D-Right",0,0,58,RIGHT,false},
-    {"START",0,0,58,START,false}, {"SELECT",0,0,58,BACK,false}
-  };
+  const auto& catalog = ControlCatalog();
   UIAlertController* picker = [UIAlertController alertControllerWithTitle:@"Add control"
-      message:@"Choose the exact gamepad button to add." preferredStyle:UIAlertControllerStyleActionSheet];
-  for (NSUInteger i = 0; i < sizeof(catalog)/sizeof(catalog[0]); ++i) {
+      message:@"Choose a gamepad button, trigger, or right analog stick."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  for (NSUInteger i=0; i<catalog.size(); ++i) {
     NSString* title = [NSString stringWithUTF8String:catalog[i].label];
     [picker addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
       handler:^(UIAlertAction* action) { [self addControlFromCatalog:(NSInteger)i]; }]];
@@ -353,41 +402,76 @@ bool RealPad() {
   UIViewController* presenter = self.window.rootViewController;
   while (presenter.presentedViewController) presenter = presenter.presentedViewController;
   if (presenter) {
-    UIPopoverPresentationController* pop = picker.popoverPresentationController;
-    pop.sourceView = _addButton;
-    pop.sourceRect = _addButton.bounds;
+    picker.popoverPresentationController.sourceView = _addButton;
+    picker.popoverPresentationController.sourceRect = _addButton.bounds;
     [presenter presentViewController:picker animated:YES completion:nil];
   }
 }
 
+- (UIView*)viewForDef:(const Def&)d diameter:(CGFloat)diameter {
+  UIView* v = [self circle:d.main];
+  v.bounds = CGRectMake(0, 0, diameter, diameter);
+  v.layer.cornerRadius = diameter / 2;
+  if (d.kind == kRightStickControl) {
+    v.backgroundColor = [UIColor colorWithWhite:0 alpha:0.32];
+    UIView* knob = [self circle:NO];
+    knob.tag = kRightStickKnobTag;
+    knob.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.95];
+    knob.alpha = 0.95;
+    [v addSubview:knob];
+    [self layoutRightStickView:v];
+  } else {
+    UILabel* label = [[UILabel alloc] initWithFrame:v.bounds];
+    label.text = [NSString stringWithUTF8String:d.label ?: "Control"];
+    label.numberOfLines = 2;
+    label.textAlignment = NSTextAlignmentCenter;
+    label.textColor = UIColor.whiteColor;
+    label.font = [UIFont boldSystemFontOfSize:14];
+    label.adjustsFontSizeToFitWidth = YES;
+    [v addSubview:label];
+  }
+  return v;
+}
+
+- (void)layoutRightStickView:(UIView*)v {
+  UIView* knob = [v viewWithTag:kRightStickKnobTag];
+  if (!knob) return;
+  const CGFloat side = v.bounds.size.width;
+  const CGFloat knobSide = side * 0.42;
+  knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
+  knob.center = CGPointMake(side * 0.5, side * 0.5);
+  knob.layer.cornerRadius = knobSide * 0.5;
+}
+
+- (void)updateRightStick:(NSInteger)index at:(CGPoint)point {
+  if (index < 0 || index >= (NSInteger)_buttons.count || !g_pad) return;
+  UIView* v = _buttons[index];
+  const CGFloat radius = std::max<CGFloat>(1, v.bounds.size.width * 0.31);
+  CGFloat dx = point.x - v.center.x;
+  CGFloat dy = point.y - v.center.y;
+  const CGFloat length = std::hypot(dx, dy);
+  if (length > radius) { dx *= radius / length; dy *= radius / length; }
+  UIView* knob = [v viewWithTag:kRightStickKnobTag];
+  if (knob) knob.center = CGPointMake(v.bounds.size.width * 0.5 + dx, v.bounds.size.height * 0.5 + dy);
+  SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTX, Axis((dx / radius) * _lookSensitivity));
+  SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTY, Axis((dy / radius) * _lookSensitivity));
+}
+
 - (void)addControlFromCatalog:(NSInteger)index {
   if (!_editing || _layout < 0) return;
-  static const Def catalog[] = {
-    {"A",0,0,58,A,false}, {"B",0,0,58,B,false}, {"X",0,0,58,X,false}, {"Y",0,0,58,Y,false},
-    {"L1",0,0,58,LB,false}, {"L2",0,0,58,kLeftTrigger,false}, {"L3",0,0,58,LS,false},
-    {"R1",0,0,58,RB,false}, {"R2",0,0,58,kRightTrigger,false}, {"R3",0,0,58,RS,false},
-    {"D-Up",0,0,58,UP,false}, {"D-Down",0,0,58,DOWN,false},
-    {"D-Left",0,0,58,LEFT,false}, {"D-Right",0,0,58,RIGHT,false},
-    {"START",0,0,58,START,false}, {"SELECT",0,0,58,BACK,false}
-  };
-  if (index < 0 || index >= (NSInteger)(sizeof(catalog)/sizeof(catalog[0]))) return;
-  const Def& d = catalog[index];
+  const auto& catalog = ControlCatalog();
+  if (index < 0 || index >= (NSInteger)catalog.size()) return;
+  const Def d = catalog[(NSUInteger)index];
   _defs.push_back(d);
-  UIView* v = [self circle:NO];
-  v.bounds = CGRectMake(0,0,58,58);
-  v.center = CGPointMake(self.bounds.size.width*.5,self.bounds.size.height*.5);
-  v.layer.cornerRadius = 29;
-  UILabel* l = [[UILabel alloc] initWithFrame:v.bounds];
-  l.text = @(d.label);
-  l.textAlignment = NSTextAlignmentCenter;
-  l.textColor = UIColor.whiteColor;
-  l.font = [UIFont boldSystemFontOfSize:14];
-  [v addSubview:l];
+  const CGFloat diameter = d.kind == kRightStickControl ? 112 : 58;
+  UIView* v = [self viewForDef:d diameter:diameter];
+  v.center = CGPointMake(self.bounds.size.width * 0.5, self.bounds.size.height * 0.5);
   [self insertSubview:v belowSubview:_ring];
   [_buttons addObject:v];
   _selectedButton = (NSInteger)_buttons.count - 1;
   [self saveCurrentLayout];
 }
+
 - (void)deleteSelectedControl { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; [_buttons[_selectedButton] removeFromSuperview]; [_buttons removeObjectAtIndex:_selectedButton]; _defs.erase(_defs.begin()+_selectedButton); _selectedButton=-1; [self saveCurrentLayout]; }
 - (void)changeSelectedOpacity:(UIButton*)sender { if(!_editing||_selectedButton<0||_selectedButton>=(NSInteger)_buttons.count)return; UIView* v=_buttons[_selectedButton]; v.alpha=std::clamp<CGFloat>(v.alpha+(sender==_opacityUp?0.1:-0.1),0.08,1.0); [self saveCurrentLayout]; }
 - (NSString*)presetDataKey { return [NSString stringWithFormat:@"GtaivTouchPresets.%d", _layout]; }
@@ -488,6 +572,7 @@ bool RealPad() {
   if (!g_pad) return;
   for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++) SDL_SetJoystickVirtualButton(g_pad, i, false);
   for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; i++) SDL_SetJoystickVirtualAxis(g_pad, i, 0);
+  _lookX = _lookY = 0;
 }
 
 - (void)suspendForRealController {
@@ -501,6 +586,7 @@ bool RealPad() {
 - (void)showLayout:(int)layout {
   [self releaseAll];
   _tracks.clear();
+  _lookX = _lookY = 0;
   _ring.hidden = _knob.hidden = YES;
   _lookRing.hidden = _lookKnob.hidden = YES;
   for (UIView* v in _buttons) [v removeFromSuperview];
@@ -508,32 +594,55 @@ bool RealPad() {
   _layout = layout;
   _selectedButton = -1;
   _laidOutFor = self.bounds.size;
-  _defs=kLayouts[layout]; NSArray* savedLayout=[[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
-  if(savedLayout){ _restoredLabels=[NSMutableArray array]; std::vector<Def> restored; for(NSDictionary* item in savedLayout){ NSString* label=item[@"label"]; if(![label isKindOfClass:NSString.class]) continue; [_restoredLabels addObject:label]; NSString* kept=_restoredLabels.lastObject; restored.push_back({kept.UTF8String,0,0,0,[item[@"press"] intValue],[item[@"main"] boolValue]}); } _defs=std::move(restored); }
-  for(NSUInteger defIndex=0;defIndex<_defs.size();defIndex++){ const Def& d=_defs[defIndex];
-    UIView* v = [self circle:d.main];
-    const CGFloat r = [self radius:d];
-    const CGPoint c = [self place:d];
-    v.frame = CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r);
-    NSDictionary* saved=savedLayout.count>defIndex?savedLayout[defIndex]:nil; if(!saved) saved=[[NSUserDefaults standardUserDefaults] dictionaryForKey:[self preferenceKey:_buttons.count]];
-    if (saved) {
-      CGFloat sx = [saved[@"x"] doubleValue] * self.bounds.size.width;
-      CGFloat sy = [saved[@"y"] doubleValue] * self.bounds.size.height;
-      CGFloat sr = [saved[@"r"] doubleValue] * self.bounds.size.width;
-      if (sr >= 28 && sr <= 220) v.frame = CGRectMake(0, 0, sr, sr), v.center = CGPointMake(sx, sy);
+  _defs = kLayouts[layout];
+  NSArray* savedLayout = [[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
+  if (savedLayout) {
+    _restoredLabels = [NSMutableArray arrayWithCapacity:savedLayout.count];
+    std::vector<Def> restored;
+    restored.reserve(savedLayout.count);
+    for (id object in savedLayout) {
+      if (![object isKindOfClass:NSDictionary.class]) continue;
+      NSDictionary* item = (NSDictionary*)object;
+      NSString* label = item[@"label"];
+      if (![label isKindOfClass:NSString.class] || label.length == 0) continue;
+      NSString* stableLabel = [label copy];
+      [_restoredLabels addObject:stableLabel];
+      const int kindValue = [item[@"kind"] respondsToSelector:@selector(intValue)] ? [item[@"kind"] intValue] : 0;
+      const ControlKind kind = kindValue == (int)kRightStickControl ? kRightStickControl : kButtonControl;
+      restored.push_back({(const char*)[_restoredLabels.lastObject UTF8String], 0, 0, 0,
+                          [item[@"press"] intValue], [item[@"main"] boolValue], kind});
     }
-    v.layer.cornerRadius=v.bounds.size.width/2; if(saved[@"alpha"]) v.alpha=std::clamp<CGFloat>([saved[@"alpha"] doubleValue],0.08,1.0);
-    UILabel* l = [[UILabel alloc] initWithFrame:v.bounds];
-    l.text = @(d.label);
-    l.numberOfLines = 2;
-    l.textAlignment = NSTextAlignmentCenter;
-    l.textColor = UIColor.whiteColor;
-    l.font = [UIFont systemFontOfSize:r > 50 ? 22 : 16 weight:UIFontWeightSemibold];
-    l.adjustsFontSizeToFitWidth = YES;
-    [v addSubview:l];
+    _defs = std::move(restored);
+  } else {
+    _restoredLabels = nil;
+  }
+  for (NSUInteger i=0; i<_defs.size(); ++i) {
+    const Def& d = _defs[i];
+    const CGFloat radius = d.kind == kRightStickControl ? 56 : [self radius:d];
+    const CGPoint center = CGPointMake(d.x == 0 && d.y == 0 ? self.bounds.size.width * 0.5 : [self place:d].x,
+                                       d.x == 0 && d.y == 0 ? self.bounds.size.height * 0.5 : [self place:d].y);
+    UIView* v = [self viewForDef:d diameter:radius * 2];
+    v.center = center;
+    NSDictionary* saved = savedLayout.count > i ? savedLayout[i] : nil;
+    if (!saved) saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:[self preferenceKey:i]];
+    if ([saved isKindOfClass:NSDictionary.class]) {
+      const CGFloat sx = [saved[@"x"] doubleValue] * self.bounds.size.width;
+      const CGFloat sy = [saved[@"y"] doubleValue] * self.bounds.size.height;
+      const CGFloat sr = [saved[@"r"] doubleValue] * self.bounds.size.width;
+      if (sr >= 28 && sr <= 260 && sx >= 0 && sy >= 0) {
+        v.bounds = CGRectMake(0, 0, sr, sr);
+        v.center = CGPointMake(sx, sy);
+      }
+      if ([saved[@"alpha"] respondsToSelector:@selector(doubleValue)])
+        v.alpha = std::clamp<CGFloat>([saved[@"alpha"] doubleValue], 0.08, 1.0);
+    }
+    v.layer.cornerRadius = v.bounds.size.width * 0.5;
+    if (d.kind == kRightStickControl) [self layoutRightStickView:v];
+    else for (UIView* sub in v.subviews) sub.frame = v.bounds;
     [self insertSubview:v belowSubview:_ring];
     [_buttons addObject:v];
   }
+  _ring.center = CGPointMake(self.bounds.size.width * _leftStickX, self.bounds.size.height * _leftStickY);
 }
 
 - (void)set:(int)press down:(bool)down {
@@ -544,89 +653,103 @@ bool RealPad() {
 }
 
 - (void)press:(int)button down:(bool)down {
-  const std::vector<Def>& layout = _defs;
-  // (Two buttons can press the same thing: held while either is.)
+  if (button < 0 || button >= (NSInteger)_defs.size() || _defs[button].kind != kButtonControl) return;
+  const int pressValue = _defs[button].press;
   bool held = down;
-  for (const auto& [t, track] : _tracks)
-    if (track.button >= 0 && layout[track.button].press == layout[button].press) held = true;
-  [self set:layout[button].press down:held];
-  if (down) _buttons[button].alpha = 0.75;
-  else {
+  for (const auto& entry : _tracks) {
+    const Track& track = entry.second;
+    if (track.button >= 0 && track.button != button &&
+        track.button < (int)_defs.size() && _defs[track.button].kind == kButtonControl &&
+        _defs[track.button].press == pressValue) held = true;
+  }
+  [self set:pressValue down:held];
+  if (down) {
+    _buttons[button].alpha = 0.75;
+  } else {
+    CGFloat baseAlpha = 0.4;
     NSArray* saved = [[NSUserDefaults standardUserDefaults] arrayForKey:[self layoutDataKey]];
-    CGFloat baseAlpha = (button < (int)saved.count && saved[button][@"alpha"]) ? [saved[button][@"alpha"] doubleValue] : 0.4;
+    if (button < (NSInteger)saved.count && [saved[button] isKindOfClass:NSDictionary.class] && saved[button][@"alpha"])
+      baseAlpha = [saved[button][@"alpha"] doubleValue];
+    else if (button < (NSInteger)_buttons.count)
+      baseAlpha = _defs[button].main ? 0.4 : 0.4;
     _buttons[button].alpha = std::clamp<CGFloat>(baseAlpha, 0.08, 1.0);
   }
 }
 
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   if (_layout < 0) return;
-  const std::vector<Def>& layout = _defs;
   for (UITouch* touch in touches) {
     const CGPoint p = [touch locationInView:self];
     Track t;
     t.start = t.at = t.last = p;
     if (_editing) {
       CGFloat best = CGFLOAT_MAX;
-      for (NSUInteger i = 0; i < _buttons.count; i++) {
+      for (NSUInteger i=0; i<_buttons.count; ++i) {
         UIView* v = _buttons[i];
-        CGFloat d = hypot(p.x - v.center.x, p.y - v.center.y);
-        if (d < v.bounds.size.width * 0.65 && d < best) { best = d; t.button = (int)i; }
+        const CGFloat distance = std::hypot(p.x-v.center.x, p.y-v.center.y);
+        if (distance <= v.bounds.size.width * 0.65 && distance < best) {
+          best = distance;
+          t.button = (int)i;
+        }
       }
       if (t.button >= 0) {
         _selectedButton = t.button;
-        t.buttonOffset = CGPointMake(_buttons[t.button].center.x - p.x,
-                                     _buttons[t.button].center.y - p.y);
-      } else if (p.x < self.bounds.size.width / 2) {
-        t.button = -2;  // select the left stick for size adjustment
+        t.buttonOffset = CGPointMake(_buttons[t.button].center.x-p.x, _buttons[t.button].center.y-p.y);
+      } else if (p.x < self.bounds.size.width * 0.5) {
+        t.leftStickHandle = true;
+        t.button = -2;
         _selectedButton = -2;
-        const CGPoint center = CGPointMake(self.bounds.size.width * 0.25, self.bounds.size.height * 0.70);
-        _ring.bounds = CGRectMake(0, 0, _stickRadius * 2, _stickRadius * 2);
+        const CGPoint center = CGPointMake(self.bounds.size.width*_leftStickX, self.bounds.size.height*_leftStickY);
+        t.buttonOffset = CGPointMake(center.x-p.x, center.y-p.y);
+        _ring.bounds = CGRectMake(0,0,_stickRadius*2,_stickRadius*2);
         _ring.center = center;
         _ring.layer.cornerRadius = _stickRadius;
-        const CGFloat knobSide = _stickRadius * 0.7;
-        _knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
-        _knob.center = center;
-        _knob.layer.cornerRadius = knobSide / 2;
-        _ring.hidden = _knob.hidden = NO;
+        _ring.hidden = NO;
       }
       _tracks[(__bridge void*)touch] = t;
       continue;
     }
-    // Hit-test the actual rendered button frames, not the default layout
-    // coordinates. This keeps moved and resized controls interactive after
-    // the user's layout has been restored from preferences.
+
     CGFloat bestDistance = CGFLOAT_MAX;
-    for (NSUInteger i = 0; i < _buttons.count; i++) {
+    for (NSUInteger i=0; i<_buttons.count; ++i) {
       UIView* v = _buttons[i];
-      CGFloat distance = std::hypot(p.x - v.center.x, p.y - v.center.y);
+      const CGFloat distance = std::hypot(p.x-v.center.x, p.y-v.center.y);
       if (distance <= v.bounds.size.width * 0.55 && distance < bestDistance) {
         bestDistance = distance;
         t.button = (int)i;
       }
     }
-    t.left = t.button < 0 && p.x < self.bounds.size.width / 2;
-    t.right = t.button < 0 && !t.left;
-    _tracks[(__bridge void*)touch] = t;
-    if (t.button >= 0) {
-      [self press:t.button down:true];
-    } else if (t.left) {
-      _ring.frame = CGRectMake(p.x - _stickRadius, p.y - _stickRadius, 2 * _stickRadius, 2 * _stickRadius);
-      _ring.layer.cornerRadius = _stickRadius;
-      const CGFloat knobSide = _stickRadius * 0.7;
-      _knob.bounds = CGRectMake(0, 0, knobSide, knobSide);
-      _knob.layer.cornerRadius = knobSide / 2;
-      _knob.center = p;
-      _ring.hidden = _knob.hidden = NO;
-    } else if (t.right) {
-      _lookRing.bounds = CGRectMake(0, 0, _stickRadius * 2, _stickRadius * 2);
-      _lookRing.center = p;
-      _lookRing.layer.cornerRadius = _stickRadius;
-      const CGFloat knobSide = _stickRadius * 0.7;
-      _lookKnob.bounds = CGRectMake(0, 0, knobSide, knobSide);
-      _lookKnob.center = p;
-      _lookKnob.layer.cornerRadius = knobSide / 2;
-      _lookRing.hidden = _lookKnob.hidden = NO;
+    if (t.button >= 0 && _defs[t.button].kind == kRightStickControl) {
+      t.rightStick = true;
+      for (const auto& entry : _tracks)
+        if (entry.second.rightStick && !entry.second.ignored) { t.ignored = true; break; }
+    } else if (t.button < 0) {
+      t.left = p.x < self.bounds.size.width * 0.5;
+      t.right = !t.left;
+      if (t.left) {
+        t.start = CGPointMake(self.bounds.size.width*_leftStickX, self.bounds.size.height*_leftStickY);
+        _ring.bounds = CGRectMake(0,0,_stickRadius*2,_stickRadius*2);
+        _ring.center = t.start;
+        _ring.layer.cornerRadius = _stickRadius;
+        const CGFloat knobSide = _stickRadius*0.7;
+        _knob.bounds = CGRectMake(0,0,knobSide,knobSide);
+        _knob.layer.cornerRadius = knobSide*0.5;
+        _knob.center = t.start;
+        _ring.hidden = _knob.hidden = NO;
+        CGFloat dx = p.x-t.start.x, dy = p.y-t.start.y;
+        const CGFloat len = std::hypot(dx,dy);
+        if (len > _stickRadius) { dx *= _stickRadius/len; dy *= _stickRadius/len; }
+        _knob.center = CGPointMake(t.start.x+dx,t.start.y+dy);
+        if (g_pad) {
+          SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTX,Axis(dx/_stickRadius));
+          SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTY,Axis(dy/_stickRadius));
+        }
+      }
+      // A raw camera swipe is deliberately invisible. No touch ring is created.
     }
+    _tracks[(__bridge void*)touch] = t;
+    if (t.button >= 0 && !t.rightStick) [self press:t.button down:true];
+    else if (t.rightStick && !t.ignored) [self updateRightStick:t.button at:p];
   }
 }
 
@@ -639,31 +762,32 @@ bool RealPad() {
     if (_editing) {
       if (t.button >= 0) {
         UIView* v = _buttons[t.button];
-        const CGFloat halfW = v.bounds.size.width / 2;
-        const CGFloat halfH = v.bounds.size.height / 2;
+        const CGFloat half = v.bounds.size.width * 0.5;
         v.center = CGPointMake(
-            std::clamp(t.at.x + t.buttonOffset.x, halfW, std::max(halfW, self.bounds.size.width - halfW)),
-            std::clamp(t.at.y + t.buttonOffset.y, halfH, std::max(halfH, self.bounds.size.height - halfH)));
+          std::clamp(t.at.x+t.buttonOffset.x, half, std::max(half,self.bounds.size.width-half)),
+          std::clamp(t.at.y+t.buttonOffset.y, half, std::max(half,self.bounds.size.height-half)));
+        if (_defs[t.button].kind == kRightStickControl) [self layoutRightStickView:v];
         [self saveButton:t.button];
+      } else if (t.leftStickHandle) {
+        const CGFloat x = std::clamp(t.at.x+t.buttonOffset.x, _stickRadius, std::max(_stickRadius,self.bounds.size.width-_stickRadius));
+        const CGFloat y = std::clamp(t.at.y+t.buttonOffset.y, _stickRadius, std::max(_stickRadius,self.bounds.size.height-_stickRadius));
+        _leftStickX = x / self.bounds.size.width;
+        _leftStickY = y / self.bounds.size.height;
+        _ring.center = CGPointMake(x,y);
+        [[NSUserDefaults standardUserDefaults] setDouble:_leftStickX forKey:@"GtaivTouchLeftStickX"];
+        [[NSUserDefaults standardUserDefaults] setDouble:_leftStickY forKey:@"GtaivTouchLeftStickY"];
       }
-      continue;  // never forward edit-mode touches to the game controls
+      continue;
     }
-    if (t.right) {
-      CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
-      const CGFloat len = std::hypot(dx, dy);
-      if (len > _stickRadius) { dx *= _stickRadius / len; dy *= _stickRadius / len; }
-      _lookKnob.center = CGPointMake(t.start.x + dx, t.start.y + dy);
-    }
-    if (t.left && g_pad) {
-      CGFloat dx = t.at.x - t.start.x, dy = t.at.y - t.start.y;
-      const CGFloat len = std::hypot(dx, dy);
-      if (len > _stickRadius) {
-        dx *= _stickRadius / len;
-        dy *= _stickRadius / len;
-      }
-      _knob.center = CGPointMake(t.start.x + dx, t.start.y + dy);
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, Axis(dx / _stickRadius));
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, Axis(dy / _stickRadius));
+    if (t.rightStick && !t.ignored) {
+      [self updateRightStick:t.button at:t.at];
+    } else if (t.left && g_pad) {
+      CGFloat dx = t.at.x-t.start.x, dy = t.at.y-t.start.y;
+      const CGFloat len = std::hypot(dx,dy);
+      if (len > _stickRadius) { dx *= _stickRadius/len; dy *= _stickRadius/len; }
+      _knob.center = CGPointMake(t.start.x+dx,t.start.y+dy);
+      SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTX,Axis(dx/_stickRadius));
+      SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTY,Axis(dy/_stickRadius));
     }
   }
 }
@@ -675,22 +799,23 @@ bool RealPad() {
     const Track t = it->second;
     _tracks.erase(it);
     if (_editing) {
-      if (t.button >= 0) {
-        [self saveButton:t.button];
-      }
-      continue;  // an empty edit-mode touch must not move the camera or press a control
-    } else if (t.button >= 0) {
+      if (t.button >= 0) [self saveButton:t.button];
+      continue;
+    }
+    if (t.button >= 0 && !t.rightStick) {
       [self press:t.button down:false];
+    } else if (t.rightStick && !t.ignored) {
+      if (t.button >= 0 && t.button < (NSInteger)_buttons.count) [self layoutRightStickView:_buttons[t.button]];
+      if (g_pad) {
+        SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTX,0);
+        SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTY,0);
+      }
     } else if (t.left) {
       _ring.hidden = _knob.hidden = YES;
       if (g_pad) {
-        SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTX, 0);
-        SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_LEFTY, 0);
+        SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTX,0);
+        SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_LEFTY,0);
       }
-    } else if (t.right) {
-      bool anotherRightTouch = false;
-      for (const auto& entry : _tracks) anotherRightTouch = anotherRightTouch || entry.second.right;
-      if (!anotherRightTouch) _lookRing.hidden = _lookKnob.hidden = YES;
     }
   }
 }
@@ -703,33 +828,43 @@ bool RealPad() {
 // by the time since the last tick, so the camera feels the same at any frame rate.
 - (void)tick {
   const int want = g_context.load();
-  if (want != _layout || !CGSizeEqualToSize(_laidOutFor, self.bounds.size)) [self showLayout:want];
+  if (want != _layout || !CGSizeEqualToSize(_laidOutFor,self.bounds.size)) [self showLayout:want];
   if (_editing) {
-    // Editing touches are positional only; never let the camera consume them.
     _lookX = _lookY = 0;
     if (g_pad) {
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTX, 0);
-      SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTY, 0);
+      SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTX,0);
+      SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTY,0);
     }
     return;
   }
   const CFTimeInterval now = CACurrentMediaTime();
-  const CGFloat dt = _lastTick > 0 ? std::max<CGFloat>(now - _lastTick, 1.0 / 240) : 1.0 / 60;
+  const CGFloat dt = _lastTick > 0 ? std::max<CGFloat>(now-_lastTick,1.0/240) : 1.0/60;
   _lastTick = now;
+  bool virtualStickActive = false;
+  for (const auto& entry : _tracks)
+    virtualStickActive = virtualStickActive || (entry.second.rightStick && !entry.second.ignored);
   CGFloat dx = 0, dy = 0;
-  for (auto& [key, t] : _tracks) {
-    if (t.button >= 0 || t.left || !t.right) continue;
-    dx += t.at.x - t.last.x;
-    dy += t.at.y - t.last.y;
+  for (auto& entry : _tracks) {
+    Track& t = entry.second;
+    if (!t.right || t.button >= 0) continue;
+    if (!virtualStickActive) {
+      dx += t.at.x-t.last.x;
+      dy += t.at.y-t.last.y;
+    }
     t.last = t.at;
   }
-  const CGFloat ease = 1 - std::pow(0.5, dt * 60);  // a half each 60th of a second
-  const CGFloat sensitivity = _lookSensitivity;  // 1x–30x multiplies the actual camera input
-  _lookX += ((dx * sensitivity) / (kLookFullSpeed * dt) - _lookX) * ease;
-  _lookY += ((dy * sensitivity) / (kLookFullSpeed * dt) - _lookY) * ease;
+  if (virtualStickActive) {
+    // The explicitly touched virtual stick owns the right axes until release.
+    _lookX = _lookY = 0;
+    return;
+  }
+  const CGFloat ease = 1-std::pow(0.5,dt*60);
+  const CGFloat sensitivity = _lookSensitivity;
+  _lookX += ((dx*sensitivity)/(kLookFullSpeed*dt)-_lookX)*ease;
+  _lookY += ((dy*sensitivity)/(kLookFullSpeed*dt)-_lookY)*ease;
   if (g_pad) {
-    SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTX, Axis(_lookX));
-    SDL_SetJoystickVirtualAxis(g_pad, SDL_GAMEPAD_AXIS_RIGHTY, Axis(_lookY));
+    SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTX,Axis(_lookX));
+    SDL_SetJoystickVirtualAxis(g_pad,SDL_GAMEPAD_AXIS_RIGHTY,Axis(_lookY));
   }
 }
 
