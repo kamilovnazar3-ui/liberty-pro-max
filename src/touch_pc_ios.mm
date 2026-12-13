@@ -168,6 +168,8 @@ NSString* PresetKey(int context) {
   BOOL _editing;
   CGFloat _stickX, _stickY, _stickRadius, _sensitivity;
   bool _moveW=false,_moveA=false,_moveS=false,_moveD=false;
+  std::array<int,256> _keyRefs{};
+  std::array<int,5> _mouseRefs{};
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -180,7 +182,8 @@ NSString* PresetKey(int context) {
     NSUserDefaults* d=NSUserDefaults.standardUserDefaults;
     _stickX=[d objectForKey:@"GtaivPCTouchStickX"]?[d doubleForKey:@"GtaivPCTouchStickX"]:.24;
     _stickY=[d objectForKey:@"GtaivPCTouchStickY"]?[d doubleForKey:@"GtaivPCTouchStickY"]:.76;
-    _stickRadius=52;
+    _stickRadius=[d objectForKey:@"GtaivPCTouchStickRadius"]?[d doubleForKey:@"GtaivPCTouchStickRadius"]:52;
+    _stickRadius=std::clamp<CGFloat>(_stickRadius,28,110);
     _sensitivity=[d objectForKey:@"GtaivPCTouchSensitivity"]?[d doubleForKey:@"GtaivPCTouchSensitivity"]:1.0;
     _sensitivity=std::clamp<CGFloat>(_sensitivity,1,30);
     _stickRing=[self circle:UIColor.clearColor];
@@ -254,19 +257,31 @@ NSString* PresetKey(int context) {
   d.size=v.bounds.size.width; d.alpha=v.alpha;
   [self saveLayout];
 }
+- (void)setKeyInput:(int)vk down:(bool)down {
+  if(vk<=0||vk>=256)return;
+  int& refs=_keyRefs[(NSUInteger)vk];
+  if(down){if(refs++==0)SetKey(uint8_t(vk),true);}
+  else if(refs>0){if(--refs==0)SetKey(uint8_t(vk),false);}
+}
+- (void)setMouseInput:(int)button down:(bool)down {
+  if(button<0||button>=(int)_mouseRefs.size())return;
+  int& refs=_mouseRefs[(NSUInteger)button];
+  if(down){if(refs++==0)SetMouseButton(button,true);}
+  else if(refs>0){if(--refs==0)SetMouseButton(button,false);}
+}
 - (void)releaseAll {
-  for(int k=0;k<256;k++) if(recomp::g_key_down[k]) SetKey(uint8_t(k),false);
-  for(int b=0;b<5;b++) SetMouseButton(b,false);
+  for(int k=1;k<256;k++)if(_keyRefs[(NSUInteger)k]>0){_keyRefs[(NSUInteger)k]=0;SetKey(uint8_t(k),false);}
+  for(int b=0;b<(int)_mouseRefs.size();b++)if(_mouseRefs[(NSUInteger)b]>0){_mouseRefs[(NSUInteger)b]=0;SetMouseButton(b,false);}
   _moveW=_moveA=_moveS=_moveD=false;
 }
 - (void)applyKey:(int)vk down:(bool)down {
-  if(vk>0 && vk<256) SetKey(uint8_t(vk),down);
+  [self setKeyInput:vk down:down];
 }
 - (void)press:(NSInteger)i down:(bool)down {
   if(i<0||i>=(NSInteger)_defs.size()) return;
   const Def& d=_defs[i];
   if(d.kind==kKey) [self applyKey:d.code down:down];
-  else if(d.kind==kMouseButton) SetMouseButton(d.code,down);
+  else if(d.kind==kMouseButton) [self setMouseInput:d.code down:down];
   else if(d.kind==kWheel && down) MouseWheel(d.code);
   _views[i].alpha=down?std::min<CGFloat>(1,_defs[i].alpha+.25):_defs[i].alpha;
 }
@@ -277,10 +292,10 @@ NSString* PresetKey(int context) {
   _stickKnob.center=CGPointMake(start.x+dx,start.y+dy);
   const CGFloat nx=dx/_stickRadius,ny=dy/_stickRadius;
   bool w=ny<-.28,a=nx<-.28,s=ny>.28,d=nx>.28;
-  if(w!=_moveW){SetKey('W',w);_moveW=w;}
-  if(a!=_moveA){SetKey('A',a);_moveA=a;}
-  if(s!=_moveS){SetKey('S',s);_moveS=s;}
-  if(d!=_moveD){SetKey('D',d);_moveD=d;}
+  if(w!=_moveW){[self setKeyInput:'W' down:w];_moveW=w;}
+  if(a!=_moveA){[self setKeyInput:'A' down:a];_moveA=a;}
+  if(s!=_moveS){[self setKeyInput:'S' down:s];_moveS=s;}
+  if(d!=_moveD){[self setKeyInput:'D' down:d];_moveD=d;}
 }
 - (void)rebuild {
   [self releaseAll]; _tracks.clear();
@@ -326,7 +341,7 @@ NSString* PresetKey(int context) {
   for(UIButton* b in @[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp,_presets])b.hidden=!_editing;
   _sensitivityLabel.hidden=!_editing;
   if(!_editing){[self saveLayout];_selected=-1;_stickRing.hidden=YES;}
-  else [self layoutTools];
+  else {[self releaseAll];_tracks.clear();[self layoutTools];}
 }
 - (void)addControl {
   UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Add PC control" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
@@ -356,7 +371,9 @@ NSString* PresetKey(int context) {
 }
 - (void)resizeControl:(UIButton*)sender {
   if(_selected<0||_selected>=(NSInteger)_views.count)return;
-  CGFloat delta=sender==_larger?8:-8;UIView* v=_views[_selected];
+  CGFloat delta=sender==_larger?8:-8;
+  if(_selected==-2){_stickRadius=std::clamp<CGFloat>(_stickRadius+delta,28,110);_stickRing.bounds=CGRectMake(0,0,_stickRadius*2,_stickRadius*2);[NSUserDefaults.standardUserDefaults setDouble:_stickRadius forKey:@"GtaivPCTouchStickRadius"];return;}
+  UIView* v=_views[_selected];
   CGFloat size=std::clamp<CGFloat>(v.bounds.size.width+delta,30,180);
   v.bounds=CGRectMake(0,0,size,size);v.layer.cornerRadius=size*.5;
   for(UIView* sub in v.subviews)sub.frame=v.bounds;[self saveControl:_selected];
@@ -372,6 +389,7 @@ NSString* PresetKey(int context) {
   [self layoutTools];
 }
 - (void)savePreset {
+  [self saveLayout];
   UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Save layout preset" message:@"Name this preset" preferredStyle:UIAlertControllerStyleAlert];
   [a addTextFieldWithConfigurationHandler:^(UITextField* f){f.placeholder=@"Preset name";}];
   [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
@@ -467,8 +485,8 @@ NSString* PresetKey(int context) {
     if(_editing){if(t.control>=0)[self saveControl:t.control];continue;}
     if(t.control>=0)[self press:t.control down:false];
     if(t.leftStick&&!t.ignored){
-      if(_moveW)SetKey('W',false);if(_moveA)SetKey('A',false);
-      if(_moveS)SetKey('S',false);if(_moveD)SetKey('D',false);
+      if(_moveW)[self setKeyInput:'W' down:false];if(_moveA)[self setKeyInput:'A' down:false];
+      if(_moveS)[self setKeyInput:'S' down:false];if(_moveD)[self setKeyInput:'D' down:false];
       _moveW=_moveA=_moveS=_moveD=false;_stickRing.hidden=_stickKnob.hidden=YES;
     }
   }
