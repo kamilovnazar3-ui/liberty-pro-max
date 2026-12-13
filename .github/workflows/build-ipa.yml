@@ -2,10 +2,12 @@ name: Build Liberty Pro Max iOS IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, pc-native-touch]
     paths:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
+      - 'src/touch_pc_ios.mm'
+      - 'CMakeLists.txt'
   workflow_dispatch:
     inputs:
       control_variant:
@@ -179,7 +181,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Liberty-Pro-Max-${{ github.event_name == 'workflow_dispatch' && inputs.control_variant || 'gamepad' }}-iOS-IPA
+          name: Liberty-Pro-Max-${{ inputs.control_variant || (github.ref == 'refs/heads/pc-native-touch' && 'pc-touch' || 'gamepad') }}-iOS-IPA
           path: LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
