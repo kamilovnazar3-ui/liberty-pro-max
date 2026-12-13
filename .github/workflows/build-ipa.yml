@@ -7,6 +7,15 @@ on:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
   workflow_dispatch:
+    inputs:
+      control_variant:
+        description: Touch control profile to package
+        required: true
+        type: choice
+        options:
+          - gamepad
+          - pc-touch
+        default: gamepad
 
 permissions:
   contents: read
@@ -97,6 +106,15 @@ jobs:
           git -C vendor/x86recomp checkout 94d677cb5347886ca95f2a0b63f505468d90b2ab
           test "$(git -C vendor/x86recomp rev-parse HEAD)" = "94d677cb5347886ca95f2a0b63f505468d90b2ab"
 
+      - name: Syntax-check native PC keyboard and mouse touch controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -Ivendor/x86recomp/src -I/opt/homebrew/include src/touch_pc_ios.mm
+
       - name: Patch MetalFX API for the runner SDK
         shell: bash
         run: |
@@ -138,9 +156,13 @@ jobs:
 
       - name: Compile the native iOS app
         shell: bash
+        env:
+          CONTROL_VARIANT: ${{ github.event_name == 'workflow_dispatch' && inputs.control_variant || 'gamepad' }}
         run: |
           set -euo pipefail
-          cmake --preset iphoneos
+          PC_TOUCH=OFF
+          if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
+          cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH"
           cmake --build --preset iphoneos --parallel 3
 
       - name: Bundle and ad-hoc sign the app
@@ -157,7 +179,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Liberty-Pro-Max-iOS-IPA
+          name: Liberty-Pro-Max-${{ github.event_name == 'workflow_dispatch' && inputs.control_variant || 'gamepad' }}-iOS-IPA
           path: LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
