@@ -195,11 +195,12 @@ bool RealPad() {
     [self addSubview:_lookKnob];
     _selectedButton = -1;
     _editToggle = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_editToggle setTitle:@"Edit controls" forState:UIControlStateNormal];
-    _editToggle.backgroundColor = [UIColor colorWithWhite:0 alpha:0.65];
-    [_editToggle setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    _editToggle.layer.cornerRadius = 9;
-    _editToggle.frame = CGRectMake(12, 12, 116, 38);
+    [_editToggle setTitle:@"Edit" forState:UIControlStateNormal];
+    _editToggle.backgroundColor = [UIColor colorWithWhite:0 alpha:0.30];
+    [_editToggle setTitleColor:[UIColor colorWithWhite:1 alpha:0.78] forState:UIControlStateNormal];
+    _editToggle.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    _editToggle.layer.cornerRadius = 8;
+    _editToggle.frame = CGRectMake(12, 12, 60, 34);
     [_editToggle addTarget:self action:@selector(toggleEditing) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_editToggle];
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -284,7 +285,7 @@ bool RealPad() {
   _ring.hidden = _knob.hidden = YES;
   _lookRing.hidden = _lookKnob.hidden = YES;
   _lookX = _lookY = 0;
-  [_editToggle setTitle:(_editing ? @"Done" : @"Edit controls") forState:UIControlStateNormal];
+  [_editToggle setTitle:(_editing ? @"Done" : @"Edit") forState:UIControlStateNormal];
   _smaller.hidden = _larger.hidden = !_editing;
   for(UIButton* b in @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout]) b.hidden=!_editing;
   for (UIView* v in _buttons) v.layer.borderColor = (_editing ? UIColor.systemYellowColor : UIColor.whiteColor).CGColor;
