@@ -176,9 +176,9 @@ NSString* PresetKey(int context) {
   int _layout;
   BOOL _editing;
   CGFloat _stickX, _stickY, _stickRadius, _sensitivity;
-  bool _moveW=false,_moveA=false,_moveS=false,_moveD=false;
-  std::array<int,256> _keyRefs{};
-  std::array<int,5> _mouseRefs{};
+  bool _moveW,_moveA,_moveS,_moveD;
+  std::array<int,256> _keyRefs;
+  std::array<int,5> _mouseRefs;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -187,7 +187,9 @@ NSString* PresetKey(int context) {
     self.multipleTouchEnabled=YES;
     self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     _views=[NSMutableArray array];
-    _selected=-1; _layout=-1;
+    _selected=-1; _layout=-1; _editing=NO;
+    _moveW=_moveA=_moveS=_moveD=false;
+    _keyRefs.fill(0); _mouseRefs.fill(0);
     NSUserDefaults* d=NSUserDefaults.standardUserDefaults;
     _stickX=[d objectForKey:@"GtaivPCTouchStickX"]?[d doubleForKey:@"GtaivPCTouchStickX"]:.24;
     _stickY=[d objectForKey:@"GtaivPCTouchStickY"]?[d doubleForKey:@"GtaivPCTouchStickY"]:.76;
