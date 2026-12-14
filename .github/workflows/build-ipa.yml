@@ -209,3 +209,5 @@ jobs:
           path: LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
+
+# Rebuild requested by the user on 2026-12-14.
