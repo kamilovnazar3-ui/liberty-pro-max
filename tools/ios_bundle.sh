@@ -79,7 +79,7 @@ JSON
   xcrun actool --output-format human-readable-text --notices --warnings \
     --platform iphoneos --minimum-deployment-target 17.0 \
     --app-icon AppIcon --output-partial-info-plist "$partial_plist" \
-    "$asset_catalog" --compile "$app"
+    --compile "$app" "$asset_catalog"
   python3 - "$app/Info.plist" "$partial_plist" <<'PY'
 import plistlib, sys
 from pathlib import Path
