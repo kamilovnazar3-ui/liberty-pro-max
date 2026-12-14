@@ -1,0 +1,32 @@
+name: Retry unstarted macOS build
+
+on:
+  workflow_run:
+    workflows: ["Build Liberty Pro Max iOS IPA"]
+    types: [completed]
+    branches: [pc-native-touch]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retry only if the macOS runner never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          jobs="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs")"
+          unstarted="$(jq '[.jobs[] | select(.conclusion == "cancelled" and ((.steps // []) | length == 0))] | length' <<< "$jobs")"
+          if [[ "$unstarted" -gt 0 ]]; then
+            echo "Detected a cancelled job that never acquired a runner; retrying run."
+            gh run rerun "$RUN_ID" --failed --repo "$GH_REPO"
+          else
+            echo "No unstarted cancelled job detected; not retrying."
+          fi
