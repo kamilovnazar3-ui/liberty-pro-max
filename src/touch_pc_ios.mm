@@ -489,7 +489,14 @@ NSString* PresetKey(int context) {
       }
       continue;
     }
-    if(t.control>=0)continue;
+    if(t.control>=0){
+      // LMB and RMB remain held while the same finger drags to move the camera.
+      // Keyboard and wheel controls keep their normal tap/hold behavior.
+      if(_defs[(NSUInteger)t.control].kind==kMouseButton)
+        MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,_sensitivity);
+      t.last=t.at;
+      continue;
+    }
     if(t.leftStick&&!t.ignored)[self updateMovement:t.at start:t.start];
     else if(t.camera)MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,_sensitivity);
     t.last=t.at;
