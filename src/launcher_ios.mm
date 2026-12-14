@@ -95,6 +95,7 @@ NSString* InterfaceLanguageCode(NSUserDefaults* defaults) {
     if ([preferred hasPrefix:code]) return code;
   return @"en";
 }
+NSString* UiText(NSString* key, NSUserDefaults* defaults);
 NSInteger InterfaceLanguageIndex(NSUserDefaults* defaults) {
   NSString* saved = [defaults stringForKey:kInterfaceLanguageKey] ?: @"system";
   NSArray* codes = @[@"system", @"en", @"fr", @"de", @"it", @"es", @"ru"];
@@ -309,19 +310,19 @@ static NSArray* GameRows(NSUserDefaults* defaults) {
 }
 
 // Graphics: segmented choices (title, key, items).
-static NSArray* GraphicsRows() {
+static NSArray* GraphicsRows(NSUserDefaults* defaults) {
   NSMutableArray* res = [NSMutableArray array];
   for (const Resolution& r : Resolutions()) [res addObject:r.title];
   return @[
-    @[ UiText(@"Resolution", _d), kIosResolutionKey, res ],
-    @[ UiText(@"Anti-aliasing", _d), kAntiAliasingKey, @[ UiText(@"Off", _d), @"SMAA", @"TAA" ] ],
-    @[ UiText(@"Frame limit", _d), kIosFrameLimitKey, @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", _d) ] ],
+    @[ UiText(@"Resolution", defaults), kIosResolutionKey, res ],
+    @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey, @[ UiText(@"Off", defaults), @"SMAA", @"TAA" ] ],
+    @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey, @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
   ];
 }
 
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
   if (s == kGame) return GameRows(_d).count;
-  if (s == kGraphics) return GraphicsRows().count;
+  if (s == kGraphics) return GraphicsRows(_d).count;
   return 0;
 }
 
@@ -415,7 +416,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   NSArray* items;
   NSInteger value;
   if (ip.section == kGraphics) {
-    NSArray* row = GraphicsRows()[ip.row];
+    NSArray* row = GraphicsRows(_d)[ip.row];
     cell.textLabel.text = row[0];
     key = row[1];
     items = row[2];
