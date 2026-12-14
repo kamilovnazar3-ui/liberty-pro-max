@@ -7,6 +7,7 @@
 	<key>CFBundleExecutable</key><string>gtaiv</string>
 	<key>CFBundleIdentifier</key><string>io.github.awis13.liberty-pro-max</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleName</key><string>Liberty Pro Max</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1</string>

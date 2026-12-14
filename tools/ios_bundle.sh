@@ -48,7 +48,51 @@ mkdir -p $OUT
 rsync -a --delete --exclude Frameworks $BUILD/gtaiv.app/ $app/
 mkdir -p $app/Frameworks
 rsync -a --delete $BUILD/x86recomp/librecomp_*.dylib $PREFIX/lib/libSDL3.0.dylib $app/Frameworks/
-[[ -f $ICONS/icon1024.png ]] && cp $ICONS/icon1024.png $app/LauncherLogo.png
+
+if [[ ${PLATFORM:-ios} == tvos ]]; then
+  [[ -f $ICONS/icon1024.png ]] && cp $ICONS/icon1024.png $app/LauncherLogo.png
+else
+  [[ -f $ICONS/icon1024.png ]] || { echo "missing iOS app icon: $ICONS/icon1024.png" >&2; exit 1; }
+  cp $ICONS/icon1024.png $app/LauncherLogo.png
+  asset_catalog=$OUT/AppIcon.xcassets
+  icon_set=$asset_catalog/AppIcon.appiconset
+  rm -rf $asset_catalog
+  mkdir -p $icon_set
+  cp $ICONS/icon1024.png $icon_set/AppIcon.png
+  cat > $icon_set/Contents.json <<'JSON'
+{
+  "images" : [
+    {
+      "filename" : "AppIcon.png",
+      "idiom" : "universal",
+      "platform" : "ios",
+      "size" : "1024x1024"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
+JSON
+  partial_plist=$OUT/assetcatalog-generated-info.plist
+  xcrun actool --output-format human-readable-text --notices --warnings \
+    --platform iphoneos --minimum-deployment-target 17.0 \
+    --app-icon AppIcon --output-partial-info-plist "$partial_plist" \
+    "$asset_catalog" --compile "$app"
+  python3 - "$app/Info.plist" "$partial_plist" <<'PY'
+import plistlib, sys
+from pathlib import Path
+app_plist, partial_plist = map(Path, sys.argv[1:])
+base = plistlib.loads(app_plist.read_bytes())
+generated = plistlib.loads(partial_plist.read_bytes())
+base.update(generated)
+app_plist.write_bytes(plistlib.dumps(base, fmt=plistlib.FMT_XML, sort_keys=False))
+PY
+  test -s "$app/Assets.car"
+  /usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$app/Info.plist" >/dev/null
+  plutil -lint "$app/Info.plist"
+fi
 
 if [[ -n ${PROFILE:-} && -f $PROFILE ]]; then
   cp $PROFILE $app/embedded.mobileprovision

@@ -8,6 +8,8 @@ on:
       - 'src/touch_ios.mm'
       - 'src/touch_pc_ios.mm'
       - 'CMakeLists.txt'
+      - 'tools/ios_bundle.sh'
+      - 'port/ios/Info.plist'
   workflow_dispatch:
     inputs:
       control_variant:
@@ -100,6 +102,28 @@ jobs:
           fi
           echo "GTAIV_GAME_DIR=$RUNNER_TEMP/gtaiv-game" >> "$GITHUB_ENV"
           echo "Downloaded GTAIV.exe from Dropbox; tools/lift.sh will verify its required SHA-256."
+
+          # The app icon is supplied separately by the user in Dropbox.
+          mkdir -p "$RUNNER_TEMP/gtaiv-icons"
+          icon_response="$RUNNER_TEMP/dropbox-icon-response"
+          icon_http_code="$(curl --silent --show-error --retry 3 \
+            --output "$icon_response" --write-out '%{http_code}' \
+            -X POST \
+            -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+            -H 'Dropbox-API-Arg: {"path":"/AppIcon.png"}' \
+            https://content.dropboxapi.com/2/files/download || true)"
+          if [[ "$icon_http_code" != "200" ]]; then
+            echo "::error::Could not download /AppIcon.png from Dropbox (HTTP $icon_http_code). Upload the prepared 1024x1024 PNG to the Dropbox root with this exact name."
+            cat "$icon_response" || true
+            exit 1
+          fi
+          if [[ "$(od -An -tx1 -N8 "$icon_response" | tr -d ' \n')" != "89504e470d0a1a0a" ]]; then
+            echo "::error::Dropbox /AppIcon.png is not a valid PNG."
+            exit 1
+          fi
+          mv "$icon_response" "$RUNNER_TEMP/gtaiv-icons/icon1024.png"
+          echo "ICONS=$RUNNER_TEMP/gtaiv-icons" >> "$GITHUB_ENV"
+          echo "Downloaded the iOS app icon from Dropbox."
 
       - name: Fetch the pinned x86recomp source
         shell: bash
