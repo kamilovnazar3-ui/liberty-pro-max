@@ -31,7 +31,7 @@ struct Def {
 constexpr uint8_t VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_ESCAPE = 0x1B;
 constexpr uint8_t VK_SPACE = 0x20, VK_LEFT = 0x25, VK_UP = 0x26;
 constexpr uint8_t VK_RIGHT = 0x27, VK_DOWN = 0x28, VK_BACK = 0x08;
-constexpr uint8_t VK_CAPS = 0x14, VK_F2 = 0x71, VK_NUM0 = 0x60;
+constexpr uint8_t VK_CAPS = 0x14, VK_F1 = 0x70, VK_F2 = 0x71, VK_NUM0 = 0x60;
 constexpr uint8_t VK_NUM2 = 0x62, VK_NUM4 = 0x64, VK_NUM6 = 0x66, VK_NUM8 = 0x68;
 constexpr int MOUSE_LEFT = 0, MOUSE_RIGHT = 1;
 constexpr int WHEEL_UP = 1, WHEEL_DOWN = -1;
@@ -116,7 +116,12 @@ const std::vector<Def>& Catalog() {
     {"N",kKey,'N',0,0,58,.42},{"T",kKey,'T',0,0,58,.42},
     {"U",kKey,'U',0,0,58,.42},{"Y",kKey,'Y',0,0,58,.42},
     {"P",kKey,'P',0,0,58,.42},{"CAPS",kKey,VK_CAPS,0,0,58,.42},
-    {"F2",kKey,VK_F2,0,0,58,.42},
+    {"F1",kKey,VK_F1,0,0,58,.42},{"F2",kKey,VK_F2,0,0,58,.42},
+    {"F3",kKey,0x72,0,0,58,.42},{"F4",kKey,0x73,0,0,58,.42},
+    {"F5",kKey,0x74,0,0,58,.42},{"F6",kKey,0x75,0,0,58,.42},
+    {"F7",kKey,0x76,0,0,58,.42},{"F8",kKey,0x77,0,0,58,.42},
+    {"F9",kKey,0x78,0,0,58,.42},{"F10",kKey,0x79,0,0,58,.42},
+    {"F11",kKey,0x7A,0,0,58,.42},{"F12",kKey,0x7B,0,0,58,.42},
     {"NUM 0",kKey,VK_NUM0,0,0,58,.42},{"NUM 2",kKey,VK_NUM2,0,0,58,.42},
     {"NUM 4",kKey,VK_NUM4,0,0,58,.42},{"NUM 6",kKey,VK_NUM6,0,0,58,.42},
     {"NUM 8",kKey,VK_NUM8,0,0,58,.42},
