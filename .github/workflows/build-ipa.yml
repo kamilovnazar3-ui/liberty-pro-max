@@ -70,8 +70,6 @@ jobs:
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
-          # Prefer an offline refresh token so builds do not depend on a
-          # short-lived Dropbox access token expiring between runs.
           if [[ -n "$DROPBOX_REFRESH_TOKEN" && -n "$DROPBOX_APP_KEY" && -n "$DROPBOX_APP_SECRET" ]]; then
             token_response="$(curl --fail --silent --show-error --retry 3 \
               -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
@@ -105,7 +103,6 @@ jobs:
           echo "GTAIV_GAME_DIR=$RUNNER_TEMP/gtaiv-game" >> "$GITHUB_ENV"
           echo "Downloaded GTAIV.exe from Dropbox; tools/lift.sh will verify its required SHA-256."
 
-          # The app icon is supplied separately by the user in Dropbox.
           mkdir -p "$RUNNER_TEMP/gtaiv-icons"
           icon_response="$RUNNER_TEMP/dropbox-icon-response"
           icon_http_code="$(curl --silent --show-error --retry 3 \
@@ -212,4 +209,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Rebuild requested by the user on 2026-12-14.
+# Rebuild requested by the user on 2026-12-14 (refresh Dropbox app icon).
