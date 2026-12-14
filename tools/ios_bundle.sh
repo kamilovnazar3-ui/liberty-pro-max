@@ -89,8 +89,33 @@ generated = plistlib.loads(partial_plist.read_bytes())
 base.update(generated)
 app_plist.write_bytes(plistlib.dumps(base, fmt=plistlib.FMT_XML, sort_keys=False))
 PY
+  # Remove legacy loose icon PNGs inherited from the game's original app bundle.
+  # They can override the modern AppIcon asset catalog on iOS when CFBundleIconFiles
+  # is present, which caused the Home Screen icon to remain the old artwork.
+  rm -f "$app"/AppIcon*.png
+  python3 - "$app/Info.plist" <<'PY'
+import plistlib, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+info = plistlib.loads(p.read_bytes())
+for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
+    icons = info.get(key)
+    if isinstance(icons, dict):
+        primary = icons.get("CFBundlePrimaryIcon")
+        if isinstance(primary, dict):
+            primary.pop("CFBundleIconFiles", None)
+            primary["CFBundleIconName"] = "AppIcon"
+            icons["CFBundlePrimaryIcon"] = primary
+            info[key] = icons
+info["CFBundleIconName"] = "AppIcon"
+p.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_XML, sort_keys=False))
+PY
   test -s "$app/Assets.car"
   /usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$app/Info.plist" >/dev/null
+  if find "$app" -maxdepth 1 -name 'AppIcon*.png' -print -quit | grep -q .; then
+    echo "legacy loose AppIcon PNGs remain in app bundle" >&2
+    exit 1
+  fi
   plutil -lint "$app/Info.plist"
 fi
 
