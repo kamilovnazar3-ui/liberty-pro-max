@@ -24,8 +24,9 @@ namespace {
 
 // The game's resolution (its -width/-height) and frame limit.
 NSString* const kIosResolutionKey = @"IosResolution";  // index into Resolutions()
-// 0: 60 (the display's own pace where it shows no more), 1: 40, 2: 30,
-// 3: off (no limiter; the display still paces).
+// Stored choices: 0: 60, 1: 40, 2: 30, 3: unlimited (kept for
+// compatibility with existing installs), 4: 24.
+
 NSString* const kIosFrameLimitKey = @"IosFrameLimit";
 struct Resolution {
   int w, h;
@@ -69,8 +70,88 @@ int FrameLimit(NSInteger choice) {
     case 1: return 40;
     case 2: return 30;
     case 3: return 0;
+    case 4: return 24;
     default: return UIScreen.mainScreen.maximumFramesPerSecond > 60 ? 60 : 0;
   }
+}
+// Keep the old saved value 3 as Unlimited while showing 24 before Unlimited.
+NSInteger FrameLimitSegment(NSInteger stored) {
+  return stored == 3 ? 4 : stored == 4 ? 3 : std::clamp<NSInteger>(stored, 0, 2);
+}
+NSInteger FrameLimitStoredValue(NSInteger segment) {
+  return segment == 3 ? 4 : segment == 4 ? 3 : std::clamp<NSInteger>(segment, 0, 2);
+}
+
+NSString* const kInterfaceLanguageKey = @"LauncherInterfaceLanguage";
+
+NSString* InterfaceLanguageCode(NSUserDefaults* defaults) {
+  NSString* saved = [defaults stringForKey:kInterfaceLanguageKey];
+  if ([saved isEqualToString:@"en"] || [saved isEqualToString:@"fr"] ||
+      [saved isEqualToString:@"de"] || [saved isEqualToString:@"it"] ||
+      [saved isEqualToString:@"es"] || [saved isEqualToString:@"ru"]) return saved;
+  if (saved && ![saved isEqualToString:@"system"]) return @"en";
+  NSString* preferred = NSLocale.preferredLanguages.firstObject.lowercaseString ?: @"en";
+  for (NSString* code in @[@"fr", @"de", @"it", @"es", @"ru"])
+    if ([preferred hasPrefix:code]) return code;
+  return @"en";
+}
+NSInteger InterfaceLanguageIndex(NSUserDefaults* defaults) {
+  NSString* saved = [defaults stringForKey:kInterfaceLanguageKey] ?: @"system";
+  NSArray* codes = @[@"system", @"en", @"fr", @"de", @"it", @"es", @"ru"];
+  NSUInteger index = [codes indexOfObject:saved];
+  return index == NSNotFound ? 0 : NSInteger(index);
+}
+NSArray<NSString*>* InterfaceLanguageTitles(NSUserDefaults* defaults) {
+  return @[
+    UiText(@"Same as the system", defaults), @"English", @"Français",
+    @"Deutsch", @"Italiano", @"Español", @"Русский"
+  ];
+}
+NSString* UiText(NSString* key, NSUserDefaults* defaults) {
+  NSDictionary* en = @{
+    @"Same as the system": @"Same as the system", @"Game": @"Game",
+    @"Game language": @"Game language", @"Interface language": @"Interface language",
+    @"Graphics": @"Graphics", @"Resolution": @"Resolution",
+    @"Anti-aliasing": @"Anti-aliasing", @"Frame limit": @"Frame limit",
+    @"Off": @"Off", @"Unlimited": @"Unlimited", @"Play": @"Play"
+  };
+  NSDictionary* fr = @{
+    @"Same as the system": @"Comme le système", @"Game": @"Jeu",
+    @"Game language": @"Langue du jeu", @"Interface language": @"Langue de l’interface",
+    @"Graphics": @"Graphismes", @"Resolution": @"Résolution",
+    @"Anti-aliasing": @"Anticrénelage", @"Frame limit": @"Limite d’images/s",
+    @"Off": @"Désactivé", @"Unlimited": @"Illimité", @"Play": @"Jouer"
+  };
+  NSDictionary* de = @{
+    @"Same as the system": @"Wie das System", @"Game": @"Spiel",
+    @"Game language": @"Spielsprache", @"Interface language": @"Oberflächensprache",
+    @"Graphics": @"Grafik", @"Resolution": @"Auflösung",
+    @"Anti-aliasing": @"Kantenglättung", @"Frame limit": @"FPS-Limit",
+    @"Off": @"Aus", @"Unlimited": @"Unbegrenzt", @"Play": @"Spielen"
+  };
+  NSDictionary* it = @{
+    @"Same as the system": @"Come il sistema", @"Game": @"Gioco",
+    @"Game language": @"Lingua del gioco", @"Interface language": @"Lingua dell’interfaccia",
+    @"Graphics": @"Grafica", @"Resolution": @"Risoluzione",
+    @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Limite FPS",
+    @"Off": @"Disattivato", @"Unlimited": @"Illimitato", @"Play": @"Gioca"
+  };
+  NSDictionary* es = @{
+    @"Same as the system": @"Como el sistema", @"Game": @"Juego",
+    @"Game language": @"Idioma del juego", @"Interface language": @"Idioma de la interfaz",
+    @"Graphics": @"Gráficos", @"Resolution": @"Resolución",
+    @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Límite de FPS",
+    @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
+  };
+  NSDictionary* ru = @{
+    @"Same as the system": @"Как в системе", @"Game": @"Игра",
+    @"Game language": @"Язык игры", @"Interface language": @"Язык интерфейса",
+    @"Graphics": @"Графика", @"Resolution": @"Разрешение",
+    @"Anti-aliasing": @"Сглаживание", @"Frame limit": @"Ограничение FPS",
+    @"Off": @"Выкл.", @"Unlimited": @"Без ограничений", @"Play": @"Играть"
+  };
+  NSDictionary* tables = @{@"en":en, @"fr":fr, @"de":de, @"it":it, @"es":es, @"ru":ru};
+  return tables[InterfaceLanguageCode(defaults)][key] ?: en[key] ?: key;
 }
 
 bool g_play = false;
@@ -118,6 +199,8 @@ bool g_play = false;
 @property(strong) UITableView* table;
 @property(strong) LpmShaderPreparation* shaderPreparation;
 @property(strong) LpmShaderProgress* shaderProgress;
+@property(strong) UILabel* launcherTitle;
+@property(strong) UIButton* playButton;
 @end
 
 @implementation LpmLauncher {
@@ -125,7 +208,7 @@ bool g_play = false;
 }
 
 // (kShaders is not shown: FixShown.)
-typedef NS_ENUM(NSInteger, LpmSection) { kGame, kExtrasSection, kGraphics, kFixesSection, kSectionCount, kShaders };
+typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kExtrasSection, kFixesSection, kSectionCount, kShaders };
 
 - (instancetype)init {
   if ((self = [super init])) _d = NSUserDefaults.standardUserDefaults;
@@ -145,14 +228,16 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kExtrasSection, kGraphics, kFixe
   logo.contentMode = UIViewContentModeScaleAspectFit;
   logo.translatesAutoresizingMaskIntoConstraints = NO;
   UILabel* title = [UILabel new];
-  title.text = @"Liberty Pro Max";
+  title.text = @"GTA IV";
+  self.launcherTitle = title;
   title.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
   title.textColor = UIColor.whiteColor;
   title.translatesAutoresizingMaskIntoConstraints = NO;
 
   UIButton* play = [UIButton buttonWithType:UIButtonTypeSystem];
   UIButtonConfiguration* pc = [UIButtonConfiguration filledButtonConfiguration];
-  pc.title = @"Play";
+  pc.title = UiText(@"Play", _d);
+  self.playButton = play;
   pc.baseBackgroundColor = UIColor.whiteColor;
   pc.baseForegroundColor = UIColor.blackColor;
   pc.cornerStyle = UIButtonConfigurationCornerStyleLarge;
@@ -200,37 +285,26 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kExtrasSection, kGraphics, kFixe
 // ---- rows
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)t {
-  return kSectionCount;
+  // The other sections remain implemented and their settings are preserved,
+  // but are deliberately hidden from this simplified launcher.
+  return 2;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s {
-  switch (s) {
-    case kGame: return @"Game";
-    case kExtrasSection: return @"Extras";
-    case kGraphics: return @"Graphics";
-    case kFixesSection: return @"Fixes";
-    default: return @"FusionFix shaders";
-  }
+  if (s == kGame) return UiText(@"Game", _d);
+  if (s == kGraphics) return UiText(@"Graphics", _d);
+  return nil;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s {
-  if (s == kGraphics)
-    return @"Lower resolutions keep 60 fps steadier in busy streets. SMAA smooths edges cheaply; TAA also "
-           @"steadies wires, fences and leaves. Relaunch the app after changing Performance overlay.";
-  // An episode's folder the game will not take, if the game's folder
-  // (main.cpp: Documents/game) has one.
-  if (s == kExtrasSection)
-    return EpisodesNote([NSHomeDirectory() stringByAppendingPathComponent:@"Documents/game"]);
   return nil;
 }
 
 // Game: (title, key) rows; switches except for the language menu.
-static NSArray* GameRows() {
+static NSArray* GameRows(NSUserDefaults* defaults) {
   return @[
-    @[ @"Touch controls (hidden with a controller)", kTouchKey ], @[ @"Continue from the last save", kContinueKey ], @[ @"Skip the start screens", kSkipIntroKey ],
-    @[ @"Language", kGameLanguageKey ],
-    @[ @"Mods", kModsKey ], @[ @"Fast loading", kFastLoadingKey ],
-    @[ @"Stun punch on anyone", kStunPunchKey ], @[ @"Executions on anyone", kExecutionsKey ]
+    @[ UiText(@"Game language", defaults), kGameLanguageKey ],
+    @[ UiText(@"Interface language", defaults), kInterfaceLanguageKey ]
   ];
 }
 
@@ -239,26 +313,16 @@ static NSArray* GraphicsRows() {
   NSMutableArray* res = [NSMutableArray array];
   for (const Resolution& r : Resolutions()) [res addObject:r.title];
   return @[
-    @[ @"Resolution", kIosResolutionKey, res ],
-    @[ @"Anti-aliasing", kAntiAliasingKey, @[ @"Off", @"SMAA", @"TAA" ] ],
-    @[ @"Sharpening", kTaaSharpeningKey, @[ @"Off", @"Low", @"Medium", @"High" ] ],
-    @[ @"Console gamma", kConsoleGammaKey, @[ @"Off", @"Xbox 360", @"PS3" ] ],
-    @[ @"Frame limit", kIosFrameLimitKey, @[ @"60", @"40", @"30", @"Off" ] ],
-    @[ @"Shadows", kShadowsKey, @[ @"Game's", @"High" ] ],
-    @[ @"Reflections", kReflectionsKey, @[ @"Game's", @"High" ] ],
-    @[ @"Field of view", kFovKey, @[ @"+0", @"+5", @"+10", @"+15", @"+20" ] ],
-    @[ @"Performance overlay", kHudKey, @[ @"Off", @"On" ] ],
+    @[ UiText(@"Resolution", _d), kIosResolutionKey, res ],
+    @[ UiText(@"Anti-aliasing", _d), kAntiAliasingKey, @[ UiText(@"Off", _d), @"SMAA", @"TAA" ] ],
+    @[ UiText(@"Frame limit", _d), kIosFrameLimitKey, @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", _d) ] ],
   ];
 }
 
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
-  switch (s) {
-    case kGame: return GameRows().count + (!TARGET_OS_TV ? 1 : 0);
-    case kExtrasSection: return ExtraCount() + 1;  // the last row opens the list
-    case kGraphics: return GraphicsRows().count;
-    case kFixesSection: return ShownFixCount();
-    default: return std::size(kShaderChoices);
-  }
+  if (s == kGame) return GameRows(_d).count;
+  if (s == kGraphics) return GraphicsRows().count;
+  return 0;
 }
 
 // The anti-aliasing control's segment for the stored value (0 off, 1 SMAA,
@@ -267,7 +331,7 @@ static NSInteger AaSegment(NSInteger v) { return v == 1 ? 1 : v == 3 ? 2 : 0; }
 static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0; }
 
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)ip {
-  if (ip.section == kGame && ip.row == NSInteger(GameRows().count)) {
+  if (ip.section == kGame && ip.row == NSInteger(GameRows(_d).count)) {
     UITableViewCell* cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = @"Compile Shaders";
     cell.detailTextLabel.text = self.shaderPreparation.note;
@@ -291,12 +355,13 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   NSString* key;
   if (ip.section == kGame || ip.section == kExtrasSection || ip.section == kFixesSection) {
     if (ip.section == kGame) {
-      NSArray* row = GameRows()[ip.row];
+      NSArray* row = GameRows(_d)[ip.row];
       cell.textLabel.text = row[0];
       key = row[1];
-      if ([key isEqualToString:kGameLanguageKey]) {
-        const NSInteger selected = LauncherLanguageIndex(_d);
-        NSArray<NSString*>* titles = LauncherLanguageTitles();
+      if ([key isEqualToString:kGameLanguageKey] || [key isEqualToString:kInterfaceLanguageKey]) {
+        const BOOL isInterface = [key isEqualToString:kInterfaceLanguageKey];
+        const NSInteger selected = isInterface ? InterfaceLanguageIndex(_d) : LauncherLanguageIndex(_d);
+        NSArray<NSString*>* titles = InterfaceLanguageTitles(_d);
         UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
         UIButtonConfiguration* configuration = [UIButtonConfiguration plainButtonConfiguration];
         configuration.title = titles[selected];
@@ -305,7 +370,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
         configuration.imagePadding = 6;
         button.configuration = configuration;
         button.accessibilityIdentifier = kGameLanguageKey;
-        button.accessibilityLabel = @"Language";
+        button.accessibilityLabel = cell.textLabel.text;
         button.accessibilityValue = titles[selected];
         NSMutableArray<UIAction*>* actions = [NSMutableArray array];
         __weak LpmLauncher* weakSelf = self;
@@ -313,13 +378,21 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
           UIAction* action = [UIAction actionWithTitle:titles[i] image:nil identifier:nil handler:^(UIAction* action) {
             LpmLauncher* controller = weakSelf;
             if (!controller) return;
-            [controller->_d setObject:LauncherLanguageCode(i) forKey:kGameLanguageKey];
-            [controller.table reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+            [controller->_d setObject:LauncherLanguageCode(i) forKey:key];
+            if (isInterface) {
+              controller.launcherTitle.text = @"GTA IV";
+              UIButtonConfiguration* updated = controller.playButton.configuration;
+              updated.title = UiText(@"Play", controller->_d);
+              controller.playButton.configuration = updated;
+              [controller.table reloadData];
+            } else {
+              [controller.table reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+            }
           }];
           action.state = i == selected ? UIMenuElementStateOn : UIMenuElementStateOff;
           [actions addObject:action];
         }
-        button.menu = [UIMenu menuWithTitle:@"Language" image:nil identifier:nil
+        button.menu = [UIMenu menuWithTitle:cell.textLabel.text image:nil identifier:nil
                                   options:UIMenuOptionsSingleSelection children:actions];
         button.showsMenuAsPrimaryAction = YES;
         [button sizeToFit];
@@ -347,8 +420,8 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     key = row[1];
     items = row[2];
     value = [key isEqualToString:kAntiAliasingKey] ? AaSegment([_d integerForKey:key])
-            : [key isEqualToString:kHudKey]       ? ([_d boolForKey:key] ? 1 : 0)
-                                                  : [_d integerForKey:key];
+            : [key isEqualToString:kIosFrameLimitKey] ? FrameLimitSegment([_d integerForKey:key])
+                                                      : [_d integerForKey:key];
   } else {
     const ShaderChoice& sc = kShaderChoices[ip.row];
     cell.textLabel.text = [sc.title stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@":"]];
@@ -377,15 +450,16 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   if ([key isEqualToString:kAntiAliasingKey]) {
     [_d setInteger:AaValue(seg.selectedSegmentIndex) forKey:key];
     [self.table reloadSections:[NSIndexSet indexSetWithIndex:kGraphics] withRowAnimation:UITableViewRowAnimationNone];
-  } else if ([key isEqualToString:kHudKey])
-    [_d setBool:seg.selectedSegmentIndex == 1 forKey:key];
+  } else if ([key isEqualToString:kIosFrameLimitKey])
+    [_d setInteger:FrameLimitStoredValue(seg.selectedSegmentIndex) forKey:key];
   else
     [_d setInteger:seg.selectedSegmentIndex forKey:key];
 }
 
 - (void)updateShaderPreparation {
-  NSIndexPath* ip = [NSIndexPath indexPathForRow:GameRows().count inSection:kGame];
-  if (self.table && (!self.shaderProgress || !self.shaderPreparation.running))
+  NSIndexPath* ip = [NSIndexPath indexPathForRow:GameRows(_d).count inSection:kGame];
+  if (self.table && (!self.shaderProgress || !self.shaderPreparation.running) &&
+      ip.row < [self.table numberOfRowsInSection:kGame])
     [self.table reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
   if (!self.shaderProgress) return;
   if (!self.shaderPreparation.running) {
@@ -410,7 +484,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     [self presentViewController:list animated:YES completion:nil];
     return;
   }
-  if (ip.section != kGame || ip.row != NSInteger(GameRows().count) || !self.shaderPreparation.canCompile) return;
+  if (ip.section != kGame || ip.row != NSInteger(GameRows(_d).count) || !self.shaderPreparation.canCompile) return;
   self.shaderProgress = [LpmShaderProgress new];
   self.shaderProgress.modalPresentationStyle = UIModalPresentationFullScreen;
   self.shaderProgress.modalInPresentation = YES;
