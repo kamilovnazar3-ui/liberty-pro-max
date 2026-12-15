@@ -32,6 +32,7 @@
 #endif
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
 void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // touch_ios.mm
+extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
 #endif
 
 namespace recomp::gen {
@@ -58,6 +59,8 @@ enum : uint32_t {
   FORCE_WEATHER_NOW = 0x63737D31,
   IS_CHAR_IN_ANY_CAR = 0x71184DA3,
   IS_PAUSE_MENU_ACTIVE = 0x6C4568A7,
+  SET_CHAR_HEALTH = 0x575E2880,
+  SET_CHAR_INVINCIBLE = 0x2A58578B,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
 };
@@ -83,6 +86,39 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
   }
   return natives::Call(c, base, fn, args);
 }
+
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
+// Commands are queued by the UIKit overlay and executed here on GTA IV's
+// main thread, where the script-native context and guest stack are valid.
+void TrainerFrame(Ctx& c) {
+  const int command = ::GtaivTrainerTakeCommand();
+  if (!command) return;
+
+  const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
+  const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
+  c.esp -= kSize;
+  const uint32_t base = uint32_t(c.esp) & ~0xFu;
+  c.esp = base;
+
+  const uint32_t playerIndex =
+      Native(c, base, CONVERT_INT_TO_PLAYERINDEX, {Native(c, base, GET_PLAYER_ID, {})});
+  Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
+  const uint32_t playerChar = Rd32(base + kOut);
+
+  if (playerChar) {
+    static bool invincible = false;
+    if (command == 1) {
+      invincible = !invincible;
+      Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
+    } else if (command == 2) {
+      Native(c, base, SET_CHAR_HEALTH, {playerChar, 1000u});
+    }
+  }
+
+  c.eax = eax; c.ebx = ebx; c.ecx = ecx; c.edx = edx;
+  c.esi = esi; c.edi = edi; c.ebp = ebp; c.esp = esp;
+}
+#endif
 
 struct Scene {
   bool log = false;
@@ -134,6 +170,9 @@ void GtaivBloomSettingsFrame(Ctx& c);  // bloom_menu.cpp
 // The main loop's wait for the render thread (thiscall, no arguments).
 void f_008A1860(Ctx& c) {
   MainLoopWaitRender(c);
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
+  TrainerFrame(c);
+#endif
   GtaivBloomSettingsFrame(c);
   GtaivPadIconsFrame();
   GtaivPadFeedbackFrame(c);
