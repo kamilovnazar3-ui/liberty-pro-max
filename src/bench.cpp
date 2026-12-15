@@ -175,7 +175,7 @@ void TrainerFrame(Ctx& c) {
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
     } else if (command == 7 && !sultanModelPending) {
       pendingVehicleModel = kSultanModel;
-      WarnF("gtaiv: trainer: requesting vehicle model %08X (Sultan)\\n", pendingVehicleModel);
+      WarnF("gtaiv: trainer: requesting vehicle model %08X (Sultan)\n", pendingVehicleModel);
       Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
       sultanModelPending = true;
       sultanLoadFrames = 0;
@@ -207,7 +207,7 @@ void TrainerFrame(Ctx& c) {
           (sizeof(trainerVehicles) / sizeof(trainerVehicles[0]));
       ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
       pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
-      WarnF("gtaiv: trainer: requesting vehicle model %08X\\n", pendingVehicleModel);
+      WarnF("gtaiv: trainer: requesting vehicle model %08X\n", pendingVehicleModel);
       Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
       sultanModelPending = true;
       sultanLoadFrames = 0;
@@ -250,7 +250,7 @@ void TrainerFrame(Ctx& c) {
   // Model streaming is polled once per game frame; never stall the render loop.
   if (sultanModelPending && playerChar) {
     if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
-      WarnF("gtaiv: trainer: model %08X loaded; reading player coordinates\\n", pendingVehicleModel);
+      WarnF("gtaiv: trainer: model %08X loaded; reading player coordinates\n", pendingVehicleModel);
       Native(c, base, GET_CHAR_COORDINATES,
              {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
       const float px = Float(Rd32(base + kOut));
@@ -258,22 +258,22 @@ void TrainerFrame(Ctx& c) {
       const float pz = Float(Rd32(base + kOut + 8));
       if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
           std::fabs(px) > 10000.0f || std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
-        WarnF("gtaiv: trainer: invalid player coordinates; cancelling vehicle spawn\\n");
+        WarnF("gtaiv: trainer: invalid player coordinates; cancelling vehicle spawn\n");
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
         sultanModelPending = false;
         sultanLoadFrames = 0;
       } else {
-        WarnF("gtaiv: trainer: creating vehicle %08X at %.1f,%.1f,%.1f\\n",
+        WarnF("gtaiv: trainer: creating vehicle %08X at %.1f,%.1f,%.1f\n",
               pendingVehicleModel, px, py, pz);
         Native(c, base, CREATE_CAR,
                {pendingVehicleModel, Bits(px), Bits(py), Bits(pz), base + kOut + 12, 1u});
         const uint32_t vehicle = Rd32(base + kOut + 12);
-        WarnF("gtaiv: trainer: CREATE_CAR returned handle %08X\\n", vehicle);
+        WarnF("gtaiv: trainer: CREATE_CAR returned handle %08X\n", vehicle);
         if (vehicle) {
           Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
-          WarnF("gtaiv: trainer: player warped into vehicle %08X\\n", vehicle);
+          WarnF("gtaiv: trainer: player warped into vehicle %08X\n", vehicle);
         } else {
-          WarnF("gtaiv: trainer: CREATE_CAR returned no vehicle\\n");
+          WarnF("gtaiv: trainer: CREATE_CAR returned no vehicle\n");
         }
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
         sultanModelPending = false;
