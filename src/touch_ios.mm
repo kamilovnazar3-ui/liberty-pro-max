@@ -299,10 +299,11 @@ extern "C" int GtaivTrainerTakeCommand() {
 
     _trainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_trainerButton setTitle:@"Trainer" forState:UIControlStateNormal];
-    _trainerButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
-    [_trainerButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    _trainerButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.62];
-    _trainerButton.layer.cornerRadius = 9;
+    _trainerButton.titleLabel.font = [UIFont boldSystemFontOfSize:11];
+    [_trainerButton setTitleColor:[UIColor colorWithWhite:1 alpha:0.92] forState:UIControlStateNormal];
+    _trainerButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
+    _trainerButton.layer.cornerRadius = 7;
+    _trainerButton.contentEdgeInsets = UIEdgeInsetsMake(2, 5, 2, 5);
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_trainerButton];
 
@@ -503,7 +504,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
+  _trainerButton.frame = CGRectMake(right - 78, 14, 66, 28);
   _trainerPanel.frame = CGRectMake(right - 204, 56, 192, std::max<CGFloat>(120, self.bounds.size.height - 68));
   ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 698);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
