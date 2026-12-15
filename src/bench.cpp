@@ -61,6 +61,7 @@ enum : uint32_t {
   IS_PAUSE_MENU_ACTIVE = 0x6C4568A7,
   SET_CHAR_HEALTH = 0x575E2880,
   SET_CHAR_INVINCIBLE = 0x2A58578B,
+  SET_CHAR_MONEY = 0x37504EAB,
   ADD_ARMOUR_TO_CHAR = 0x1C623537,
   CLEAR_WANTED_LEVEL = 0x205622AC,
   GIVE_WEAPON_TO_CHAR = 0x03E90416,
@@ -165,6 +166,8 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 11) {
       Native(c, base, ADD_AMMO_TO_CHAR,
              {playerChar, trainerWeapons[selectedWeaponIndex], 5000u});
+    } else if (command == 12) {
+      Native(c, base, SET_CHAR_MONEY, {playerChar, 1000000u});
     }
   }
 
