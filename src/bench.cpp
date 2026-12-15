@@ -70,7 +70,8 @@ enum : uint32_t {
   IS_PAUSE_MENU_ACTIVE = 0x6C4568A7,
   SET_CHAR_HEALTH = 0x575E2880,
   SET_CHAR_INVINCIBLE = 0x2A58578B,
-  SET_CHAR_MONEY = 0x7B44224F,
+  ADD_SCORE = 0x537379A8,
+  STORE_SCORE = 0x1E203014,
   ADD_ARMOUR_TO_CHAR = 0x1C623537,
   CLEAR_WANTED_LEVEL = 0x205622AC,
   GIVE_WEAPON_TO_CHAR = 0x03E90416,
@@ -308,7 +309,19 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, ADD_AMMO_TO_CHAR,
              {playerChar, trainerWeapons[selectedWeaponIndex], 5000u});
     } else if (command == 12) {
-      Native(c, base, SET_CHAR_MONEY, {playerChar, 1000000u});
+      // SET_CHAR_MONEY changes a ped's carried cash, not the player's cash balance.
+      // Read the actual player score, then apply only the delta to reach $1,000,000.
+      Native(c, base, STORE_SCORE, {playerIndex, base + kOut});
+      const uint32_t currentMoney = Rd32(base + kOut);
+      const int64_t moneyDelta = int64_t(1000000) - int64_t(currentMoney);
+      if (moneyDelta != 0 && moneyDelta >= INT32_MIN && moneyDelta <= INT32_MAX) {
+        Native(c, base, ADD_SCORE, {playerIndex, uint32_t(int32_t(moneyDelta))});
+      } else if (moneyDelta < INT32_MIN || moneyDelta > INT32_MAX) {
+        WarnF("gtaiv: trainer: money adjustment out of range (current=%u)\\n", currentMoney);
+      }
+      Native(c, base, STORE_SCORE, {playerIndex, base + kOut});
+      WarnF("gtaiv: trainer: player cash %u -> %u (target 1000000)\\n",
+            currentMoney, Rd32(base + kOut));
     } else if (command == 14 && !sultanModelPending) {
       selectedVehicleIndex = (selectedVehicleIndex + 1) %
           (sizeof(trainerVehicles) / sizeof(trainerVehicles[0]));
