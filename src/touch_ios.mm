@@ -177,6 +177,18 @@ extern "C" void GtaivTrainerQueueCommand(int command) {
   g_trainer_head.store(next, std::memory_order_release);
 }
 
+extern "C" int GtaivTrainerLoadSetting(int key, int fallback) {
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSString* name = [NSString stringWithFormat:@"GtaivTrainerSetting_%d", key];
+  return [defaults objectForKey:name] ? (int)[defaults integerForKey:name] : fallback;
+}
+
+extern "C" void GtaivTrainerSaveSetting(int key, int value) {
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSString* name = [NSString stringWithFormat:@"GtaivTrainerSetting_%d", key];
+  [defaults setInteger:value forKey:name];
+}
+
 extern "C" int GtaivTrainerTakeCommand() {
   const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
   if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
