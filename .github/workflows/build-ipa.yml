@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
+      - 'src/bench.cpp'
+      - 'src/script_natives.h'
+      - '.github/workflows/check-touch-ios.yml'
   workflow_dispatch:
 
 permissions:
@@ -53,8 +56,6 @@ jobs:
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
-          # Prefer an offline refresh token so builds do not depend on a
-          # short-lived Dropbox access token expiring between runs.
           if [[ -n "$DROPBOX_REFRESH_TOKEN" && -n "$DROPBOX_APP_KEY" && -n "$DROPBOX_APP_SECRET" ]]; then
             token_response="$(curl --fail --silent --show-error --retry 3 \
               -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
