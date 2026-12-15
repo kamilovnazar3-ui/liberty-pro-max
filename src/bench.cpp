@@ -323,7 +323,19 @@ void GtaivBloomSettingsFrame(Ctx& c);  // bloom_menu.cpp
 void f_008A1860(Ctx& c) {
   MainLoopWaitRender(c);
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
-  TrainerFrame(c);
+  // Do not call trainer Script Natives until the player ped exists. During
+  // startup the main loop can run before the world/player is initialized.
+  // CallGuest uses the guest register context, so preserve it around the probe.
+  const uint32_t trainer_eax = c.eax, trainer_ebx = c.ebx;
+  const uint32_t trainer_ecx = c.ecx, trainer_edx = c.edx;
+  const uint32_t trainer_esi = c.esi, trainer_edi = c.edi;
+  const uint32_t trainer_ebp = c.ebp, trainer_esp = c.esp;
+  const bool trainer_player_ready = CallGuest(c, kFindPlayerPed, {}) != 0;
+  c.eax = trainer_eax; c.ebx = trainer_ebx;
+  c.ecx = trainer_ecx; c.edx = trainer_edx;
+  c.esi = trainer_esi; c.edi = trainer_edi;
+  c.ebp = trainer_ebp; c.esp = trainer_esp;
+  if (trainer_player_ready) TrainerFrame(c);
 #endif
   GtaivBloomSettingsFrame(c);
   GtaivPadIconsFrame();
