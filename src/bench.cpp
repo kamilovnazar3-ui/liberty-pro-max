@@ -66,6 +66,11 @@ enum : uint32_t {
   GIVE_WEAPON_TO_CHAR = 0x03E90416,
   FIX_CAR = 0x3D562F78,
   GET_CAR_CHAR_IS_USING = 0x1B067237,
+  REQUEST_MODEL = 0x502B5185,
+  HAS_MODEL_LOADED = 0x4E61480A,
+  MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
+  CREATE_CAR = 0x2F1D6843,
+  WARP_CHAR_INTO_CAR = 0x73D3504A,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
 };
@@ -96,8 +101,12 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 // Commands are queued by the UIKit overlay and executed here on GTA IV's
 // main thread, where the script-native context and guest stack are valid.
 void TrainerFrame(Ctx& c) {
+  static bool invincible = false;
+  static bool sultanModelPending = false;
+  static unsigned sultanLoadFrames = 0;
+  constexpr uint32_t kSultanModel = 0x39DA2754;
   const int command = ::GtaivTrainerTakeCommand();
-  if (!command) return;
+  if (!command && !sultanModelPending) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -111,7 +120,6 @@ void TrainerFrame(Ctx& c) {
   const uint32_t playerChar = Rd32(base + kOut);
 
   if (playerChar) {
-    static bool invincible = false;
     if (command == 1) {
       invincible = !invincible;
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
@@ -122,8 +130,6 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 4) {
       Native(c, base, CLEAR_WANTED_LEVEL, {playerIndex});
     } else if (command == 5) {
-      // GTA IV weapon IDs from the game's ScriptEnums: pistol, shotgun,
-      // Micro-SMG, SMG, AK-47, M4 and sniper rifle.
       constexpr uint32_t weapons[] = {7, 10, 12, 13, 14, 15, 16};
       for (uint32_t weapon : weapons)
         Native(c, base, GIVE_WEAPON_TO_CHAR, {playerChar, weapon, 9999u, 1u});
@@ -131,6 +137,33 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
+    } else if (command == 7 && !sultanModelPending) {
+      Native(c, base, REQUEST_MODEL, {kSultanModel});
+      sultanModelPending = true;
+      sultanLoadFrames = 0;
+    }
+  }
+
+  // Model streaming is polled once per game frame; never stall the render loop.
+  if (sultanModelPending && playerChar) {
+    if (Native(c, base, HAS_MODEL_LOADED, {kSultanModel}) & 0xFF) {
+      Native(c, base, GET_CHAR_COORDINATES,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      const uint32_t x = Rd32(base + kOut), y = Rd32(base + kOut + 4),
+                     z = Rd32(base + kOut + 8);
+      Native(c, base, CREATE_CAR,
+             {kSultanModel, x, y, z, base + kOut + 12, 1u});
+      const uint32_t vehicle = Rd32(base + kOut + 12);
+      if (vehicle) Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {kSultanModel});
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+    } else if (++sultanLoadFrames > 600) {
+      // Cancel the pending request after ~10 seconds at 60 fps.
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {kSultanModel});
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+      WarnF("gtaiv: trainer: Sultan model streaming timed out\\n");
     }
   }
 
