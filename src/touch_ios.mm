@@ -238,6 +238,9 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _larger;
   UIButton* _addButton; UIButton* _deleteButton; UIButton* _opacityDown; UIButton* _opacityUp; UIButton* _resetLayout;
   UIButton* _trainerButton;
+  CGPoint _trainerDragOffset;
+  BOOL _trainerDragging;
+  BOOL _trainerMoved;
   UIView* _trainerPanel;
   UIButton* _godModeButton;
   UIButton* _healButton;
@@ -298,13 +301,24 @@ extern "C" int GtaivTrainerTakeCommand() {
     [self addSubview:_editToggle];
 
     _trainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_trainerButton setTitle:@"Trainer" forState:UIControlStateNormal];
-    _trainerButton.titleLabel.font = [UIFont boldSystemFontOfSize:11];
-    [_trainerButton setTitleColor:[UIColor colorWithWhite:1 alpha:0.92] forState:UIControlStateNormal];
-    _trainerButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
-    _trainerButton.layer.cornerRadius = 7;
-    _trainerButton.contentEdgeInsets = UIEdgeInsetsMake(2, 5, 2, 5);
+    [_trainerButton setTitle:@"TR" forState:UIControlStateNormal];
+    _trainerButton.titleLabel.font = [UIFont fontWithName:@"Didot-Bold" size:19] ?: [UIFont boldSystemFontOfSize:19];
+    [_trainerButton setTitleColor:[UIColor colorWithRed:1.0 green:0.78 blue:0.30 alpha:0.98] forState:UIControlStateNormal];
+    _trainerButton.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.48];
+    _trainerButton.layer.cornerRadius = 24;
+    _trainerButton.layer.borderWidth = 1.8;
+    _trainerButton.layer.borderColor = [UIColor colorWithRed:1.0 green:0.68 blue:0.16 alpha:0.92].CGColor;
+    _trainerButton.layer.shadowColor = [UIColor colorWithRed:1.0 green:0.58 blue:0.08 alpha:1].CGColor;
+    _trainerButton.layer.shadowOpacity = 0.32;
+    _trainerButton.layer.shadowRadius = 5;
+    _trainerButton.layer.shadowOffset = CGSizeZero;
+    _trainerButton.alpha = 0.88;
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
+    UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleTrainerLongPress:)];
+    trainerHold.minimumPressDuration = 0.38;
+    trainerHold.cancelsTouchesInView = NO;
+    [_trainerButton addGestureRecognizer:trainerHold];
     [self addSubview:_trainerButton];
 
     _trainerPanel = [UIScrollView new];
@@ -504,8 +518,16 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  _trainerButton.frame = CGRectMake(right - 78, 14, 66, 28);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, std::max<CGFloat>(120, self.bounds.size.height - 68));
+  _trainerButton.frame = CGRectMake(right - 48, 12, 48, 48);
+  NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
+  if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
+    const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
+    const CGFloat cy = [trainerDefaults doubleForKey:@"GtaivTrainerButtonY"] * self.bounds.size.height;
+    _trainerButton.center = CGPointMake(
+        std::clamp<CGFloat>(cx, 24, std::max<CGFloat>(24, width - 24)),
+        std::clamp<CGFloat>(cy, 24, std::max<CGFloat>(24, self.bounds.size.height - 24)));
+  }
+  _trainerPanel.frame = CGRectMake(right - 204, 68, 192, std::max<CGFloat>(120, self.bounds.size.height - 80));
   ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 698);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
@@ -537,8 +559,44 @@ extern "C" int GtaivTrainerTakeCommand() {
   [self updateSensitivityLabel];
 }
 
+- (void)handleTrainerLongPress:(UILongPressGestureRecognizer*)gesture {
+  if (_editing) return;
+  if (gesture.state == UIGestureRecognizerStateBegan) {
+    _trainerDragging = YES;
+    _trainerMoved = NO;
+    const CGPoint p = [gesture locationInView:self];
+    _trainerDragOffset = CGPointMake(_trainerButton.center.x - p.x, _trainerButton.center.y - p.y);
+    _trainerButton.layer.shadowOpacity = 0.65;
+    _trainerButton.transform = CGAffineTransformMakeScale(1.08, 1.08);
+  } else if (gesture.state == UIGestureRecognizerStateChanged && _trainerDragging) {
+    const CGPoint p = [gesture locationInView:self];
+    const CGFloat half = CGRectGetWidth(_trainerButton.bounds) * 0.5;
+    _trainerButton.center = CGPointMake(
+        std::clamp<CGFloat>(p.x + _trainerDragOffset.x, half, std::max<CGFloat>(half, self.bounds.size.width - half)),
+        std::clamp<CGFloat>(p.y + _trainerDragOffset.y, half, std::max<CGFloat>(half, self.bounds.size.height - half)));
+    _trainerMoved = YES;
+  } else if ((gesture.state == UIGestureRecognizerStateEnded ||
+              gesture.state == UIGestureRecognizerStateCancelled ||
+              gesture.state == UIGestureRecognizerStateFailed) && _trainerDragging) {
+    _trainerDragging = NO;
+    _trainerButton.transform = CGAffineTransformIdentity;
+    _trainerButton.layer.shadowOpacity = 0.32;
+    if (_trainerMoved) {
+      NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+      [defaults setDouble:_trainerButton.center.x / std::max<CGFloat>(1, self.bounds.size.width)
+                   forKey:@"GtaivTrainerButtonX"];
+      [defaults setDouble:_trainerButton.center.y / std::max<CGFloat>(1, self.bounds.size.height)
+                   forKey:@"GtaivTrainerButtonY"];
+    }
+  }
+}
+
 - (void)toggleTrainerPanel {
   if (_editing) return;
+  if (_trainerMoved) {
+    _trainerMoved = NO;
+    return;
+  }
   _trainerPanel.hidden = !_trainerPanel.hidden;
 }
 
