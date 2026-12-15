@@ -61,6 +61,8 @@ enum : uint32_t {
   IS_PAUSE_MENU_ACTIVE = 0x6C4568A7,
   SET_CHAR_HEALTH = 0x575E2880,
   SET_CHAR_INVINCIBLE = 0x2A58578B,
+  ADD_ARMOUR_TO_CHAR = 0x1C623537,
+  CLEAR_WANTED_LEVEL = 0x205622AC,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
 };
@@ -113,6 +115,10 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
     } else if (command == 2) {
       Native(c, base, SET_CHAR_HEALTH, {playerChar, 1000u});
+    } else if (command == 3) {
+      Native(c, base, ADD_ARMOUR_TO_CHAR, {playerChar, 100u});
+    } else if (command == 4) {
+      Native(c, base, CLEAR_WANTED_LEVEL, {playerIndex});
     }
   }
 
