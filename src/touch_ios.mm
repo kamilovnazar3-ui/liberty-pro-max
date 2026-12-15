@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -154,15 +155,47 @@ bool RealPad() {
 }  // namespace
 
 namespace {
-std::atomic<int> g_trainer_command{0};
+// UIKit is the single producer and GTA IV's frame loop is the single consumer.
+// A bounded SPSC ring preserves rapid taps instead of overwriting pending commands.
+constexpr unsigned kTrainerQueueCapacity = 32;
+static_assert((kTrainerQueueCapacity & (kTrainerQueueCapacity - 1)) == 0,
+              "trainer queue capacity must be a power of two");
+std::array<int, kTrainerQueueCapacity> g_trainer_commands{};
+std::atomic<unsigned> g_trainer_head{0};
+std::atomic<unsigned> g_trainer_tail{0};
 }
 
 extern "C" void GtaivTrainerQueueCommand(int command) {
-  g_trainer_command.store(command, std::memory_order_release);
+  if (command <= 0) return;
+  const unsigned head = g_trainer_head.load(std::memory_order_relaxed);
+  const unsigned next = (head + 1) & (kTrainerQueueCapacity - 1);
+  if (next == g_trainer_tail.load(std::memory_order_acquire)) {
+    // Queue full: reject the newest tap rather than corrupting older commands.
+    return;
+  }
+  g_trainer_commands[head] = command;
+  g_trainer_head.store(next, std::memory_order_release);
+}
+
+extern "C" int GtaivTrainerLoadSetting(int key, int fallback) {
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSString* name = [NSString stringWithFormat:@"GtaivTrainerSetting_%d", key];
+  return [defaults objectForKey:name] ? (int)[defaults integerForKey:name] : fallback;
+}
+
+extern "C" void GtaivTrainerSaveSetting(int key, int value) {
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSString* name = [NSString stringWithFormat:@"GtaivTrainerSetting_%d", key];
+  [defaults setInteger:value forKey:name];
 }
 
 extern "C" int GtaivTrainerTakeCommand() {
-  return g_trainer_command.exchange(0, std::memory_order_acq_rel);
+  const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
+  if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
+  const int command = g_trainer_commands[tail];
+  g_trainer_tail.store((tail + 1) & (kTrainerQueueCapacity - 1),
+                       std::memory_order_release);
+  return command;
 }
 
 @interface GtaivTouchView : UIView
@@ -210,6 +243,16 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _healButton;
   UIButton* _armorButton;
   UIButton* _clearWantedButton;
+  UIButton* _weaponPackButton;
+  UIButton* _repairVehicleButton;
+  UIButton* _spawnSultanButton;
+  UIButton* _nextWeatherButton;
+  UIButton* _cycleTimeButton;
+  UIButton* _cycleWeaponButton;
+  UIButton* _refillAmmoButton;
+  UIButton* _setMoneyButton;
+  UIButton* _teleportMarkerButton;
+  UIButton* _spawnNextVehicleButton;
   NSUInteger _catalogIndex;
 }
 
@@ -263,7 +306,9 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_trainerButton];
 
-    _trainerPanel = [UIView new];
+    _trainerPanel = [UIScrollView new];
+    ((UIScrollView*)_trainerPanel).alwaysBounceVertical = YES;
+    ((UIScrollView*)_trainerPanel).showsVerticalScrollIndicator = YES;
     _trainerPanel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
     _trainerPanel.layer.cornerRadius = 10;
     _trainerPanel.hidden = YES;
@@ -304,6 +349,96 @@ extern "C" int GtaivTrainerTakeCommand() {
     _clearWantedButton.layer.cornerRadius = 7;
     [_clearWantedButton addTarget:self action:@selector(queueClearWanted) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_clearWantedButton];
+
+    _weaponPackButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_weaponPackButton setTitle:@"Give weapon pack" forState:UIControlStateNormal];
+    _weaponPackButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_weaponPackButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _weaponPackButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _weaponPackButton.layer.cornerRadius = 7;
+    [_weaponPackButton addTarget:self action:@selector(queueWeaponPack) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_weaponPackButton];
+
+    _repairVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_repairVehicleButton setTitle:@"Repair current vehicle" forState:UIControlStateNormal];
+    _repairVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_repairVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _repairVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _repairVehicleButton.layer.cornerRadius = 7;
+    [_repairVehicleButton addTarget:self action:@selector(queueRepairVehicle) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_repairVehicleButton];
+
+    _spawnSultanButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_spawnSultanButton setTitle:@"Spawn Sultan" forState:UIControlStateNormal];
+    _spawnSultanButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_spawnSultanButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _spawnSultanButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _spawnSultanButton.layer.cornerRadius = 7;
+    [_spawnSultanButton addTarget:self action:@selector(queueSpawnSultan) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_spawnSultanButton];
+
+    _nextWeatherButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_nextWeatherButton setTitle:@"Next weather" forState:UIControlStateNormal];
+    _nextWeatherButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_nextWeatherButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _nextWeatherButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _nextWeatherButton.layer.cornerRadius = 7;
+    [_nextWeatherButton addTarget:self action:@selector(queueNextWeather) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_nextWeatherButton];
+
+    _cycleTimeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_cycleTimeButton setTitle:@"Cycle time" forState:UIControlStateNormal];
+    _cycleTimeButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_cycleTimeButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _cycleTimeButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _cycleTimeButton.layer.cornerRadius = 7;
+    [_cycleTimeButton addTarget:self action:@selector(queueCycleTime) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_cycleTimeButton];
+
+    _cycleWeaponButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_cycleWeaponButton setTitle:@"Cycle weapon" forState:UIControlStateNormal];
+    _cycleWeaponButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_cycleWeaponButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _cycleWeaponButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _cycleWeaponButton.layer.cornerRadius = 7;
+    [_cycleWeaponButton addTarget:self action:@selector(queueCycleWeapon) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_cycleWeaponButton];
+
+    _refillAmmoButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_refillAmmoButton setTitle:@"Refill selected ammo" forState:UIControlStateNormal];
+    _refillAmmoButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_refillAmmoButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _refillAmmoButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _refillAmmoButton.layer.cornerRadius = 7;
+    [_refillAmmoButton addTarget:self action:@selector(queueRefillAmmo) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_refillAmmoButton];
+
+    _setMoneyButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_setMoneyButton setTitle:@"Set $1,000,000" forState:UIControlStateNormal];
+    _setMoneyButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_setMoneyButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _setMoneyButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _setMoneyButton.layer.cornerRadius = 7;
+    [_setMoneyButton addTarget:self action:@selector(queueSetMoney) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_setMoneyButton];
+
+    _teleportMarkerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_teleportMarkerButton setTitle:@"Teleport to map marker" forState:UIControlStateNormal];
+    _teleportMarkerButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_teleportMarkerButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _teleportMarkerButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _teleportMarkerButton.layer.cornerRadius = 7;
+    [_teleportMarkerButton addTarget:self action:@selector(queueTeleportMarker) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_teleportMarkerButton];
+
+    _spawnNextVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_spawnNextVehicleButton setTitle:@"Spawn next vehicle" forState:UIControlStateNormal];
+    _spawnNextVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_spawnNextVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _spawnNextVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _spawnNextVehicleButton.layer.cornerRadius = 7;
+    [_spawnNextVehicleButton addTarget:self action:@selector(queueSpawnNextVehicle) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_spawnNextVehicleButton];
 
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
@@ -369,11 +504,22 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 192);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, std::max<CGFloat>(120, self.bounds.size.height - 68));
+  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 698);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
   _clearWantedButton.frame = CGRectMake(8, 146, 176, 38);
+  _weaponPackButton.frame = CGRectMake(8, 192, 176, 38);
+  _repairVehicleButton.frame = CGRectMake(8, 238, 176, 38);
+  _spawnSultanButton.frame = CGRectMake(8, 284, 176, 38);
+  _nextWeatherButton.frame = CGRectMake(8, 330, 176, 38);
+  _cycleTimeButton.frame = CGRectMake(8, 376, 176, 38);
+  _cycleWeaponButton.frame = CGRectMake(8, 422, 176, 38);
+  _refillAmmoButton.frame = CGRectMake(8, 468, 176, 38);
+  _setMoneyButton.frame = CGRectMake(8, 514, 176, 38);
+  _teleportMarkerButton.frame = CGRectMake(8, 560, 176, 38);
+  _spawnNextVehicleButton.frame = CGRectMake(8, 606, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -409,6 +555,46 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueClearWanted {
   GtaivTrainerQueueCommand(4);
+}
+
+- (void)queueWeaponPack {
+  GtaivTrainerQueueCommand(5);
+}
+
+- (void)queueRepairVehicle {
+  GtaivTrainerQueueCommand(6);
+}
+
+- (void)queueSpawnSultan {
+  GtaivTrainerQueueCommand(7);
+}
+
+- (void)queueNextWeather {
+  GtaivTrainerQueueCommand(8);
+}
+
+- (void)queueCycleTime {
+  GtaivTrainerQueueCommand(9);
+}
+
+- (void)queueCycleWeapon {
+  GtaivTrainerQueueCommand(10);
+}
+
+- (void)queueRefillAmmo {
+  GtaivTrainerQueueCommand(11);
+}
+
+- (void)queueSetMoney {
+  GtaivTrainerQueueCommand(12);
+}
+
+- (void)queueTeleportMarker {
+  GtaivTrainerQueueCommand(13);
+}
+
+- (void)queueSpawnNextVehicle {
+  GtaivTrainerQueueCommand(14);
 }
 
 - (void)toggleEditing {
