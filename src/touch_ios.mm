@@ -234,6 +234,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _weaponPackButton;
   UIButton* _repairVehicleButton;
   UIButton* _spawnSultanButton;
+  UIButton* _nextWeatherButton;
+  UIButton* _cycleTimeButton;
   NSUInteger _catalogIndex;
 }
 
@@ -356,6 +358,24 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_spawnSultanButton addTarget:self action:@selector(queueSpawnSultan) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_spawnSultanButton];
 
+    _nextWeatherButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_nextWeatherButton setTitle:@"Next weather" forState:UIControlStateNormal];
+    _nextWeatherButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_nextWeatherButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _nextWeatherButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _nextWeatherButton.layer.cornerRadius = 7;
+    [_nextWeatherButton addTarget:self action:@selector(queueNextWeather) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_nextWeatherButton];
+
+    _cycleTimeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_cycleTimeButton setTitle:@"Cycle time" forState:UIControlStateNormal];
+    _cycleTimeButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_cycleTimeButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _cycleTimeButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _cycleTimeButton.layer.cornerRadius = 7;
+    [_cycleTimeButton addTarget:self action:@selector(queueCycleTime) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_cycleTimeButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -420,7 +440,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 330);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 422);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
@@ -428,6 +448,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   _weaponPackButton.frame = CGRectMake(8, 192, 176, 38);
   _repairVehicleButton.frame = CGRectMake(8, 238, 176, 38);
   _spawnSultanButton.frame = CGRectMake(8, 284, 176, 38);
+  _nextWeatherButton.frame = CGRectMake(8, 330, 176, 38);
+  _cycleTimeButton.frame = CGRectMake(8, 376, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -475,6 +497,14 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueSpawnSultan {
   GtaivTrainerQueueCommand(7);
+}
+
+- (void)queueNextWeather {
+  GtaivTrainerQueueCommand(8);
+}
+
+- (void)queueCycleTime {
+  GtaivTrainerQueueCommand(9);
 }
 
 - (void)toggleEditing {
