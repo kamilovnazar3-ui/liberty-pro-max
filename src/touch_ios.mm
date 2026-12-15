@@ -1326,12 +1326,18 @@ void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu) {
 
 // Called by the PC-touch driver after it installs its full-screen view.
 void GtaivTrainerOverlayBringToFront() {
-  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes)
-    if ([scene isKindOfClass:UIWindowScene.class])
-      for (UIWindow* window in ((UIWindowScene*)scene).windows)
-        if (window.isKeyWindow && window.rootViewController.view) {
-          for (UIView* subview in window.rootViewController.view.subviews)
-            if ([subview isKindOfClass:GtaivTouchView.class])
-              [window.rootViewController.view bringSubviewToFront:subview];
+  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
+    if (![scene isKindOfClass:UIWindowScene.class]) continue;
+    for (UIWindow* window in ((UIWindowScene*)scene).windows) {
+      if (!window.isKeyWindow || !window.rootViewController.view) continue;
+      UIView* trainerView = nil;
+      for (UIView* subview in window.rootViewController.view.subviews) {
+        if ([subview isKindOfClass:GtaivTouchView.class]) {
+          trainerView = subview;
+          break;
         }
+      }
+      if (trainerView) [window.rootViewController.view bringSubviewToFront:trainerView];
+    }
+  }
 }
