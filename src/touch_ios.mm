@@ -620,7 +620,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   const BOOL accepted = GtaivTrainerQueueCommand(command);
   _trainerStatusLabel.text = accepted ? message : @"Очередь заполнена — повторите";
   _trainerStatusLabel.textColor = accepted ? UIColor.systemGreenColor : UIColor.systemRedColor;
-  const UIColor* oldColor = button.backgroundColor;
+  UIColor* oldColor = button.backgroundColor;
   button.backgroundColor = accepted ? [UIColor colorWithRed:0.18 green:0.48 blue:0.28 alpha:0.92] : [UIColor colorWithRed:0.62 green:0.16 blue:0.16 alpha:0.92];
   button.transform = CGAffineTransformMakeScale(0.97, 0.97);
   [UIView animateWithDuration:0.28 delay:0.12 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
