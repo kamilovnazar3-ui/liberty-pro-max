@@ -33,7 +33,8 @@
 #include <TargetConditionals.h>
 #endif
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
-void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // touch_ios.mm
+void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // PC touch overlay
+void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu);  // trainer overlay
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
 extern "C" int GtaivTrainerLoadSetting(int key, int fallback);  // touch_ios.mm
 extern "C" void GtaivTrainerSaveSetting(int key, int value);  // touch_ios.mm
@@ -353,6 +354,7 @@ void f_008A1860(Ctx& c) {
     c.ebp = ebp;
     c.esp = esp;
     ::GtaivTouchContext(in_game, in_vehicle, menu);
+    ::GtaivTrainerOverlayContext(in_game, in_vehicle, menu);
   }
 #endif
   const Scene& s = Config();
