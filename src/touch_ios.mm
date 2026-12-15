@@ -231,6 +231,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _healButton;
   UIButton* _armorButton;
   UIButton* _clearWantedButton;
+  UIButton* _weaponPackButton;
+  UIButton* _repairVehicleButton;
   NSUInteger _catalogIndex;
 }
 
@@ -326,6 +328,24 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_clearWantedButton addTarget:self action:@selector(queueClearWanted) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_clearWantedButton];
 
+    _weaponPackButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_weaponPackButton setTitle:@"Give weapon pack" forState:UIControlStateNormal];
+    _weaponPackButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_weaponPackButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _weaponPackButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _weaponPackButton.layer.cornerRadius = 7;
+    [_weaponPackButton addTarget:self action:@selector(queueWeaponPack) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_weaponPackButton];
+
+    _repairVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_repairVehicleButton setTitle:@"Repair current vehicle" forState:UIControlStateNormal];
+    _repairVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_repairVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _repairVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _repairVehicleButton.layer.cornerRadius = 7;
+    [_repairVehicleButton addTarget:self action:@selector(queueRepairVehicle) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_repairVehicleButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -390,11 +410,13 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 192);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 284);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
   _clearWantedButton.frame = CGRectMake(8, 146, 176, 38);
+  _weaponPackButton.frame = CGRectMake(8, 192, 176, 38);
+  _repairVehicleButton.frame = CGRectMake(8, 238, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -430,6 +452,14 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueClearWanted {
   GtaivTrainerQueueCommand(4);
+}
+
+- (void)queueWeaponPack {
+  GtaivTrainerQueueCommand(5);
+}
+
+- (void)queueRepairVehicle {
+  GtaivTrainerQueueCommand(6);
 }
 
 - (void)toggleEditing {
