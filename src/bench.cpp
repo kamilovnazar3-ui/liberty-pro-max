@@ -112,11 +112,14 @@ void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
   static unsigned sultanLoadFrames = 0;
+  static uint32_t pendingVehicleModel = 0x39DA2754;
+  static unsigned selectedVehicleIndex = 0;
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
   static unsigned selectedWeaponIndex = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   constexpr uint32_t kSultanModel = 0x39DA2754;
+  constexpr uint32_t trainerVehicles[] = {0x39DA2754, 0x18F25AC7, 0x8EF34547, 0xC1E908D2, 0x3F637729, 0x79FBB0C5};
   const int command = ::GtaivTrainerTakeCommand();
   if (!command && !sultanModelPending) return;
 
@@ -150,7 +153,8 @@ void TrainerFrame(Ctx& c) {
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
     } else if (command == 7 && !sultanModelPending) {
-      Native(c, base, REQUEST_MODEL, {kSultanModel});
+      pendingVehicleModel = kSultanModel;
+      Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
       sultanModelPending = true;
       sultanLoadFrames = 0;
     } else if (command == 8) {
@@ -173,6 +177,13 @@ void TrainerFrame(Ctx& c) {
              {playerChar, trainerWeapons[selectedWeaponIndex], 5000u});
     } else if (command == 12) {
       Native(c, base, SET_CHAR_MONEY, {playerChar, 1000000u});
+    } else if (command == 14 && !sultanModelPending) {
+      selectedVehicleIndex = (selectedVehicleIndex + 1) %
+          (sizeof(trainerVehicles) / sizeof(trainerVehicles[0]));
+      pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
+      Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+      sultanModelPending = true;
+      sultanLoadFrames = 0;
     } else if (command == 13) {
       // GTA IV coordinate blips use type 4; zero means no marker.
       const uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {4u});
@@ -210,16 +221,16 @@ void TrainerFrame(Ctx& c) {
 
   // Model streaming is polled once per game frame; never stall the render loop.
   if (sultanModelPending && playerChar) {
-    if (Native(c, base, HAS_MODEL_LOADED, {kSultanModel}) & 0xFF) {
+    if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
       Native(c, base, GET_CHAR_COORDINATES,
              {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
       const uint32_t x = Rd32(base + kOut), y = Rd32(base + kOut + 4),
                      z = Rd32(base + kOut + 8);
       Native(c, base, CREATE_CAR,
-             {kSultanModel, x, y, z, base + kOut + 12, 1u});
+             {pendingVehicleModel, x, y, z, base + kOut + 12, 1u});
       const uint32_t vehicle = Rd32(base + kOut + 12);
       if (vehicle) Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {kSultanModel});
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
     } else if (++sultanLoadFrames > 600) {
