@@ -153,6 +153,18 @@ bool RealPad() {
 
 }  // namespace
 
+namespace {
+std::atomic<int> g_trainer_command{0};
+}
+
+extern "C" void GtaivTrainerQueueCommand(int command) {
+  g_trainer_command.store(command, std::memory_order_release);
+}
+
+extern "C" int GtaivTrainerTakeCommand() {
+  return g_trainer_command.exchange(0, std::memory_order_acq_rel);
+}
+
 @interface GtaivTouchView : UIView
 - (void)suspendForRealController;
 @end
@@ -192,6 +204,10 @@ bool RealPad() {
   UIButton* _smaller;
   UIButton* _larger;
   UIButton* _addButton; UIButton* _deleteButton; UIButton* _opacityDown; UIButton* _opacityUp; UIButton* _resetLayout;
+  UIButton* _trainerButton;
+  UIView* _trainerPanel;
+  UIButton* _godModeButton;
+  UIButton* _healButton;
   NSUInteger _catalogIndex;
 }
 
@@ -235,6 +251,40 @@ bool RealPad() {
     _editToggle.frame = CGRectMake(12, 12, 38, 38);
     [_editToggle addTarget:self action:@selector(toggleEditing) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_editToggle];
+
+    _trainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_trainerButton setTitle:@"Trainer" forState:UIControlStateNormal];
+    _trainerButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_trainerButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _trainerButton.backgroundColor = [UIColor colorWithWhite:0 alpha:0.62];
+    _trainerButton.layer.cornerRadius = 9;
+    [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_trainerButton];
+
+    _trainerPanel = [UIView new];
+    _trainerPanel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
+    _trainerPanel.layer.cornerRadius = 10;
+    _trainerPanel.hidden = YES;
+    [self addSubview:_trainerPanel];
+
+    _godModeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_godModeButton setTitle:@"Toggle invincibility" forState:UIControlStateNormal];
+    _godModeButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_godModeButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _godModeButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _godModeButton.layer.cornerRadius = 7;
+    [_godModeButton addTarget:self action:@selector(queueGodMode) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_godModeButton];
+
+    _healButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_healButton setTitle:@"Restore health" forState:UIControlStateNormal];
+    _healButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_healButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _healButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _healButton.layer.cornerRadius = 7;
+    [_healButton addTarget:self action:@selector(queueHeal) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_healButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -298,6 +348,10 @@ bool RealPad() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
+  _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 100);
+  _godModeButton.frame = CGRectMake(8, 8, 176, 38);
+  _healButton.frame = CGRectMake(8, 54, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -314,8 +368,23 @@ bool RealPad() {
   [self updateSensitivityLabel];
 }
 
+- (void)toggleTrainerPanel {
+  if (_editing) return;
+  _trainerPanel.hidden = !_trainerPanel.hidden;
+}
+
+- (void)queueGodMode {
+  GtaivTrainerQueueCommand(1);
+}
+
+- (void)queueHeal {
+  GtaivTrainerQueueCommand(2);
+}
+
 - (void)toggleEditing {
   _editing = !_editing;
+  _trainerButton.hidden = _editing;
+  if (_editing) _trainerPanel.hidden = YES;
   [self releaseAll];
   _tracks.clear();
   _ring.hidden = _knob.hidden = YES;
