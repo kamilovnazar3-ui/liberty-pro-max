@@ -1267,7 +1267,6 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)frame:(CADisplayLink*)link {
   if (!(SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO)) return;
-  if (!(SDL_WasInit(SDL_INIT_GAMEPAD) & SDL_INIT_GAMEPAD)) return;  // (the game's first look at pads)
   const bool real = RealPad();
   if (real) {
     if (self.view) [self.view suspendForRealController];
