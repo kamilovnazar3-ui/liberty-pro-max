@@ -233,6 +233,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _clearWantedButton;
   UIButton* _weaponPackButton;
   UIButton* _repairVehicleButton;
+  UIButton* _spawnSultanButton;
   NSUInteger _catalogIndex;
 }
 
@@ -346,6 +347,15 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_repairVehicleButton addTarget:self action:@selector(queueRepairVehicle) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_repairVehicleButton];
 
+    _spawnSultanButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_spawnSultanButton setTitle:@"Spawn Sultan" forState:UIControlStateNormal];
+    _spawnSultanButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_spawnSultanButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _spawnSultanButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _spawnSultanButton.layer.cornerRadius = 7;
+    [_spawnSultanButton addTarget:self action:@selector(queueSpawnSultan) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_spawnSultanButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -410,13 +420,14 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 284);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 330);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
   _clearWantedButton.frame = CGRectMake(8, 146, 176, 38);
   _weaponPackButton.frame = CGRectMake(8, 192, 176, 38);
   _repairVehicleButton.frame = CGRectMake(8, 238, 176, 38);
+  _spawnSultanButton.frame = CGRectMake(8, 284, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -460,6 +471,10 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueRepairVehicle {
   GtaivTrainerQueueCommand(6);
+}
+
+- (void)queueSpawnSultan {
+  GtaivTrainerQueueCommand(7);
 }
 
 - (void)toggleEditing {
