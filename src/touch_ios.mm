@@ -304,15 +304,14 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_trainerButton setTitle:@"TR" forState:UIControlStateNormal];
     _trainerButton.titleLabel.font = [UIFont fontWithName:@"Didot-Bold" size:19] ?: [UIFont boldSystemFontOfSize:19];
     [_trainerButton setTitleColor:[UIColor colorWithRed:1.0 green:0.78 blue:0.30 alpha:0.98] forState:UIControlStateNormal];
-    _trainerButton.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.48];
+    _trainerButton.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.30];
     _trainerButton.layer.cornerRadius = 24;
-    _trainerButton.layer.borderWidth = 1.8;
-    _trainerButton.layer.borderColor = [UIColor colorWithRed:1.0 green:0.68 blue:0.16 alpha:0.92].CGColor;
-    _trainerButton.layer.shadowColor = [UIColor colorWithRed:1.0 green:0.58 blue:0.08 alpha:1].CGColor;
-    _trainerButton.layer.shadowOpacity = 0.32;
-    _trainerButton.layer.shadowRadius = 5;
+    _trainerButton.layer.borderWidth = 1.0;
+    _trainerButton.layer.borderColor = [UIColor colorWithRed:0.82 green:0.62 blue:0.30 alpha:0.62].CGColor;
+    _trainerButton.layer.shadowOpacity = 0.0;
+    _trainerButton.layer.shadowRadius = 0.0;
     _trainerButton.layer.shadowOffset = CGSizeZero;
-    _trainerButton.alpha = 0.88;
+    _trainerButton.alpha = 0.76;
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
@@ -566,7 +565,7 @@ extern "C" int GtaivTrainerTakeCommand() {
     _trainerMoved = NO;
     const CGPoint p = [gesture locationInView:self];
     _trainerDragOffset = CGPointMake(_trainerButton.center.x - p.x, _trainerButton.center.y - p.y);
-    _trainerButton.layer.shadowOpacity = 0.65;
+    _trainerButton.layer.shadowOpacity = 0.0;
     _trainerButton.transform = CGAffineTransformMakeScale(1.08, 1.08);
   } else if (gesture.state == UIGestureRecognizerStateChanged && _trainerDragging) {
     const CGPoint p = [gesture locationInView:self];
@@ -580,7 +579,7 @@ extern "C" int GtaivTrainerTakeCommand() {
               gesture.state == UIGestureRecognizerStateFailed) && _trainerDragging) {
     _trainerDragging = NO;
     _trainerButton.transform = CGAffineTransformIdentity;
-    _trainerButton.layer.shadowOpacity = 0.32;
+    _trainerButton.layer.shadowOpacity = 0.0;
     if (_trainerMoved) {
       NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
       [defaults setDouble:_trainerButton.center.x / std::max<CGFloat>(1, self.bounds.size.width)
