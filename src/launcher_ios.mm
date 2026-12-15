@@ -739,6 +739,13 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
       [d setBool:YES forKey:@"FixDrawDistance"];
       [d setBool:YES forKey:@"IosDefaultsV2"];
     }
+    // Disable soft-focus effects on existing installs once; players can
+    // still turn either effect back on from the fixes list.
+    if (![d objectForKey:@"IosDefaultsV3"]) {
+      [d setBool:NO forKey:@"Bloom"];
+      [d setBool:NO forKey:@"DepthOfField"];
+      [d setBool:YES forKey:@"IosDefaultsV3"];
+    }
     ApplyLauncherHud(d);
 
     // The app's window scene (SDL's UIKit startup may connect it a moment
