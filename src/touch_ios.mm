@@ -1293,7 +1293,7 @@ extern "C" int GtaivTrainerTakeCommand() {
 @end
 
 // main.cpp: once the launcher is gone.
-void GtaivTouchStart() {
+void GtaivTrainerOverlayStart() {
   if (const char* e = std::getenv("GTAIV_TOUCH"); e && *e == '0') return;
   static GtaivTouchDriver* driver = [GtaivTouchDriver new];
   CADisplayLink* link = [CADisplayLink displayLinkWithTarget:driver selector:@selector(frame:)];
@@ -1302,6 +1302,6 @@ void GtaivTouchStart() {
 }
 
 // bench.cpp, from the game's main loop.
-void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu) {
+void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu) {
   g_context.store(!in_game || menu ? kMenu : in_vehicle ? kInVehicle : kOnFoot);
 }
