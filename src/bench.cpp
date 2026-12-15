@@ -63,6 +63,9 @@ enum : uint32_t {
   SET_CHAR_INVINCIBLE = 0x2A58578B,
   ADD_ARMOUR_TO_CHAR = 0x1C623537,
   CLEAR_WANTED_LEVEL = 0x205622AC,
+  GIVE_WEAPON_TO_CHAR = 0x03E90416,
+  FIX_CAR = 0x3D562F78,
+  GET_CAR_CHAR_IS_USING = 0x1B067237,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
 };
@@ -118,6 +121,16 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, ADD_ARMOUR_TO_CHAR, {playerChar, 100u});
     } else if (command == 4) {
       Native(c, base, CLEAR_WANTED_LEVEL, {playerIndex});
+    } else if (command == 5) {
+      // GTA IV weapon IDs from the game's ScriptEnums: pistol, shotgun,
+      // Micro-SMG, SMG, AK-47, M4 and sniper rifle.
+      constexpr uint32_t weapons[] = {7, 10, 12, 13, 14, 15, 16};
+      for (uint32_t weapon : weapons)
+        Native(c, base, GIVE_WEAPON_TO_CHAR, {playerChar, weapon, 9999u, 1u});
+    } else if (command == 6) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle) Native(c, base, FIX_CAR, {vehicle});
     }
   }
 
