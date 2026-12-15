@@ -163,7 +163,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {kSultanModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
-      WarnF("gtaiv: trainer: Sultan model streaming timed out\\n");
+      WarnF("gtaiv: trainer: Sultan model streaming timed out\n");
     }
   }
 
