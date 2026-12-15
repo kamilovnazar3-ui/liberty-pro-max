@@ -154,15 +154,35 @@ bool RealPad() {
 }  // namespace
 
 namespace {
-std::atomic<int> g_trainer_command{0};
+// UIKit is the single producer and GTA IV's frame loop is the single consumer.
+// A bounded SPSC ring preserves rapid taps instead of overwriting pending commands.
+constexpr unsigned kTrainerQueueCapacity = 32;
+static_assert((kTrainerQueueCapacity & (kTrainerQueueCapacity - 1)) == 0,
+              "trainer queue capacity must be a power of two");
+std::array<int, kTrainerQueueCapacity> g_trainer_commands{};
+std::atomic<unsigned> g_trainer_head{0};
+std::atomic<unsigned> g_trainer_tail{0};
 }
 
 extern "C" void GtaivTrainerQueueCommand(int command) {
-  g_trainer_command.store(command, std::memory_order_release);
+  if (command <= 0) return;
+  const unsigned head = g_trainer_head.load(std::memory_order_relaxed);
+  const unsigned next = (head + 1) & (kTrainerQueueCapacity - 1);
+  if (next == g_trainer_tail.load(std::memory_order_acquire)) {
+    // Queue full: reject the newest tap rather than corrupting older commands.
+    return;
+  }
+  g_trainer_commands[head] = command;
+  g_trainer_head.store(next, std::memory_order_release);
 }
 
 extern "C" int GtaivTrainerTakeCommand() {
-  return g_trainer_command.exchange(0, std::memory_order_acq_rel);
+  const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
+  if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
+  const int command = g_trainer_commands[tail];
+  g_trainer_tail.store((tail + 1) & (kTrainerQueueCapacity - 1),
+                       std::memory_order_release);
+  return command;
 }
 
 @interface GtaivTouchView : UIView
