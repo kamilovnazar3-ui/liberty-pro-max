@@ -236,6 +236,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _spawnSultanButton;
   UIButton* _nextWeatherButton;
   UIButton* _cycleTimeButton;
+  UIButton* _cycleWeaponButton;
+  UIButton* _refillAmmoButton;
   NSUInteger _catalogIndex;
 }
 
@@ -376,6 +378,24 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_cycleTimeButton addTarget:self action:@selector(queueCycleTime) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_cycleTimeButton];
 
+    _cycleWeaponButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_cycleWeaponButton setTitle:@"Cycle weapon" forState:UIControlStateNormal];
+    _cycleWeaponButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_cycleWeaponButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _cycleWeaponButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _cycleWeaponButton.layer.cornerRadius = 7;
+    [_cycleWeaponButton addTarget:self action:@selector(queueCycleWeapon) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_cycleWeaponButton];
+
+    _refillAmmoButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_refillAmmoButton setTitle:@"Refill selected ammo" forState:UIControlStateNormal];
+    _refillAmmoButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_refillAmmoButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _refillAmmoButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _refillAmmoButton.layer.cornerRadius = 7;
+    [_refillAmmoButton addTarget:self action:@selector(queueRefillAmmo) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_refillAmmoButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -440,7 +460,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 422);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 514);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
@@ -450,6 +470,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   _spawnSultanButton.frame = CGRectMake(8, 284, 176, 38);
   _nextWeatherButton.frame = CGRectMake(8, 330, 176, 38);
   _cycleTimeButton.frame = CGRectMake(8, 376, 176, 38);
+  _cycleWeaponButton.frame = CGRectMake(8, 422, 176, 38);
+  _refillAmmoButton.frame = CGRectMake(8, 468, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -505,6 +527,14 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueCycleTime {
   GtaivTrainerQueueCommand(9);
+}
+
+- (void)queueCycleWeapon {
+  GtaivTrainerQueueCommand(10);
+}
+
+- (void)queueRefillAmmo {
+  GtaivTrainerQueueCommand(11);
 }
 
 - (void)toggleEditing {
