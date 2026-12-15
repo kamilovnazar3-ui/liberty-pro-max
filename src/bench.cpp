@@ -64,6 +64,8 @@ enum : uint32_t {
   ADD_ARMOUR_TO_CHAR = 0x1C623537,
   CLEAR_WANTED_LEVEL = 0x205622AC,
   GIVE_WEAPON_TO_CHAR = 0x03E90416,
+  SET_CURRENT_CHAR_WEAPON = 0x6CF44DD6,
+  ADD_AMMO_TO_CHAR = 0x1ADA0C3A,
   FIX_CAR = 0x3D562F78,
   GET_CAR_CHAR_IS_USING = 0x1B067237,
   REQUEST_MODEL = 0x502B5185,
@@ -106,6 +108,8 @@ void TrainerFrame(Ctx& c) {
   static unsigned sultanLoadFrames = 0;
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
+  static unsigned selectedWeaponIndex = 0;
+  constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   constexpr uint32_t kSultanModel = 0x39DA2754;
   const int command = ::GtaivTrainerTakeCommand();
   if (!command && !sultanModelPending) return;
@@ -153,6 +157,14 @@ void TrainerFrame(Ctx& c) {
       constexpr uint32_t hours[] = {6, 12, 18, 0};
       Native(c, base, FORCE_TIME_OF_DAY, {hours[timePresetIndex], 0});
       timePresetIndex = (timePresetIndex + 1) % (sizeof(hours) / sizeof(hours[0]));
+    } else if (command == 10) {
+      selectedWeaponIndex = (selectedWeaponIndex + 1) %
+                            (sizeof(trainerWeapons) / sizeof(trainerWeapons[0]));
+      Native(c, base, SET_CURRENT_CHAR_WEAPON,
+             {playerChar, trainerWeapons[selectedWeaponIndex], 1u});
+    } else if (command == 11) {
+      Native(c, base, ADD_AMMO_TO_CHAR,
+             {playerChar, trainerWeapons[selectedWeaponIndex], 5000u});
     }
   }
 
