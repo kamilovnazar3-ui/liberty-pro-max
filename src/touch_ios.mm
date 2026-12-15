@@ -239,6 +239,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _cycleWeaponButton;
   UIButton* _refillAmmoButton;
   UIButton* _setMoneyButton;
+  UIButton* _teleportMarkerButton;
   NSUInteger _catalogIndex;
 }
 
@@ -292,7 +293,9 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_trainerButton];
 
-    _trainerPanel = [UIView new];
+    _trainerPanel = [UIScrollView new];
+    ((UIScrollView*)_trainerPanel).alwaysBounceVertical = YES;
+    ((UIScrollView*)_trainerPanel).showsVerticalScrollIndicator = YES;
     _trainerPanel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
     _trainerPanel.layer.cornerRadius = 10;
     _trainerPanel.hidden = YES;
@@ -406,6 +409,15 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_setMoneyButton addTarget:self action:@selector(queueSetMoney) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_setMoneyButton];
 
+    _teleportMarkerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_teleportMarkerButton setTitle:@"Teleport to map marker" forState:UIControlStateNormal];
+    _teleportMarkerButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_teleportMarkerButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _teleportMarkerButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _teleportMarkerButton.layer.cornerRadius = 7;
+    [_teleportMarkerButton addTarget:self action:@selector(queueTeleportMarker) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_teleportMarkerButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -470,7 +482,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
-  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, 560);
+  _trainerPanel.frame = CGRectMake(right - 204, 56, 192, std::max<CGFloat>(120, self.bounds.size.height - 68));
+  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 652);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
@@ -483,6 +496,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _cycleWeaponButton.frame = CGRectMake(8, 422, 176, 38);
   _refillAmmoButton.frame = CGRectMake(8, 468, 176, 38);
   _setMoneyButton.frame = CGRectMake(8, 514, 176, 38);
+  _teleportMarkerButton.frame = CGRectMake(8, 560, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -550,6 +564,10 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueSetMoney {
   GtaivTrainerQueueCommand(12);
+}
+
+- (void)queueTeleportMarker {
+  GtaivTrainerQueueCommand(13);
 }
 
 - (void)toggleEditing {
