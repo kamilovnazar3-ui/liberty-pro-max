@@ -556,7 +556,10 @@ NSString* PresetKey(int context) {
 }
 @end
 
+extern void GtaivTrainerOverlayStart();
+
 void GtaivTouchStart() {
+  GtaivTrainerOverlayStart();
   static GtaivPCTouchDriver* driver=[GtaivPCTouchDriver new];
   CADisplayLink* link=[CADisplayLink displayLinkWithTarget:driver selector:@selector(frame:)];
   link.preferredFrameRateRange=CAFrameRateRangeMake(30,60,60);
