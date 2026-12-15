@@ -88,6 +88,7 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 }
 
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
+// iOS invincibility toggle: command 1 calls SET_CHAR_INVINCIBLE on the game thread.
 // Commands are queued by the UIKit overlay and executed here on GTA IV's
 // main thread, where the script-native context and guest stack are valid.
 void TrainerFrame(Ctx& c) {
