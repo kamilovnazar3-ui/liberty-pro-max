@@ -8,6 +8,13 @@ on:
       - "src/bench.cpp"
       - "src/script_natives.h"
       - ".github/workflows/check-touch-ios.yml"
+  push:
+    branches: [trainer-unified]
+    paths:
+      - "src/touch_ios.mm"
+      - "src/bench.cpp"
+      - "src/script_natives.h"
+      - ".github/workflows/check-touch-ios.yml"
 
 permissions:
   contents: read
