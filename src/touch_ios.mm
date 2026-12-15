@@ -169,16 +169,17 @@ std::atomic<unsigned> g_trainer_head{0};
 std::atomic<unsigned> g_trainer_tail{0};
 }
 
-extern "C" void GtaivTrainerQueueCommand(int command) {
-  if (command <= 0) return;
+extern "C" bool GtaivTrainerQueueCommand(int command) {
+  if (command <= 0) return false;
   const unsigned head = g_trainer_head.load(std::memory_order_relaxed);
   const unsigned next = (head + 1) & (kTrainerQueueCapacity - 1);
   if (next == g_trainer_tail.load(std::memory_order_acquire)) {
     // Queue full: reject the newest tap rather than corrupting older commands.
-    return;
+    return false;
   }
   g_trainer_commands[head] = command;
   g_trainer_head.store(next, std::memory_order_release);
+  return true;
 }
 
 extern "C" int GtaivTrainerLoadSetting(int key, int fallback) {
@@ -246,6 +247,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   BOOL _trainerDragging;
   BOOL _trainerMoved;
   UIView* _trainerPanel;
+  UILabel* _trainerStatusLabel;
   UIButton* _godModeButton;
   UIButton* _healButton;
   UIButton* _armorButton;
@@ -331,6 +333,16 @@ extern "C" int GtaivTrainerTakeCommand() {
     _trainerPanel.layer.cornerRadius = 10;
     _trainerPanel.hidden = YES;
     [self addSubview:_trainerPanel];
+
+    _trainerStatusLabel = [UILabel new];
+    _trainerStatusLabel.text = @"Выберите функцию";
+    _trainerStatusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.92];
+    _trainerStatusLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    _trainerStatusLabel.textAlignment = NSTextAlignmentCenter;
+    _trainerStatusLabel.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+    _trainerStatusLabel.layer.cornerRadius = 6;
+    _trainerStatusLabel.clipsToBounds = YES;
+    [_trainerPanel addSubview:_trainerStatusLabel];
 
     _godModeButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_godModeButton setTitle:@"Toggle invincibility" forState:UIControlStateNormal];
@@ -531,21 +543,22 @@ extern "C" int GtaivTrainerTakeCommand() {
         std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
   }
   _trainerPanel.frame = CGRectMake(right - 204, 68, 192, std::max<CGFloat>(120, self.bounds.size.height - 80));
-  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 698);
-  _godModeButton.frame = CGRectMake(8, 8, 176, 38);
-  _healButton.frame = CGRectMake(8, 54, 176, 38);
-  _armorButton.frame = CGRectMake(8, 100, 176, 38);
-  _clearWantedButton.frame = CGRectMake(8, 146, 176, 38);
-  _weaponPackButton.frame = CGRectMake(8, 192, 176, 38);
-  _repairVehicleButton.frame = CGRectMake(8, 238, 176, 38);
-  _spawnSultanButton.frame = CGRectMake(8, 284, 176, 38);
-  _nextWeatherButton.frame = CGRectMake(8, 330, 176, 38);
-  _cycleTimeButton.frame = CGRectMake(8, 376, 176, 38);
-  _cycleWeaponButton.frame = CGRectMake(8, 422, 176, 38);
-  _refillAmmoButton.frame = CGRectMake(8, 468, 176, 38);
-  _setMoneyButton.frame = CGRectMake(8, 514, 176, 38);
-  _teleportMarkerButton.frame = CGRectMake(8, 560, 176, 38);
-  _spawnNextVehicleButton.frame = CGRectMake(8, 606, 176, 38);
+  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 730);
+  _trainerStatusLabel.frame = CGRectMake(8, 6, 176, 28);
+  _godModeButton.frame = CGRectMake(8, 40, 176, 38);
+  _healButton.frame = CGRectMake(8, 86, 176, 38);
+  _armorButton.frame = CGRectMake(8, 132, 176, 38);
+  _clearWantedButton.frame = CGRectMake(8, 178, 176, 38);
+  _weaponPackButton.frame = CGRectMake(8, 224, 176, 38);
+  _repairVehicleButton.frame = CGRectMake(8, 270, 176, 38);
+  _spawnSultanButton.frame = CGRectMake(8, 316, 176, 38);
+  _nextWeatherButton.frame = CGRectMake(8, 362, 176, 38);
+  _cycleTimeButton.frame = CGRectMake(8, 408, 176, 38);
+  _cycleWeaponButton.frame = CGRectMake(8, 454, 176, 38);
+  _refillAmmoButton.frame = CGRectMake(8, 500, 176, 38);
+  _setMoneyButton.frame = CGRectMake(8, 546, 176, 38);
+  _teleportMarkerButton.frame = CGRectMake(8, 592, 176, 38);
+  _spawnNextVehicleButton.frame = CGRectMake(8, 638, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -603,60 +616,73 @@ extern "C" int GtaivTrainerTakeCommand() {
   _trainerPanel.hidden = !_trainerPanel.hidden;
 }
 
+- (void)queueTrainerCommand:(int)command button:(UIButton*)button message:(NSString*)message {
+  const BOOL accepted = GtaivTrainerQueueCommand(command);
+  _trainerStatusLabel.text = accepted ? message : @"Очередь заполнена — повторите";
+  _trainerStatusLabel.textColor = accepted ? UIColor.systemGreenColor : UIColor.systemRedColor;
+  const UIColor* oldColor = button.backgroundColor;
+  button.backgroundColor = accepted ? [UIColor colorWithRed:0.18 green:0.48 blue:0.28 alpha:0.92] : [UIColor colorWithRed:0.62 green:0.16 blue:0.16 alpha:0.92];
+  button.transform = CGAffineTransformMakeScale(0.97, 0.97);
+  [UIView animateWithDuration:0.28 delay:0.12 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+    button.backgroundColor = oldColor;
+    button.transform = CGAffineTransformIdentity;
+  } completion:nil];
+}
+
 - (void)queueGodMode {
-  GtaivTrainerQueueCommand(1);
+  [self queueTrainerCommand:1 button:_godModeButton message:@"Бессмертие: команда в очереди"];
 }
 
 - (void)queueHeal {
-  GtaivTrainerQueueCommand(2);
+  [self queueTrainerCommand:2 button:_healButton message:@"Восстановление здоровья: команда в очереди"];
 }
 
 - (void)queueArmor {
-  GtaivTrainerQueueCommand(3);
+  [self queueTrainerCommand:3 button:_armorButton message:@"Броня: команда в очереди"];
 }
 
 - (void)queueClearWanted {
-  GtaivTrainerQueueCommand(4);
+  [self queueTrainerCommand:4 button:_clearWantedButton message:@"Сброс розыска: команда в очереди"];
 }
 
 - (void)queueWeaponPack {
-  GtaivTrainerQueueCommand(5);
+  [self queueTrainerCommand:5 button:_weaponPackButton message:@"Набор оружия: команда в очереди"];
 }
 
 - (void)queueRepairVehicle {
-  GtaivTrainerQueueCommand(6);
+  [self queueTrainerCommand:6 button:_repairVehicleButton message:@"Ремонт машины: команда в очереди"];
 }
 
 - (void)queueSpawnSultan {
-  GtaivTrainerQueueCommand(7);
+  [self queueTrainerCommand:7 button:_spawnSultanButton message:@"Spawn Sultan: команда в очереди"];
 }
 
 - (void)queueNextWeather {
-  GtaivTrainerQueueCommand(8);
+  [self queueTrainerCommand:8 button:_nextWeatherButton message:@"Смена погоды: команда в очереди"];
 }
 
 - (void)queueCycleTime {
-  GtaivTrainerQueueCommand(9);
+  [self queueTrainerCommand:9 button:_cycleTimeButton message:@"Смена времени: команда в очереди"];
 }
 
 - (void)queueCycleWeapon {
-  GtaivTrainerQueueCommand(10);
+  [self queueTrainerCommand:10 button:_cycleWeaponButton message:@"Смена оружия: команда в очереди"];
 }
 
 - (void)queueRefillAmmo {
-  GtaivTrainerQueueCommand(11);
+  [self queueTrainerCommand:11 button:_refillAmmoButton message:@"Пополнение патронов: команда в очереди"];
 }
 
 - (void)queueSetMoney {
-  GtaivTrainerQueueCommand(12);
+  [self queueTrainerCommand:12 button:_setMoneyButton message:@"Выдача денег: команда в очереди"];
 }
 
 - (void)queueTeleportMarker {
-  GtaivTrainerQueueCommand(13);
+  [self queueTrainerCommand:13 button:_teleportMarkerButton message:@"Телепорт: команда в очереди"];
 }
 
 - (void)queueSpawnNextVehicle {
-  GtaivTrainerQueueCommand(14);
+  [self queueTrainerCommand:14 button:_spawnNextVehicleButton message:@"Следующая машина: команда в очереди"];
 }
 
 - (void)toggleEditing {
