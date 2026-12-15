@@ -21,6 +21,10 @@
 
 namespace {
 
+// PC-touch builds use this overlay only for the trainer. The keyboard/mouse
+// overlay remains the sole gameplay-control surface.
+bool g_trainer_only = false;
+
 enum Context { kOnFoot, kInVehicle, kMenu };
 std::atomic<int> g_context{kMenu};
 
@@ -1060,6 +1064,12 @@ extern "C" int GtaivTrainerTakeCommand() {
   }
 }
 
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
+  if (!g_trainer_only) return [super pointInside:point withEvent:event];
+  if (_trainerButton && !_trainerButton.hidden && CGRectContainsPoint(_trainerButton.frame, point)) return YES;
+  return _trainerPanel && !_trainerPanel.hidden && CGRectContainsPoint(_trainerPanel.frame, point);
+}
+
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   if (_layout < 0) return;
   for (UITouch* touch in touches) {
@@ -1217,6 +1227,14 @@ extern "C" int GtaivTrainerTakeCommand() {
 - (void)tick {
   const int want = g_context.load();
   if (want != _layout || !CGSizeEqualToSize(_laidOutFor,self.bounds.size)) [self showLayout:want];
+  if (g_trainer_only) {
+    for (UIView* control in _buttons) control.hidden = YES;
+    _ring.hidden = _knob.hidden = _lookRing.hidden = _lookKnob.hidden = YES;
+    _editToggle.hidden = YES;
+    _sensDown.hidden = _sensUp.hidden = _sensLabel.hidden = YES;
+    _smaller.hidden = _larger.hidden = YES;
+    for (UIButton* tool in @[_addButton, _deleteButton, _opacityDown, _opacityUp, _resetLayout]) tool.hidden = YES;
+  }
   if (_editing) {
     _lookX = _lookY = 0;
     if (g_pad) {
@@ -1294,6 +1312,7 @@ extern "C" int GtaivTrainerTakeCommand() {
 // main.cpp: once the launcher is gone.
 void GtaivTrainerOverlayStart() {
   if (const char* e = std::getenv("GTAIV_TOUCH"); e && *e == '0') return;
+  g_trainer_only = true;
   static GtaivTouchDriver* driver = [GtaivTouchDriver new];
   CADisplayLink* link = [CADisplayLink displayLinkWithTarget:driver selector:@selector(frame:)];
   link.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
@@ -1303,4 +1322,16 @@ void GtaivTrainerOverlayStart() {
 // bench.cpp, from the game's main loop.
 void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu) {
   g_context.store(!in_game || menu ? kMenu : in_vehicle ? kInVehicle : kOnFoot);
+}
+
+// Called by the PC-touch driver after it installs its full-screen view.
+void GtaivTrainerOverlayBringToFront() {
+  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes)
+    if ([scene isKindOfClass:UIWindowScene.class])
+      for (UIWindow* window in ((UIWindowScene*)scene).windows)
+        if (window.isKeyWindow && window.rootViewController.view) {
+          for (UIView* subview in window.rootViewController.view.subviews)
+            if ([subview isKindOfClass:GtaivTouchView.class])
+              [window.rootViewController.view bringSubviewToFront:subview];
+        }
 }
