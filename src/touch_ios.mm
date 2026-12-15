@@ -1285,9 +1285,12 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)frame:(CADisplayLink*)link {
   if (!(SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO)) return;
-  const bool real = RealPad();
-  if (real) {
-    if (self.view) [self.view suspendForRealController];
+  // PC-touch builds reuse this view solely for the trainer UI. Do not attach
+  // an SDL virtual gamepad or let a connected controller hide the trainer.
+  const bool trainerOnly = g_trainer_only;
+  const bool real = trainerOnly ? false : RealPad();
+  if (trainerOnly || real) {
+    if (real && self.view) [self.view suspendForRealController];
     DetachPad();
   } else {
     AttachPad();
@@ -1303,8 +1306,8 @@ extern "C" int GtaivTrainerTakeCommand() {
     self.view = [[GtaivTouchView alloc] initWithFrame:top.bounds];
     [top addSubview:self.view];
   }
-  self.view.hidden = real;
-  if (!real) [self.view tick];
+  self.view.hidden = trainerOnly ? NO : real;
+  if (trainerOnly || !real) [self.view tick];
 }
 
 @end
