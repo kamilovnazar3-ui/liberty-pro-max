@@ -16,6 +16,7 @@
 // CTheScripts::FindNativeAddress and NativeInvoke), from the main loop,
 // right after it has waited for the render thread (008A1860).
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -134,7 +135,7 @@ void TrainerFrame(Ctx& c) {
     applySavedInvincibility = true;
   }
   const int command = ::GtaivTrainerTakeCommand();
-  if (!command && !sultanModelPending) return;
+  if (!command && !sultanModelPending && !applySavedInvincibility) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -257,10 +258,10 @@ void TrainerFrame(Ctx& c) {
       sultanLoadFrames = 0;
     } else if (++sultanLoadFrames > 600) {
       // Cancel the pending request after ~10 seconds at 60 fps.
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {kSultanModel});
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
-      WarnF("gtaiv: trainer: Sultan model streaming timed out\n");
+      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n", pendingVehicleModel);
     }
   }
 
