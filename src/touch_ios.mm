@@ -302,10 +302,10 @@ extern "C" int GtaivTrainerTakeCommand() {
 
     _trainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_trainerButton setTitle:@"TR" forState:UIControlStateNormal];
-    _trainerButton.titleLabel.font = [UIFont fontWithName:@"Didot-Bold" size:19] ?: [UIFont boldSystemFontOfSize:19];
+    _trainerButton.titleLabel.font = [UIFont fontWithName:@"Didot-Bold" size:15] ?: [UIFont boldSystemFontOfSize:19];
     [_trainerButton setTitleColor:[UIColor colorWithRed:1.0 green:0.78 blue:0.30 alpha:0.98] forState:UIControlStateNormal];
     _trainerButton.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.30];
-    _trainerButton.layer.cornerRadius = 24;
+    _trainerButton.layer.cornerRadius = 18;
     _trainerButton.layer.borderWidth = 1.0;
     _trainerButton.layer.borderColor = [UIColor colorWithRed:0.82 green:0.62 blue:0.30 alpha:0.62].CGColor;
     _trainerButton.layer.shadowOpacity = 0.0;
@@ -517,14 +517,14 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  _trainerButton.frame = CGRectMake(right - 48, 12, 48, 48);
+  _trainerButton.frame = CGRectMake(right - 36, 12, 36, 36);
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
     const CGFloat cy = [trainerDefaults doubleForKey:@"GtaivTrainerButtonY"] * self.bounds.size.height;
     _trainerButton.center = CGPointMake(
-        std::clamp<CGFloat>(cx, 24, std::max<CGFloat>(24, width - 24)),
-        std::clamp<CGFloat>(cy, 24, std::max<CGFloat>(24, self.bounds.size.height - 24)));
+        std::clamp<CGFloat>(cx, 18, std::max<CGFloat>(18, width - 18)),
+        std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
   }
   _trainerPanel.frame = CGRectMake(right - 204, 68, 192, std::max<CGFloat>(120, self.bounds.size.height - 80));
   ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 698);
