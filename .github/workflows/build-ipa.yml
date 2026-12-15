@@ -2,7 +2,7 @@ name: Build Liberty Pro Max iOS IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, ipa-with-invincibility]
     paths:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
