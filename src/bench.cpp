@@ -17,6 +17,7 @@
 // right after it has waited for the render thread (008A1860).
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -50,6 +51,10 @@ enum : uint32_t {
   CONVERT_INT_TO_PLAYERINDEX = 0x5996315E,
   GET_PLAYER_CHAR = 0x511454A9,
   GET_CHAR_COORDINATES = 0x2B5C06E6,
+  GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
+  GET_BLIP_COORDS = 0x4C1E75DB,
+  GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
+  SET_CAR_COORDINATES = 0x567B6C56,
   GET_CHAR_HEADING = 0x057A3AC7,
   SET_CHAR_COORDINATES = 0x689D0F5F,
   SET_CHAR_HEADING = 0x46B5523B,
@@ -168,6 +173,38 @@ void TrainerFrame(Ctx& c) {
              {playerChar, trainerWeapons[selectedWeaponIndex], 5000u});
     } else if (command == 12) {
       Native(c, base, SET_CHAR_MONEY, {playerChar, 1000000u});
+    } else if (command == 13) {
+      // GTA IV coordinate blips use type 4; zero means no marker.
+      const uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {4u});
+      if (marker) {
+        Native(c, base, GET_BLIP_COORDS,
+               {marker, base + kOut, base + kOut + 4, base + kOut + 8});
+        const float x = Float(Rd32(base + kOut));
+        const float y = Float(Rd32(base + kOut + 4));
+        const float markerZ = Float(Rd32(base + kOut + 8));
+        if (std::isfinite(x) && std::isfinite(y) && std::isfinite(markerZ)) {
+          const uint32_t foundGround = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                                               {Bits(x), Bits(y), Bits(markerZ + 1000.0f), base + kOut});
+          const float groundZ = Float(Rd32(base + kOut));
+          if ((foundGround & 0xFFu) && std::isfinite(groundZ) && groundZ > -500.0f && groundZ < 2000.0f) {
+            const float targetZ = groundZ + 1.0f;
+            Native(c, base, LOAD_SCENE, {Bits(x), Bits(y), Bits(targetZ)});
+            if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
+              Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+              const uint32_t vehicle = Rd32(base + kOut);
+              if (vehicle) Native(c, base, SET_CAR_COORDINATES,
+                                  {vehicle, Bits(x), Bits(y), Bits(targetZ)});
+            } else {
+              Native(c, base, SET_CHAR_COORDINATES, {playerChar, Bits(x), Bits(y), Bits(targetZ)});
+            }
+            Native(c, base, SET_CAM_BEHIND_PED, {playerChar});
+          } else {
+            WarnF("gtaiv: trainer: no ground found at map marker\n");
+          }
+        }
+      } else {
+        WarnF("gtaiv: trainer: no coordinate marker found on map\n");
+      }
     }
   }
 
