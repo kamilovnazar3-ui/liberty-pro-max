@@ -175,6 +175,7 @@ void TrainerFrame(Ctx& c) {
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
     } else if (command == 7 && !sultanModelPending) {
       pendingVehicleModel = kSultanModel;
+      WarnF("gtaiv: trainer: requesting vehicle model %08X (Sultan)\\n", pendingVehicleModel);
       Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
       sultanModelPending = true;
       sultanLoadFrames = 0;
@@ -206,15 +207,17 @@ void TrainerFrame(Ctx& c) {
           (sizeof(trainerVehicles) / sizeof(trainerVehicles[0]));
       ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
       pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
+      WarnF("gtaiv: trainer: requesting vehicle model %08X\\n", pendingVehicleModel);
       Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
       sultanModelPending = true;
       sultanLoadFrames = 0;
     } else if (command == 13) {
-      // GTA IV coordinate blips use type 4; zero means no marker.
-      const uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {4u});
+      // The map waypoint is BLIP_WAYPOINT (8). Type 4 is a coordinate
+      // blip, retained as a fallback for scripts that create one directly.
+      uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {8u});
+      if (!marker) marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {4u});
       if (marker) {
-        Native(c, base, GET_BLIP_COORDS,
-               {marker, base + kOut, base + kOut + 4, base + kOut + 8});
+        Native(c, base, GET_BLIP_COORDS, {marker, base + kOut});
         const float x = Float(Rd32(base + kOut));
         const float y = Float(Rd32(base + kOut + 4));
         const float markerZ = Float(Rd32(base + kOut + 8));
@@ -247,17 +250,35 @@ void TrainerFrame(Ctx& c) {
   // Model streaming is polled once per game frame; never stall the render loop.
   if (sultanModelPending && playerChar) {
     if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
+      WarnF("gtaiv: trainer: model %08X loaded; reading player coordinates\\n", pendingVehicleModel);
       Native(c, base, GET_CHAR_COORDINATES,
              {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
-      const uint32_t x = Rd32(base + kOut), y = Rd32(base + kOut + 4),
-                     z = Rd32(base + kOut + 8);
-      Native(c, base, CREATE_CAR,
-             {pendingVehicleModel, x, y, z, base + kOut + 12, 1u});
-      const uint32_t vehicle = Rd32(base + kOut + 12);
-      if (vehicle) Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-      sultanModelPending = false;
-      sultanLoadFrames = 0;
+      const float px = Float(Rd32(base + kOut));
+      const float py = Float(Rd32(base + kOut + 4));
+      const float pz = Float(Rd32(base + kOut + 8));
+      if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
+          std::fabs(px) > 10000.0f || std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
+        WarnF("gtaiv: trainer: invalid player coordinates; cancelling vehicle spawn\\n");
+        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+        sultanModelPending = false;
+        sultanLoadFrames = 0;
+      } else {
+        WarnF("gtaiv: trainer: creating vehicle %08X at %.1f,%.1f,%.1f\\n",
+              pendingVehicleModel, px, py, pz);
+        Native(c, base, CREATE_CAR,
+               {pendingVehicleModel, Bits(px), Bits(py), Bits(pz), base + kOut + 12, 1u});
+        const uint32_t vehicle = Rd32(base + kOut + 12);
+        WarnF("gtaiv: trainer: CREATE_CAR returned handle %08X\\n", vehicle);
+        if (vehicle) {
+          Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
+          WarnF("gtaiv: trainer: player warped into vehicle %08X\\n", vehicle);
+        } else {
+          WarnF("gtaiv: trainer: CREATE_CAR returned no vehicle\\n");
+        }
+        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+        sultanModelPending = false;
+        sultanLoadFrames = 0;
+      }
     } else if (++sultanLoadFrames > 600) {
       // Cancel the pending request after ~10 seconds at 60 fps.
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
