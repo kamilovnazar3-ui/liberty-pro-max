@@ -104,6 +104,8 @@ void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
   static unsigned sultanLoadFrames = 0;
+  static unsigned weatherIndex = 0;
+  static unsigned timePresetIndex = 0;
   constexpr uint32_t kSultanModel = 0x39DA2754;
   const int command = ::GtaivTrainerTakeCommand();
   if (!command && !sultanModelPending) return;
@@ -141,6 +143,16 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, REQUEST_MODEL, {kSultanModel});
       sultanModelPending = true;
       sultanLoadFrames = 0;
+    } else if (command == 8) {
+      // GTA IV weather IDs: extra sunny, sunny, windy, cloudy, rain,
+      // drizzle, fog, lightning, extra sunny 2, sunny windy 2.
+      constexpr uint32_t weatherIds[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+      Native(c, base, FORCE_WEATHER_NOW, {weatherIds[weatherIndex]});
+      weatherIndex = (weatherIndex + 1) % (sizeof(weatherIds) / sizeof(weatherIds[0]));
+    } else if (command == 9) {
+      constexpr uint32_t hours[] = {6, 12, 18, 0};
+      Native(c, base, FORCE_TIME_OF_DAY, {hours[timePresetIndex], 0});
+      timePresetIndex = (timePresetIndex + 1) % (sizeof(hours) / sizeof(hours[0]));
     }
   }
 
