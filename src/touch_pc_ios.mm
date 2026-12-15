@@ -553,10 +553,12 @@ NSString* PresetKey(int context) {
     [top addSubview:self.view];
   }
   [self.view tick];
+  GtaivTrainerOverlayBringToFront();
 }
 @end
 
 extern void GtaivTrainerOverlayStart();
+extern void GtaivTrainerOverlayBringToFront();
 
 void GtaivTouchStart() {
   GtaivTrainerOverlayStart();
