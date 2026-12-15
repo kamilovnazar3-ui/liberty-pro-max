@@ -16,6 +16,10 @@
 
 #include "runtime/hle/input_state.h"
 
+// Trainer overlay is implemented in touch_ios.mm and called by the PC-touch driver.
+extern void GtaivTrainerOverlayStart();
+extern void GtaivTrainerOverlayBringToFront();
+
 namespace {
 enum Context { kOnFoot, kInVehicle, kMenu };
 std::atomic<int> g_context{kMenu};
@@ -556,9 +560,6 @@ NSString* PresetKey(int context) {
   GtaivTrainerOverlayBringToFront();
 }
 @end
-
-extern void GtaivTrainerOverlayStart();
-extern void GtaivTrainerOverlayBringToFront();
 
 void GtaivTouchStart() {
   GtaivTrainerOverlayStart();
