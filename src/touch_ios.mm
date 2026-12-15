@@ -240,6 +240,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _refillAmmoButton;
   UIButton* _setMoneyButton;
   UIButton* _teleportMarkerButton;
+  UIButton* _spawnNextVehicleButton;
   NSUInteger _catalogIndex;
 }
 
@@ -418,6 +419,15 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_teleportMarkerButton addTarget:self action:@selector(queueTeleportMarker) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_teleportMarkerButton];
 
+    _spawnNextVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_spawnNextVehicleButton setTitle:@"Spawn next vehicle" forState:UIControlStateNormal];
+    _spawnNextVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_spawnNextVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _spawnNextVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _spawnNextVehicleButton.layer.cornerRadius = 7;
+    [_spawnNextVehicleButton addTarget:self action:@selector(queueSpawnNextVehicle) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_spawnNextVehicleButton];
+
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
     _smaller.titleLabel.font = [UIFont boldSystemFontOfSize:24];
@@ -483,7 +493,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   _trainerButton.frame = CGRectMake(right - 96, 12, 84, 38);
   _trainerPanel.frame = CGRectMake(right - 204, 56, 192, std::max<CGFloat>(120, self.bounds.size.height - 68));
-  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 652);
+  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 698);
   _godModeButton.frame = CGRectMake(8, 8, 176, 38);
   _healButton.frame = CGRectMake(8, 54, 176, 38);
   _armorButton.frame = CGRectMake(8, 100, 176, 38);
@@ -497,6 +507,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _refillAmmoButton.frame = CGRectMake(8, 468, 176, 38);
   _setMoneyButton.frame = CGRectMake(8, 514, 176, 38);
   _teleportMarkerButton.frame = CGRectMake(8, 560, 176, 38);
+  _spawnNextVehicleButton.frame = CGRectMake(8, 606, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -568,6 +579,10 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueTeleportMarker {
   GtaivTrainerQueueCommand(13);
+}
+
+- (void)queueSpawnNextVehicle {
+  GtaivTrainerQueueCommand(14);
 }
 
 - (void)toggleEditing {
