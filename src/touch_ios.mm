@@ -266,6 +266,10 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _setMoneyButton;
   UIButton* _teleportMarkerButton;
   UIButton* _advancedTrainerButton;
+  UIScrollView* _trainerCategoryScroll;
+  NSMutableDictionary<NSString*, UIScrollView*>* _trainerCategoryPages;
+  NSMutableArray<UIButton*>* _trainerCategoryButtons;
+  UIView* _trainerHeader;
   // Vehicle selection is stored until the user confirms spawning.
 }
 
@@ -332,10 +336,8 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_trainerButton addGestureRecognizer:trainerHold];
     [self addSubview:_trainerButton];
 
-    _trainerPanel = [UIScrollView new];
-    ((UIScrollView*)_trainerPanel).alwaysBounceVertical = YES;
-    ((UIScrollView*)_trainerPanel).showsVerticalScrollIndicator = YES;
-    _trainerPanel.backgroundColor = [UIColor colorWithRed:0.035 green:0.043 blue:0.055 alpha:0.97];
+    _trainerPanel = [UIView new];
+    _trainerPanel.backgroundColor = [UIColor colorWithRed:0.035 green:0.043 blue:0.055 alpha:0.985];
     _trainerPanel.layer.cornerRadius = 15;
     _trainerPanel.layer.borderWidth = 1.0;
     _trainerPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.13].CGColor;
@@ -507,6 +509,7 @@ extern "C" int GtaivTrainerTakeCommand() {
         _weaponPackButton,_repairVehicleButton,_vehiclesButton,_spawnSelectedVehicleButton,
         _nextWeatherButton,_cycleTimeButton,_cycleWeaponButton,_refillAmmoButton,
         _setMoneyButton,_teleportMarkerButton,_advancedTrainerButton]) {
+      button.hidden = YES;
       button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
       button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
       button.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 10);
@@ -521,6 +524,78 @@ extern "C" int GtaivTrainerTakeCommand() {
     }
 
 
+
+    // Premium trainer: persistent category rail + dedicated action pages.
+    _trainerHeader = [UIView new];
+    _trainerHeader.backgroundColor = [UIColor colorWithRed:0.055 green:0.063 blue:0.075 alpha:1];
+    [_trainerPanel addSubview:_trainerHeader];
+    _trainerCategoryScroll = [UIScrollView new];
+    _trainerCategoryScroll.showsVerticalScrollIndicator = NO;
+    _trainerCategoryScroll.backgroundColor = [UIColor colorWithRed:0.055 green:0.063 blue:0.075 alpha:0.96];
+    [_trainerPanel addSubview:_trainerCategoryScroll];
+    _trainerCategoryPages = [NSMutableDictionary dictionary];
+    _trainerCategoryButtons = [NSMutableArray array];
+    NSArray<NSString*>* categoryNames = @[@"PLAYER", @"WEAPONS", @"VEHICLES", @"WORLD", @"APPEARANCE"];
+    NSArray<NSArray<NSArray*>*>* categoryItems = @[
+      @[@[@"Toggle invincibility",@1],@[@"Restore health",@2],@[@"Add armor",@3],@[@"Clear wanted level",@4],
+        @[@"Infinite stamina",@20],@[@"Police ignore player",@21],@[@"Invisibility",@22],@[@"Player damage proofs",@23],
+        @[@"Fast run",@25],@[@"Low gravity",@26]],
+      @[@[@"Give weapon pack",@5],@[@"Cycle weapon",@10],@[@"Refill selected ammo",@11],@[@"Fast reload",@34],
+        @[@"Infinite ammo",@37],@[@"No reload",@38],@[@"Max ammo · trainer set",@39]],
+      @[@[@"Repair current vehicle",@6],@[@"Vehicle damage proofs",@24],@[@"Repair & restore vehicle",@33],
+        @[@"Enter nearest vehicle",@40],@[@"Boost current vehicle",@41],@[@"Explode nearest vehicle",@43],
+        @[@"Open vehicle catalog",@-1],@[@"Create selected vehicle",@-2]],
+      @[@[@"Next weather",@8],@[@"Cycle time",@9],@[@"Set $1,000,000",@12],@[@"Teleport to map marker",@13],
+        @[@"Stop new traffic / peds",@27],@[@"Slow / fast motion",@28],@[@"Save position",@29],@[@"Restore position",@30],
+        @[@"Kill nearest ambient ped",@31],@[@"Freeze / unfreeze ped",@32],@[@"Super jump",@35],@[@"Cycle wanted stars",@36],
+        @[@"Hide / show HUD & radar",@42],@[@"Attack hostile NPCs",@44],@[@"Chaos traffic",@45]],
+      @[@[@"Next upper clothing",@50],@[@"Next trousers",@51],@[@"Next footwear",@52],@[@"Next jacket",@53],
+        @[@"Next hairstyle",@54],@[@"Next headwear",@55],@[@"Next glasses",@56],@[@"Remove headwear",@57],
+        @[@"Remove glasses",@58],@[@"Save current outfit",@59],@[@"Restore saved outfit",@60]]
+    ];
+    for (NSUInteger c = 0; c < categoryNames.count; ++c) {
+      NSString* name = categoryNames[c];
+      UIButton* tab = [UIButton buttonWithType:UIButtonTypeSystem];
+      tab.tag = (NSInteger)c;
+      [tab setTitle:name forState:UIControlStateNormal];
+      tab.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+      tab.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+      tab.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 6);
+      tab.layer.cornerRadius = 8;
+      [tab setTitleColor:[UIColor colorWithWhite:0.82 alpha:1] forState:UIControlStateNormal];
+      tab.backgroundColor = [UIColor colorWithWhite:1 alpha:0.045];
+      [tab addTarget:self action:@selector(selectTrainerCategory:) forControlEvents:UIControlEventTouchUpInside];
+      [_trainerCategoryScroll addSubview:tab];
+      [_trainerCategoryButtons addObject:tab];
+      UIScrollView* page = [UIScrollView new];
+      page.showsVerticalScrollIndicator = YES;
+      page.alwaysBounceVertical = YES;
+      page.backgroundColor = UIColor.clearColor;
+      page.hidden = c != 0;
+      [_trainerPanel addSubview:page];
+      _trainerCategoryPages[name] = page;
+      for (NSArray* entry in categoryItems[c]) {
+        NSString* title = entry[0];
+        NSInteger command = [entry[1] integerValue];
+        UIButton* action = [UIButton buttonWithType:UIButtonTypeSystem];
+        [action setTitle:title forState:UIControlStateNormal];
+        action.tag = command;
+        action.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        action.titleLabel.adjustsFontSizeToFitWidth = YES;
+        action.titleLabel.minimumScaleFactor = 0.82;
+        action.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        action.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 8);
+        [action setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1] forState:UIControlStateNormal];
+        action.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
+        action.layer.cornerRadius = 9;
+        action.layer.borderWidth = 1;
+        action.layer.borderColor = [UIColor colorWithRed:0.72 green:0.62 blue:0.43 alpha:0.18].CGColor;
+        [action addTarget:self action:@selector(handleTrainerAction:) forControlEvents:UIControlEventTouchUpInside];
+        [page addSubview:action];
+      }
+    }
+    [_trainerPanel bringSubviewToFront:_trainerHeader];
+    [self selectTrainerCategory:_trainerCategoryButtons.firstObject];
 
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
@@ -594,28 +669,36 @@ extern "C" int GtaivTrainerTakeCommand() {
         std::clamp<CGFloat>(cx, 18, std::max<CGFloat>(18, width - 18)),
         std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
   }
-  const CGFloat panelWidth = std::min<CGFloat>(260, std::max<CGFloat>(220, width - 24));
-  _trainerPanel.frame = CGRectMake(std::max<CGFloat>(12, right - panelWidth - 8), 60,
-      panelWidth, std::max<CGFloat>(120, self.bounds.size.height - 72));
-  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(panelWidth, 772);
-  const CGFloat innerWidth = panelWidth - 24;
-  _trainerTitleLabel.frame = CGRectMake(12, 10, innerWidth, 20);
-  _trainerStatusLabel.frame = CGRectMake(12, 34, innerWidth, 26);
-  _godModeButton.frame = CGRectMake(12, 72, innerWidth, 40);
-  _healButton.frame = CGRectMake(12, 118, innerWidth, 40);
-  _armorButton.frame = CGRectMake(12, 164, innerWidth, 40);
-  _clearWantedButton.frame = CGRectMake(12, 210, innerWidth, 40);
-  _weaponPackButton.frame = CGRectMake(12, 256, innerWidth, 40);
-  _repairVehicleButton.frame = CGRectMake(12, 302, innerWidth, 40);
-  _vehiclesButton.frame = CGRectMake(12, 348, innerWidth, 40);
-  _spawnSelectedVehicleButton.frame = CGRectMake(12, 394, innerWidth, 40);
-  _nextWeatherButton.frame = CGRectMake(12, 440, innerWidth, 40);
-  _cycleTimeButton.frame = CGRectMake(12, 486, innerWidth, 40);
-  _cycleWeaponButton.frame = CGRectMake(12, 532, innerWidth, 40);
-  _refillAmmoButton.frame = CGRectMake(12, 578, innerWidth, 40);
-  _setMoneyButton.frame = CGRectMake(12, 624, innerWidth, 40);
-  _teleportMarkerButton.frame = CGRectMake(12, 670, innerWidth, 40);
-  _advancedTrainerButton.frame = CGRectMake(12, 716, innerWidth, 40);
+  const CGFloat panelWidth = std::min<CGFloat>(860, std::max<CGFloat>(520, width - 32));
+  const CGFloat panelHeight = std::max<CGFloat>(240, self.bounds.size.height - 72);
+  _trainerPanel.frame = CGRectMake(std::max<CGFloat>(16, (width - panelWidth) * 0.5), 56,
+      std::min(panelWidth, width - 32), panelHeight);
+  const CGFloat panelW = CGRectGetWidth(_trainerPanel.bounds);
+  const CGFloat headerH = 58;
+  const CGFloat sidebarW = std::clamp<CGFloat>(panelW * 0.22, 118, 164);
+  _trainerTitleLabel.frame = CGRectMake(20, 12, panelW - 40, 20);
+  _trainerStatusLabel.frame = CGRectMake(sidebarW + 22, 35, panelW - sidebarW - 44, 30);
+  _trainerCategoryScroll.frame = CGRectMake(0, headerH, sidebarW, panelHeight - headerH);
+  for (UIScrollView* page in _trainerCategoryPages.allValues)
+    page.frame = CGRectMake(sidebarW, headerH, panelW - sidebarW, panelHeight - headerH);
+  const CGFloat innerWidth = panelW - sidebarW - 36;
+  const CGFloat catInset = 12;
+  const CGFloat catW = sidebarW - 24;
+  for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i)
+    _trainerCategoryButtons[i].frame = CGRectMake(catInset, 12 + i * 54, catW, 44);
+  for (UIScrollView* page in _trainerCategoryPages.allValues) {
+    const CGFloat pageW = CGRectGetWidth(page.bounds);
+    const CGFloat gap = 12;
+    const CGFloat cellW = std::max<CGFloat>(150, (pageW - 3 * gap) * 0.5);
+    for (NSUInteger i = 0; i < page.subviews.count; ++i) {
+      UIView* item = page.subviews[i];
+      if (![item isKindOfClass:[UIButton class]]) continue;
+      const NSUInteger col = i % 2, row = i / 2;
+      item.frame = CGRectMake(gap + col * (cellW + gap), 14 + row * 58, cellW, 46);
+    }
+    const NSUInteger rows = (page.subviews.count + 1) / 2;
+    page.contentSize = CGSizeMake(pageW, 28 + rows * 58);
+  }
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -671,6 +754,57 @@ extern "C" int GtaivTrainerTakeCommand() {
     return;
   }
   _trainerPanel.hidden = !_trainerPanel.hidden;
+}
+
+- (void)selectTrainerCategory:(UIButton*)sender {
+  NSArray<NSString*>* names = @[@"PLAYER", @"WEAPONS", @"VEHICLES", @"WORLD", @"APPEARANCE"];
+  const NSInteger index = sender ? sender.tag : 0;
+  if (index < 0 || index >= (NSInteger)names.count) return;
+  NSString* selected = names[(NSUInteger)index];
+  for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i) {
+    UIButton* tab = _trainerCategoryButtons[i];
+    const BOOL active = (NSInteger)i == index;
+    tab.backgroundColor = active
+        ? [UIColor colorWithRed:0.30 green:0.25 blue:0.17 alpha:1]
+        : [UIColor colorWithWhite:1 alpha:0.045];
+    [tab setTitleColor:active
+        ? [UIColor colorWithRed:0.91 green:0.78 blue:0.55 alpha:1]
+        : [UIColor colorWithWhite:0.82 alpha:1] forState:UIControlStateNormal];
+  }
+  for (NSString* name in _trainerCategoryPages)
+    _trainerCategoryPages[name].hidden = ![name isEqualToString:selected];
+  _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  /  SELECT AN ACTION", selected];
+  _trainerStatusLabel.textColor = [UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1];
+}
+
+- (void)handleTrainerAction:(UIButton*)sender {
+  const NSInteger command = sender.tag;
+  if (command == -1) {
+    [self showVehicleCatalog];
+    return;
+  }
+  if (command == -2) {
+    if (!_hasVehicleSelection) {
+      _trainerStatusLabel.text = @"Сначала выберите модель в каталоге";
+      _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+      return;
+    }
+    const int spawnCommand = 1000 + (int)_selectedVehicleIndex;
+    const BOOL accepted = GtaivTrainerQueueCommand(spawnCommand);
+    _trainerStatusLabel.text = accepted ? @"Создание транспорта: команда отправлена" : @"Очередь заполнена";
+    _trainerStatusLabel.textColor = accepted ? [UIColor colorWithRed:0.48 green:0.78 blue:0.57 alpha:1] : UIColor.systemRedColor;
+    return;
+  }
+  const BOOL accepted = GtaivTrainerQueueCommand((int)command);
+  NSString* title = sender.currentTitle ?: @"Команда";
+  _trainerStatusLabel.text = accepted ? [NSString stringWithFormat:@"%@  ·  QUEUED", title] : @"Очередь заполнена — повторите";
+  _trainerStatusLabel.textColor = accepted ? [UIColor colorWithRed:0.48 green:0.78 blue:0.57 alpha:1] : UIColor.systemRedColor;
+  sender.backgroundColor = accepted
+      ? [UIColor colorWithRed:0.15 green:0.27 blue:0.20 alpha:1]
+      : [UIColor colorWithRed:0.36 green:0.13 blue:0.13 alpha:1];
+  [UIView animateWithDuration:0.35 delay:0.18 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+    sender.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
+  } completion:nil];
 }
 
 - (void)queueTrainerCommand:(int)command button:(UIButton*)button message:(NSString*)message {
