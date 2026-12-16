@@ -153,6 +153,68 @@ NSString* PresetKey(int context) {
 }
 }
 
+@interface GtaivTrainerControlPicker : UITableViewController <UISearchResultsUpdating>
+@property(nonatomic,copy) NSArray<NSString*>* itemTitles;
+@property(nonatomic,strong) NSArray<NSNumber*>* visibleItems;
+@property(nonatomic,strong) UISearchController* searchController;
+@property(nonatomic,copy) void (^selectionHandler)(NSInteger);
+- (instancetype)initWithTitles:(NSArray<NSString*>*)titles;
+@end
+
+@implementation GtaivTrainerControlPicker
+- (instancetype)initWithTitles:(NSArray<NSString*>*)titles {
+  if ((self=[super initWithStyle:UITableViewStylePlain])) {
+    _itemTitles=[titles copy];
+    NSMutableArray* indices=[NSMutableArray arrayWithCapacity:titles.count];
+    for(NSUInteger i=0;i<titles.count;i++)[indices addObject:@(i)];
+    _visibleItems=indices;
+  }
+  return self;
+}
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.title=@"Add control";
+  self.tableView.rowHeight=50;
+  self.tableView.backgroundColor=UIColor.systemBackgroundColor;
+  self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
+  self.searchController=[[UISearchController alloc]initWithSearchResultsController:nil];
+  self.searchController.searchResultsUpdater=self;
+  self.searchController.obscuresBackgroundDuringPresentation=NO;
+  self.navigationItem.searchController=self.searchController;
+  self.navigationItem.hidesSearchBarWhenScrolling=NO;
+  self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
+  self.definesPresentationContext=YES;
+}
+- (void)cancel { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)updateSearchResultsForSearchController:(UISearchController*)searchController {
+  NSString* query=searchController.searchBar.text ?: @"";
+  NSMutableArray* matches=[NSMutableArray array];
+  for(NSUInteger i=0;i<_itemTitles.count;i++)
+    if(!query.length || [_itemTitles[i] rangeOfString:query options:NSCaseInsensitiveSearch].location!=NSNotFound)
+      [matches addObject:@(i)];
+  _visibleItems=matches;
+  [self.tableView reloadData];
+}
+- (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section {
+  return (NSInteger)_visibleItems.count;
+}
+- (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)indexPath {
+  static NSString* reuse=@"GtaivTrainerControlCell";
+  UITableViewCell* cell=[tableView dequeueReusableCellWithIdentifier:reuse];
+  if(!cell)cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:reuse];
+  const NSUInteger index=[_visibleItems[(NSUInteger)indexPath.row] unsignedIntegerValue];
+  cell.textLabel.text=_itemTitles[index];
+  cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+  return cell;
+}
+- (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)indexPath {
+  [tableView deselectRowAtIndexPath:indexPath animated:YES];
+  const NSInteger index=[_visibleItems[(NSUInteger)indexPath.row] integerValue];
+  if(_selectionHandler)_selectionHandler(index);
+  [self dismissViewControllerAnimated:YES completion:nil];
+}
+@end
+
 @interface GtaivPCTouchView : UIView
 - (void)tick;
 @end
@@ -364,25 +426,30 @@ NSString* PresetKey(int context) {
   else {[self releaseAll];_tracks.clear();[self layoutTools];}
 }
 - (void)addControl {
-  UIAlertController* a=[UIAlertController alertControllerWithTitle:@"Add PC control" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-  for(const Def& d:Catalog()){
-    NSString* title=[NSString stringWithUTF8String:d.label.c_str()];
-    [a addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
-      Def copy=d; copy.x=.78; copy.y=.72;
-      _defs.push_back(copy);
-      UIView* v=[self circle:[UIColor colorWithWhite:0 alpha:.72]];
-      v.bounds=CGRectMake(0,0,copy.size,copy.size);v.center=CGPointMake(copy.x*self.bounds.size.width,copy.y*self.bounds.size.height);
-      v.layer.cornerRadius=copy.size*.5;v.alpha=copy.alpha;
-      UILabel* l=[[UILabel alloc]initWithFrame:v.bounds];l.text=title;l.textColor=UIColor.whiteColor;
-      l.font=[UIFont boldSystemFontOfSize:12];l.textAlignment=NSTextAlignmentCenter;l.adjustsFontSizeToFitWidth=YES;
-      [v addSubview:l];[self insertSubview:v belowSubview:_stickRing];[_views addObject:v];
-      _selected=(NSInteger)_views.count-1;[self saveLayout];
-    }]];
-  }
-  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-  a.popoverPresentationController.sourceView=_add;a.popoverPresentationController.sourceRect=_add.bounds;
-  UIViewController* p=self.window.rootViewController;while(p.presentedViewController)p=p.presentedViewController;
-  [p presentViewController:a animated:YES completion:nil];
+  NSMutableArray<NSString*>* titles=[NSMutableArray arrayWithCapacity:Catalog().size()];
+  for(const Def& item:Catalog())
+    [titles addObject:[NSString stringWithUTF8String:item.label.c_str()] ?: @"Control"];
+  GtaivTrainerControlPicker* picker=[[GtaivTrainerControlPicker alloc]initWithTitles:titles];
+  picker.selectionHandler=^(NSInteger index){
+    if(index<0 || index>=(NSInteger)Catalog().size())return;
+    Def copy=Catalog()[(NSUInteger)index]; copy.x=.78; copy.y=.72;
+    _defs.push_back(copy);
+    UIView* v=[self circle:[UIColor colorWithWhite:0 alpha:.72]];
+    v.bounds=CGRectMake(0,0,copy.size,copy.size);
+    v.center=CGPointMake(copy.x*self.bounds.size.width,copy.y*self.bounds.size.height);
+    v.layer.cornerRadius=copy.size*.5;v.alpha=copy.alpha;
+    UILabel* label=[[UILabel alloc]initWithFrame:v.bounds];
+    label.text=[NSString stringWithUTF8String:copy.label.c_str()];
+    label.textColor=UIColor.whiteColor;label.font=[UIFont boldSystemFontOfSize:12];
+    label.textAlignment=NSTextAlignmentCenter;label.adjustsFontSizeToFitWidth=YES;
+    [v addSubview:label];[self insertSubview:v belowSubview:_stickRing];[_views addObject:v];
+    _selected=(NSInteger)_views.count-1;[self saveLayout];
+  };
+  UINavigationController* navigation=[[UINavigationController alloc]initWithRootViewController:picker];
+  navigation.modalPresentationStyle=UIModalPresentationPageSheet;
+  UIViewController* presenter=self.window.rootViewController;
+  while(presenter.presentedViewController)presenter=presenter.presentedViewController;
+  if(presenter)[presenter presentViewController:navigation animated:YES completion:nil];
 }
 - (void)deleteControl {
   if(_selected<0||_selected>=(NSInteger)_views.count)return;
