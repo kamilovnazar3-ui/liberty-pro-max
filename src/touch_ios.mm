@@ -205,6 +205,8 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 @interface GtaivTouchView : UIView
 - (void)suspendForRealController;
+- (void)fadeTrainerButton;
+- (void)revealTrainerButton;
 @end
 
 @implementation GtaivTouchView {
@@ -329,12 +331,14 @@ extern "C" int GtaivTrainerTakeCommand() {
     _trainerButton.layer.shadowOffset = CGSizeMake(0, 3);
     _trainerButton.alpha = 0.94;
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
     trainerHold.minimumPressDuration = 0.38;
     trainerHold.cancelsTouchesInView = NO;
     [_trainerButton addGestureRecognizer:trainerHold];
     [self addSubview:_trainerButton];
+    [self fadeTrainerButton];
 
     _trainerPanel = [UIView new];
     _trainerPanel.backgroundColor = [UIColor colorWithRed:0.035 green:0.043 blue:0.055 alpha:0.985];
@@ -717,6 +721,21 @@ extern "C" int GtaivTrainerTakeCommand() {
   _lookSensitivity = std::clamp<CGFloat>(_lookSensitivity + (sender == _sensUp ? 1 : -1), 1, 30);
   [[NSUserDefaults standardUserDefaults] setDouble:_lookSensitivity forKey:@"GtaivTouchLookSensitivity"];
   [self updateSensitivityLabel];
+}
+
+- (void)fadeTrainerButton {
+  if (!_trainerButton || _trainerButton.hidden) return;
+  [UIView animateWithDuration:0.55 delay:5.0
+      options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+      animations:^{ self->_trainerButton.alpha = 0.045; } completion:nil];
+}
+
+- (void)revealTrainerButton {
+  if (!_trainerButton) return;
+  [UIView animateWithDuration:0.12 delay:0
+      options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+      animations:^{ self->_trainerButton.alpha = 0.94; } completion:nil];
+  [self fadeTrainerButton];
 }
 
 - (void)handleTrainerLongPress:(UILongPressGestureRecognizer*)gesture {
@@ -1135,6 +1154,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _editing = !_editing;
   _trainerButton.hidden = _editing;
   if (_editing) _trainerPanel.hidden = YES;
+  else [self revealTrainerButton];
   [self releaseAll];
   _tracks.clear();
   _ring.hidden = _knob.hidden = YES;
@@ -1637,15 +1657,12 @@ extern "C" int GtaivTrainerTakeCommand() {
           std::clamp(t.at.x+t.buttonOffset.x, half, std::max(half,self.bounds.size.width-half)),
           std::clamp(t.at.y+t.buttonOffset.y, half, std::max(half,self.bounds.size.height-half)));
         if (_defs[t.button].kind == kRightStickControl) [self layoutRightStickView:v];
-        [self saveButton:t.button];
       } else if (t.leftStickHandle) {
         const CGFloat x = std::clamp(t.at.x+t.buttonOffset.x, _stickRadius, std::max(_stickRadius,self.bounds.size.width*0.49));
         const CGFloat y = std::clamp(t.at.y+t.buttonOffset.y, _stickRadius, std::max(_stickRadius,self.bounds.size.height-_stickRadius));
         _leftStickX = x / self.bounds.size.width;
         _leftStickY = y / self.bounds.size.height;
         _ring.center = CGPointMake(x,y);
-        [[NSUserDefaults standardUserDefaults] setDouble:_leftStickX forKey:@"GtaivTouchLeftStickX"];
-        [[NSUserDefaults standardUserDefaults] setDouble:_leftStickY forKey:@"GtaivTouchLeftStickY"];
       }
       continue;
     }
@@ -1670,6 +1687,11 @@ extern "C" int GtaivTrainerTakeCommand() {
     _tracks.erase(it);
     if (_editing) {
       if (t.button >= 0) [self saveButton:t.button];
+      else if (t.leftStickHandle) {
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        [defaults setDouble:_leftStickX forKey:@"GtaivTouchLeftStickX"];
+        [defaults setDouble:_leftStickY forKey:@"GtaivTouchLeftStickY"];
+      }
       continue;
     }
     if (t.button >= 0 && !t.rightStick) {
@@ -1812,7 +1834,9 @@ void GtaivTrainerOverlayBringToFront() {
           break;
         }
       }
-      if (trainerView) [window.rootViewController.view bringSubviewToFront:trainerView];
+      UIView* root = window.rootViewController.view;
+      if (trainerView && root.subviews.lastObject != trainerView)
+        [root bringSubviewToFront:trainerView];
     }
   }
 }
