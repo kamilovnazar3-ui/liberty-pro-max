@@ -264,6 +264,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _refillAmmoButton;
   UIButton* _setMoneyButton;
   UIButton* _teleportMarkerButton;
+  UIButton* _advancedTrainerButton;
   // Vehicle selection is stored until the user confirms spawning.
 }
 
@@ -474,6 +475,15 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_teleportMarkerButton addTarget:self action:@selector(queueTeleportMarker) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_teleportMarkerButton];
 
+    _advancedTrainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_advancedTrainerButton setTitle:@"More trainer functions" forState:UIControlStateNormal];
+    _advancedTrainerButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_advancedTrainerButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _advancedTrainerButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    _advancedTrainerButton.layer.cornerRadius = 7;
+    [_advancedTrainerButton addTarget:self action:@selector(showAdvancedTrainerMenu) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_advancedTrainerButton];
+
 
 
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -549,7 +559,7 @@ extern "C" int GtaivTrainerTakeCommand() {
         std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
   }
   _trainerPanel.frame = CGRectMake(right - 204, 68, 192, std::max<CGFloat>(120, self.bounds.size.height - 80));
-  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 730);
+  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 776);
   _trainerStatusLabel.frame = CGRectMake(8, 6, 176, 28);
   _godModeButton.frame = CGRectMake(8, 40, 176, 38);
   _healButton.frame = CGRectMake(8, 86, 176, 38);
@@ -565,6 +575,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _refillAmmoButton.frame = CGRectMake(8, 546, 176, 38);
   _setMoneyButton.frame = CGRectMake(8, 592, 176, 38);
   _teleportMarkerButton.frame = CGRectMake(8, 638, 176, 38);
+  _advancedTrainerButton.frame = CGRectMake(8, 684, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -835,6 +846,55 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueTeleportMarker {
   [self queueTrainerCommand:13 button:_teleportMarkerButton message:@"Телепорт: команда в очереди"];
+}
+
+- (void)showAdvancedTrainerMenu {
+  UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Advanced trainer"
+      message:@"Переключатели сохраняют состояние до выключения игры." preferredStyle:UIAlertControllerStyleActionSheet];
+  NSArray<NSArray*>* entries = @[
+    @[@"Infinite stamina", @20],
+    @[@"Police ignore player", @21],
+    @[@"Invisibility", @22],
+    @[@"Player damage proofs", @23],
+    @[@"Vehicle damage proofs", @24],
+    @[@"Fast run", @25],
+    @[@"Low gravity", @26],
+    @[@"Remove traffic and pedestrians", @27],
+    @[@"Slow / fast motion", @28],
+    @[@"Save current position", @29],
+    @[@"Restore saved position", @30],
+    @[@"Kill nearest pedestrian", @31],
+    @[@"Freeze nearest pedestrian", @32],
+    @[@"Repair and restore vehicle", @33],
+    @[@"Fast reload", @34],
+    @[@"Super jump", @35],
+    @[@"Cycle wanted stars", @36],
+    @[@"Infinite ammo", @37]
+  ];
+  for (NSArray* entry in entries) {
+    NSString* title = entry[0];
+    NSInteger command = [entry[1] integerValue];
+    [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      const BOOL accepted = GtaivTrainerQueueCommand((int)command);
+      self->_trainerStatusLabel.text = accepted ? [NSString stringWithFormat:@"%@: queued", title] : @"Очередь заполнена";
+      self->_trainerStatusLabel.textColor = accepted ? UIColor.systemGreenColor : UIColor.systemRedColor;
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  UIResponder* responder = self;
+  UIViewController* presenter = nil;
+  while ((responder = [responder nextResponder])) {
+    if ([responder isKindOfClass:[UIViewController class]]) { presenter = (UIViewController*)responder; break; }
+  }
+  if (!presenter) return;
+  UIPopoverPresentationController* popover = menu.popoverPresentationController;
+  if (popover) {
+    popover.sourceView = self;
+    popover.sourceRect = [self convertRect:_advancedTrainerButton.bounds fromView:_advancedTrainerButton];
+    popover.permittedArrowDirections = UIPopoverArrowDirectionAny;
+  }
+  [presenter presentViewController:menu animated:YES completion:nil];
 }
 
 - (void)toggleEditing {
