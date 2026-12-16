@@ -104,6 +104,7 @@ enum : uint32_t {
   SET_CHAR_VISIBLE = 0x04CF0105,
   SET_CAR_PROOFS = 0x137C35BA,
   SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER = 0x5DC456DE,
+  SET_CHAR_MAX_MOVE_BLEND_RATIO = 0x640E7764,
   SET_CHAR_GRAVITY = 0x602C46E7,
   SET_RANDOM_CAR_DENSITY_MULTIPLIER = 0x073505E0,
   SET_PED_DENSITY_MULTIPLIER = 0x540F2DF7,
@@ -425,8 +426,10 @@ void TrainerFrame(Ctx& c) {
       }
     } else if (command == 25) {
       fastRun = !fastRun;
+      Native(c, base, SET_CHAR_MAX_MOVE_BLEND_RATIO,
+             {playerChar, Bits(fastRun ? 1.5f : 1.0f)});
       Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER,
-             {playerChar, Bits(fastRun ? 1.65f : 1.0f)});
+             {playerChar, Bits(fastRun ? 1.35f : 1.0f)});
     } else if (command == 26) {
       lowGravity = !lowGravity;
       Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(lowGravity ? 0.35f : 1.0f)});
