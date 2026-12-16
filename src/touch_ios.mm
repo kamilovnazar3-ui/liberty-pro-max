@@ -691,7 +691,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   for (UIScrollView* page in _trainerCategoryPages.allValues) {
     const CGFloat pageW = CGRectGetWidth(page.bounds);
     const CGFloat gap = 12;
-    const CGFloat cellW = std::max<CGFloat>(150, (pageW - 3 * gap) * 0.5);
+    const CGFloat cellW = std::max<CGFloat>(100, (pageW - 3 * gap) * 0.5);
     for (NSUInteger i = 0; i < page.subviews.count; ++i) {
       UIView* item = page.subviews[i];
       if (![item isKindOfClass:[UIButton class]]) continue;
