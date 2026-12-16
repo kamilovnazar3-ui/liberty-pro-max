@@ -90,6 +90,7 @@ enum : uint32_t {
   SET_AMMO_IN_CLIP = 0x6E1A0A84,
   SET_CHAR_AMMO = 0x437D247E,
   GET_CLOSEST_CAR = 0x2CB303F8,
+  DOES_VEHICLE_EXIST = 0x05E5D96C,
   TASK_ENTER_CAR_AS_DRIVER = 0x5BF03315,
   SET_CAR_FORWARD_SPEED = 0x65BB0060,
   DISPLAY_HUD = 0x52632919,
@@ -165,6 +166,7 @@ void TrainerFrame(Ctx& c) {
   static bool invisible = false;
   static bool playerProofs = false;
   static bool vehicleProofs = false;
+  static uint32_t protectedVehicle = 0;
   static bool fastRun = false;
   static bool lowGravity = false;
   static bool trafficOff = false;
@@ -401,12 +403,26 @@ void TrainerFrame(Ctx& c) {
              {playerChar, playerProofs ? 1u : 0u, playerProofs ? 1u : 0u,
               playerProofs ? 1u : 0u, playerProofs ? 1u : 0u, playerProofs ? 1u : 0u});
     } else if (command == 24) {
-      vehicleProofs = !vehicleProofs;
-      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
-      const uint32_t vehicle = Rd32(base + kOut);
-      if (vehicle) Native(c, base, SET_CAR_PROOFS,
-          {vehicle, vehicleProofs ? 1u : 0u, vehicleProofs ? 1u : 0u,
-           vehicleProofs ? 1u : 0u, vehicleProofs ? 1u : 0u, vehicleProofs ? 1u : 0u});
+      if (!vehicleProofs) {
+        if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
+          Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+          protectedVehicle = Rd32(base + kOut);
+          if (protectedVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu)) {
+            vehicleProofs = true;
+            Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 1u, 1u, 1u, 1u, 1u});
+          } else {
+            protectedVehicle = 0;
+            WarnF("gtaiv: trainer: current vehicle unavailable for damage proofs\\n");
+          }
+        } else {
+          WarnF("gtaiv: trainer: enter a vehicle before enabling vehicle damage proofs\\n");
+        }
+      } else {
+        if (protectedVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu))
+          Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 0u, 0u, 0u, 0u, 0u});
+        protectedVehicle = 0;
+        vehicleProofs = false;
+      }
     } else if (command == 25) {
       fastRun = !fastRun;
       Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER,
@@ -443,9 +459,9 @@ void TrainerFrame(Ctx& c) {
       const float px = Float(Rd32(base + kOut));
       const float py = Float(Rd32(base + kOut + 4));
       const float pz = Float(Rd32(base + kOut + 8));
-      Native(c, base, GET_CLOSEST_CHAR,
-             {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 0u, 0u, base + kOut + 12});
-      const uint32_t nearby = Rd32(base + kOut + 12);
+      const bool foundNearby = (Native(c, base, GET_CLOSEST_CHAR,
+             {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 0u, 0u, base + kOut + 12}) & 0xFFu) != 0;
+      const uint32_t nearby = foundNearby ? Rd32(base + kOut + 12) : 0u;
       if (nearby && nearby != playerChar) {
         if (command == 31) Native(c, base, SET_CHAR_HEALTH, {nearby, 0u});
         else Native(c, base, FREEZE_CHAR_POSITION, {nearby, 1u});
@@ -491,10 +507,10 @@ void TrainerFrame(Ctx& c) {
       const float px = Float(Rd32(base + kOut));
       const float py = Float(Rd32(base + kOut + 4));
       const float pz = Float(Rd32(base + kOut + 8));
-      Native(c, base, GET_CLOSEST_CAR,
-             {Bits(px), Bits(py), Bits(pz), Bits(25.0f), 0u, 70u, base + kOut + 12});
-      const uint32_t vehicle = Rd32(base + kOut + 12);
-      if (vehicle) Native(c, base, TASK_ENTER_CAR_AS_DRIVER, {playerChar, vehicle, 10000u});
+      const uint32_t vehicle = Native(c, base, GET_CLOSEST_CAR,
+             {Bits(px), Bits(py), Bits(pz), Bits(25.0f), 0u, 70u});
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu))
+        Native(c, base, TASK_ENTER_CAR_AS_DRIVER, {playerChar, vehicle, 10000u});
     } else if (command == 41) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
@@ -509,10 +525,10 @@ void TrainerFrame(Ctx& c) {
       const float px = Float(Rd32(base + kOut));
       const float py = Float(Rd32(base + kOut + 4));
       const float pz = Float(Rd32(base + kOut + 8));
-      Native(c, base, GET_CLOSEST_CAR,
-             {Bits(px), Bits(py), Bits(pz), Bits(18.0f), 0u, 70u, base + kOut + 12});
-      const uint32_t vehicle = Rd32(base + kOut + 12);
-      if (vehicle) Native(c, base, EXPLODE_CAR, {vehicle, 1u, 0u});
+      const uint32_t vehicle = Native(c, base, GET_CLOSEST_CAR,
+             {Bits(px), Bits(py), Bits(pz), Bits(18.0f), 0u, 70u});
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu))
+        Native(c, base, EXPLODE_CAR, {vehicle, 1u, 0u});
     } else if (command == 44) {
       Native(c, base, TASK_COMBAT_HATED_TARGETS_AROUND_CHAR,
              {playerChar, Bits(35.0f)});
@@ -592,15 +608,24 @@ void TrainerFrame(Ctx& c) {
 
   if (playerChar && infiniteAmmo && ++ammoRefillFrames >= 30) {
     ammoRefillFrames = 0;
-    Native(c, base, GET_CURRENT_CHAR_WEAPON, {playerChar, base + kOut});
-    const uint32_t currentWeapon = Rd32(base + kOut);
-    if (currentWeapon) Native(c, base, ADD_AMMO_TO_CHAR, {playerChar, currentWeapon, 999u});
+    const bool hasWeapon = (Native(c, base, GET_CURRENT_CHAR_WEAPON,
+                                   {playerChar, base + kOut}) & 0xFFu) != 0;
+    const uint32_t currentWeapon = hasWeapon ? Rd32(base + kOut) : 0u;
+    if (currentWeapon) {
+      Native(c, base, SET_CHAR_AMMO, {playerChar, currentWeapon, 9999u});
+      Native(c, base, GET_MAX_AMMO_IN_CLIP,
+             {playerChar, currentWeapon, base + kOut + 4});
+      const uint32_t clipCapacity = Rd32(base + kOut + 4);
+      if (clipCapacity)
+        Native(c, base, SET_AMMO_IN_CLIP, {playerChar, currentWeapon, clipCapacity});
+    }
   }
 
   if (playerChar && noReload && ++noReloadFrames >= 2) {
     noReloadFrames = 0;
-    Native(c, base, GET_CURRENT_CHAR_WEAPON, {playerChar, base + kOut});
-    const uint32_t currentWeapon = Rd32(base + kOut);
+    const bool hasWeapon = (Native(c, base, GET_CURRENT_CHAR_WEAPON,
+                                   {playerChar, base + kOut}) & 0xFFu) != 0;
+    const uint32_t currentWeapon = hasWeapon ? Rd32(base + kOut) : 0u;
     if (currentWeapon) {
       Native(c, base, GET_MAX_AMMO_IN_CLIP, {playerChar, currentWeapon, base + kOut + 4});
       const uint32_t clipCapacity = Rd32(base + kOut + 4);
