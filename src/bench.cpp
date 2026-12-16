@@ -86,6 +86,16 @@ enum : uint32_t {
   WARP_CHAR_INTO_CAR = 0x73D3504A,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
+  GET_MAX_AMMO_IN_CLIP = 0x01794A3C,
+  SET_AMMO_IN_CLIP = 0x6E1A0A84,
+  SET_CHAR_AMMO = 0x437D247E,
+  GET_CLOSEST_CAR = 0x2CB303F8,
+  TASK_ENTER_CAR_AS_DRIVER = 0x5BF03315,
+  SET_CAR_FORWARD_SPEED = 0x65BB0060,
+  DISPLAY_HUD = 0x52632919,
+  DISPLAY_RADAR = 0x17920FA7,
+  EXPLODE_CAR = 0x505518A2,
+  TASK_COMBAT_HATED_TARGETS_AROUND_CHAR = 0x15012850,
   SET_PLAYER_NEVER_GETS_TIRED = 0x0DDC19F4,
   SET_POLICE_IGNORE_PLAYER = 0x619D51D3,
   SET_PLAYER_INVISIBLE_TO_AI = 0x68083431,
@@ -158,6 +168,10 @@ void TrainerFrame(Ctx& c) {
   static bool lowGravity = false;
   static bool trafficOff = false;
   static bool infiniteAmmo = false;
+  static bool noReload = false;
+  static bool hudHidden = false;
+  static bool chaosMode = false;
+  static unsigned noReloadFrames = 0;
   static bool fastReload = false;
   static unsigned timeScaleMode = 0;
   static unsigned wantedPreset = 0;
@@ -286,7 +300,7 @@ void TrainerFrame(Ctx& c) {
   const bool spawnSelectedVehicle = queuedCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo) return;
+  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -463,6 +477,48 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 37) {
       infiniteAmmo = !infiniteAmmo;
       ammoRefillFrames = 0;
+    } else if (command == 38) {
+      noReload = !noReload;
+      noReloadFrames = 0;
+    } else if (command == 39) {
+      constexpr uint32_t allWeapons[] = {7, 10, 12, 13, 14, 15, 16};
+      for (uint32_t weapon : allWeapons)
+        Native(c, base, SET_CHAR_AMMO, {playerChar, weapon, 99999u});
+    } else if (command == 40) {
+      Native(c, base, GET_CHAR_COORDINATES,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      const float px = Float(Rd32(base + kOut));
+      const float py = Float(Rd32(base + kOut + 4));
+      const float pz = Float(Rd32(base + kOut + 8));
+      Native(c, base, GET_CLOSEST_CAR,
+             {Bits(px), Bits(py), Bits(pz), Bits(25.0f), 0u, 70u, base + kOut + 12});
+      const uint32_t vehicle = Rd32(base + kOut + 12);
+      if (vehicle) Native(c, base, TASK_ENTER_CAR_AS_DRIVER, {playerChar, vehicle, 10000u});
+    } else if (command == 41) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle) Native(c, base, SET_CAR_FORWARD_SPEED, {vehicle, Bits(55.0f)});
+    } else if (command == 42) {
+      hudHidden = !hudHidden;
+      Native(c, base, DISPLAY_HUD, {hudHidden ? 0u : 1u});
+      Native(c, base, DISPLAY_RADAR, {hudHidden ? 0u : 1u});
+    } else if (command == 43) {
+      Native(c, base, GET_CHAR_COORDINATES,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      const float px = Float(Rd32(base + kOut));
+      const float py = Float(Rd32(base + kOut + 4));
+      const float pz = Float(Rd32(base + kOut + 8));
+      Native(c, base, GET_CLOSEST_CAR,
+             {Bits(px), Bits(py), Bits(pz), Bits(18.0f), 0u, 70u, base + kOut + 12});
+      const uint32_t vehicle = Rd32(base + kOut + 12);
+      if (vehicle) Native(c, base, EXPLODE_CAR, {vehicle, 1u, 0u});
+    } else if (command == 44) {
+      Native(c, base, TASK_COMBAT_HATED_TARGETS_AROUND_CHAR,
+             {playerChar, Bits(35.0f)});
+    } else if (command == 45) {
+      chaosMode = !chaosMode;
+      Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(chaosMode ? 1.5f : 1.0f)});
+      Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(chaosMode ? 1.5f : 1.0f)});
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
       // the destination and probe ground height across subsequent game frames.
@@ -538,6 +594,17 @@ void TrainerFrame(Ctx& c) {
     Native(c, base, GET_CURRENT_CHAR_WEAPON, {playerChar, base + kOut});
     const uint32_t currentWeapon = Rd32(base + kOut);
     if (currentWeapon) Native(c, base, ADD_AMMO_TO_CHAR, {playerChar, currentWeapon, 999u});
+  }
+
+  if (playerChar && noReload && ++noReloadFrames >= 2) {
+    noReloadFrames = 0;
+    Native(c, base, GET_CURRENT_CHAR_WEAPON, {playerChar, base + kOut});
+    const uint32_t currentWeapon = Rd32(base + kOut);
+    if (currentWeapon) {
+      Native(c, base, GET_MAX_AMMO_IN_CLIP, {playerChar, currentWeapon, base + kOut + 4});
+      const uint32_t clipCapacity = Rd32(base + kOut + 4);
+      if (clipCapacity) Native(c, base, SET_AMMO_IN_CLIP, {playerChar, currentWeapon, clipCapacity});
+    }
   }
 
   // Model streaming is polled once per game frame; never stall the render loop.
