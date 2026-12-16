@@ -413,10 +413,10 @@ void TrainerFrame(Ctx& c) {
             Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 1u, 1u, 1u, 1u, 1u});
           } else {
             protectedVehicle = 0;
-            WarnF("gtaiv: trainer: current vehicle unavailable for damage proofs\\n");
+            WarnF("gtaiv: trainer: current vehicle unavailable for damage proofs\n");
           }
         } else {
-          WarnF("gtaiv: trainer: enter a vehicle before enabling vehicle damage proofs\\n");
+          WarnF("gtaiv: trainer: enter a vehicle before enabling vehicle damage proofs\n");
         }
       } else {
         if (protectedVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu))
