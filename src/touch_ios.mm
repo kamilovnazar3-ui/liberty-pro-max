@@ -849,7 +849,7 @@ extern "C" int GtaivTrainerTakeCommand() {
 }
 
 - (void)showAdvancedTrainerMenu {
-  UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Advanced trainer"
+  UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"More trainer functions"
       message:@"Новые игровые функции трейнера" preferredStyle:UIAlertControllerStyleActionSheet];
   NSArray<NSArray*>* entries = @[
     @[@"Infinite stamina", @20],
