@@ -850,7 +850,7 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)showAdvancedTrainerMenu {
   UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Advanced trainer"
-      message:@"Переключатели сохраняют состояние до выключения игры." preferredStyle:UIAlertControllerStyleActionSheet];
+      message:@"Новые игровые функции трейнера" preferredStyle:UIAlertControllerStyleActionSheet];
   NSArray<NSArray*>* entries = @[
     @[@"Infinite stamina", @20],
     @[@"Police ignore player", @21],
