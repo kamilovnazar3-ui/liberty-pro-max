@@ -644,9 +644,10 @@ void TrainerFrame(Ctx& c) {
             Native(c, base, GET_CHAR_DRAWABLE_VARIATION, {playerChar, component});
         uint32_t nextDrawable = currentDrawable;
         uint32_t textureCount = 0;
-        // Drawable indices can contain gaps; probe the documented 0..15 range.
-        for (uint32_t offset = 1; offset <= 16; ++offset) {
-          const uint32_t candidate = (currentDrawable + offset) % 16u;
+        // Probe every documented drawable index, skipping the current one so
+        // a single-variation jacket is not reported as a successful change.
+        for (uint32_t candidate = 0; candidate < 16; ++candidate) {
+          if (candidate == currentDrawable) continue;
           const uint32_t candidateTextures =
               Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
                      {playerChar, component, candidate});
@@ -662,13 +663,15 @@ void TrainerFrame(Ctx& c) {
           if (texture >= textureCount) texture = 0;
           Native(c, base, SET_CHAR_COMPONENT_VARIATION,
                  {playerChar, component, nextDrawable, texture});
-          WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u\n",
-                component, nextDrawable, drawableCount, texture, textureCount);
+          WarnF("gtaiv: trainer: Niko component %u changed %u -> %u (drawable count %u, texture %u/%u)\n",
+                component, currentDrawable, nextDrawable, drawableCount, texture, textureCount);
         } else {
-          WarnF("gtaiv: trainer: no valid drawable found for Niko component %u\n", component);
+          WarnF("gtaiv: trainer: Niko component %u has no alternate drawable (count %u, current %u)\n",
+                component, drawableCount, currentDrawable);
         }
       } else {
-        WarnF("gtaiv: trainer: Niko component %u has no drawable variations\n", component);
+        WarnF("gtaiv: trainer: Niko component %u has no drawable variations (count %u)\n",
+              component, drawableCount);
       }
     } else if (command == 55 || command == 56) {
       // GTA IV supports at most two props. Position 0 is headwear; 1 is glasses.
