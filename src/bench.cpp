@@ -118,6 +118,7 @@ enum : uint32_t {
   SET_RANDOM_CAR_DENSITY_MULTIPLIER = 0x073505E0,
   SET_CAR_DENSITY_MULTIPLIER = 0x0AA73A12,
   SET_SCENARIO_PED_DENSITY_MULTIPLIER = 0x3F0022F7,
+  SWITCH_MAD_DRIVERS = 0x34CB6291,
   SET_PED_DENSITY_MULTIPLIER = 0x540F2DF7,
   SET_TIME_SCALE = 0x24D467CC,
   GET_CHAR_VELOCITY = 0x3B977FD4,
@@ -630,7 +631,8 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
       Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(pedDensity)});
       Native(c, base, SET_SCENARIO_PED_DENSITY_MULTIPLIER, {Bits(pedDensity), Bits(pedDensity)});
-      WarnF("gtaiv: trainer: chaos traffic %s (cars %.2f, peds %.2f)\n",
+      Native(c, base, SWITCH_MAD_DRIVERS, {chaosMode ? 1u : 0u});
+      WarnF("gtaiv: trainer: chaos traffic %s (mad drivers, cars %.2f, peds %.2f)\n",
             chaosMode ? "enabled" : "disabled", carDensity, pedDensity);
     } else if (command >= 50 && command <= 54) {
       // GTA IV clothing components: upper body, lower body, feet, jacket, hair.
