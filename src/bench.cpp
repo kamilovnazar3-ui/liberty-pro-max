@@ -125,6 +125,9 @@ enum : uint32_t {
   GET_CHAR_TEXTURE_VARIATION = 0x3A7B78C5,
   GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS = 0x3C293296,
   GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS = 0x06C4113E,
+  SET_CHAR_PROP_INDEX = 0x5FE95249,
+  GET_CHAR_PROP_INDEX = 0x3AC85DB1,
+  CLEAR_CHAR_PROP = 0x51546112,
 };
 
 uint32_t Bits(float f) {
@@ -189,6 +192,10 @@ void TrainerFrame(Ctx& c) {
   static unsigned ammoRefillFrames = 0;
   static float savedX = 0.0f, savedY = 0.0f, savedZ = 0.0f;
   static bool savedPositionValid = false;
+  static bool savedOutfitValid = false;
+  static uint32_t savedOutfitDrawable[5] = {};
+  static uint32_t savedOutfitTexture[5] = {};
+  static int32_t savedOutfitProps[2] = {-1, -1};
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
   constexpr uint32_t trainerVehicles[] = {
@@ -578,6 +585,49 @@ void TrainerFrame(Ctx& c) {
               component, nextDrawable, drawableCount, texture, textureCount);
       } else {
         WarnF("gtaiv: trainer: Niko component %u has no drawable variations\n", component);
+      }
+    } else if (command == 55 || command == 56) {
+      // GTA IV supports at most two props. Position 0 is headwear; 1 is glasses.
+      const uint32_t position = command == 55 ? 0u : 1u;
+      Native(c, base, GET_CHAR_PROP_INDEX, {playerChar, position, base + kOut});
+      int32_t currentProp = static_cast<int32_t>(Rd32(base + kOut));
+      const uint32_t nextProp = currentProp < 0 || currentProp >= 7
+          ? 0u : static_cast<uint32_t>(currentProp + 1);
+      Native(c, base, SET_CHAR_PROP_INDEX, {playerChar, position, nextProp});
+      WarnF("gtaiv: trainer: Niko prop position %u -> %u\\n", position, nextProp);
+    } else if (command == 57 || command == 58) {
+      const uint32_t position = command == 57 ? 0u : 1u;
+      Native(c, base, CLEAR_CHAR_PROP, {playerChar, position});
+    } else if (command == 59) {
+      constexpr uint32_t outfitComponents[] = {1u, 2u, 5u, 6u, 7u};
+      for (unsigned i = 0; i < 5; ++i) {
+        savedOutfitDrawable[i] = Native(c, base, GET_CHAR_DRAWABLE_VARIATION,
+                                         {playerChar, outfitComponents[i]});
+        savedOutfitTexture[i] = Native(c, base, GET_CHAR_TEXTURE_VARIATION,
+                                       {playerChar, outfitComponents[i]});
+      }
+      for (unsigned i = 0; i < 2; ++i) {
+        Native(c, base, GET_CHAR_PROP_INDEX, {playerChar, i, base + kOut + i * 4});
+        savedOutfitProps[i] = static_cast<int32_t>(Rd32(base + kOut + i * 4));
+      }
+      savedOutfitValid = true;
+      WarnF("gtaiv: trainer: Niko outfit saved\\n");
+    } else if (command == 60) {
+      if (savedOutfitValid) {
+        constexpr uint32_t outfitComponents[] = {1u, 2u, 5u, 6u, 7u};
+        for (unsigned i = 0; i < 5; ++i)
+          Native(c, base, SET_CHAR_COMPONENT_VARIATION,
+                 {playerChar, outfitComponents[i], savedOutfitDrawable[i], savedOutfitTexture[i]});
+        for (unsigned i = 0; i < 2; ++i) {
+          if (savedOutfitProps[i] >= 0)
+            Native(c, base, SET_CHAR_PROP_INDEX,
+                   {playerChar, i, static_cast<uint32_t>(savedOutfitProps[i])});
+          else
+            Native(c, base, CLEAR_CHAR_PROP, {playerChar, i});
+        }
+        WarnF("gtaiv: trainer: saved Niko outfit restored\\n");
+      } else {
+        WarnF("gtaiv: trainer: no saved Niko outfit\\n");
       }
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
