@@ -869,7 +869,15 @@ extern "C" int GtaivTrainerTakeCommand() {
     @[@"Fast reload", @34],
     @[@"Super jump", @35],
     @[@"Cycle wanted stars", @36],
-    @[@"Infinite ammo", @37]
+    @[@"Infinite ammo", @37],
+    @[@"No reload", @38],
+    @[@"Max ammo for all weapons", @39],
+    @[@"Enter nearest vehicle", @40],
+    @[@"Boost current vehicle", @41],
+    @[@"Hide / show HUD and radar", @42],
+    @[@"Explode nearest vehicle", @43],
+    @[@"Attack nearby hostile NPCs", @44],
+    @[@"Chaos traffic mode", @45]
   ];
   for (NSArray* entry in entries) {
     NSString* title = entry[0];
