@@ -488,13 +488,10 @@ NSString* PresetKey(int context) {
         UIView* v=_views[t.control];CGFloat half=v.bounds.size.width*.5;
         v.center=CGPointMake(std::clamp(t.at.x+t.offset.x,half,self.bounds.size.width-half),
           std::clamp(t.at.y+t.offset.y,half,self.bounds.size.height-half));
-        [self saveControl:t.control];
       }else if(t.leftStick){
         _stickX=std::clamp<CGFloat>((t.at.x+t.offset.x)/self.bounds.size.width,.05,.49);
         _stickY=std::clamp<CGFloat>((t.at.y+t.offset.y)/self.bounds.size.height,.05,.95);
         _stickRing.center=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
-        [NSUserDefaults.standardUserDefaults setDouble:_stickX forKey:@"GtaivPCTouchStickX"];
-        [NSUserDefaults.standardUserDefaults setDouble:_stickY forKey:@"GtaivPCTouchStickY"];
       }
       continue;
     }
@@ -515,7 +512,14 @@ NSString* PresetKey(int context) {
   for(UITouch* touch in touches){
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track t=it->second;_tracks.erase(it);
-    if(_editing){if(t.control>=0)[self saveControl:t.control];continue;}
+    if(_editing){
+      if(t.control>=0)[self saveControl:(NSUInteger)t.control];
+      else if(t.leftStick){
+        [NSUserDefaults.standardUserDefaults setDouble:_stickX forKey:@"GtaivPCTouchStickX"];
+        [NSUserDefaults.standardUserDefaults setDouble:_stickY forKey:@"GtaivPCTouchStickY"];
+      }
+      continue;
+    }
     if(t.control>=0)[self press:t.control down:false];
     if(t.leftStick&&!t.ignored){
       if(_moveW)[self setKeyInput:'W' down:false];if(_moveA)[self setKeyInput:'A' down:false];
