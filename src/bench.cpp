@@ -390,10 +390,10 @@ void TrainerFrame(Ctx& c) {
       if (moneyDelta != 0 && moneyDelta >= INT32_MIN && moneyDelta <= INT32_MAX) {
         Native(c, base, ADD_SCORE, {playerIndex, uint32_t(int32_t(moneyDelta))});
       } else if (moneyDelta < INT32_MIN || moneyDelta > INT32_MAX) {
-        WarnF("gtaiv: trainer: money adjustment out of range (current=%u)\\n", currentMoney);
+        WarnF("gtaiv: trainer: money adjustment out of range (current=%u)\n", currentMoney);
       }
       Native(c, base, STORE_SCORE, {playerIndex, base + kOut});
-      WarnF("gtaiv: trainer: player cash %u -> %u (target 1000000)\\n",
+      WarnF("gtaiv: trainer: player cash %u -> %u (target 1000000)\n",
             currentMoney, Rd32(base + kOut));
     } else if (command == 20) {
       infiniteStamina = !infiniteStamina;
@@ -574,10 +574,10 @@ void TrainerFrame(Ctx& c) {
         if (!textureCount || texture >= textureCount) texture = 0;
         Native(c, base, SET_CHAR_COMPONENT_VARIATION,
                {playerChar, component, nextDrawable, texture});
-        WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u\\n",
+        WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u\n",
               component, nextDrawable, drawableCount, texture, textureCount);
       } else {
-        WarnF("gtaiv: trainer: Niko component %u has no drawable variations\\n", component);
+        WarnF("gtaiv: trainer: Niko component %u has no drawable variations\n", component);
       }
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
