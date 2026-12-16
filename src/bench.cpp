@@ -64,6 +64,7 @@ enum : uint32_t {
   SET_CHAR_HEADING = 0x46B5523B,
   SET_CAM_BEHIND_PED = 0x48740598,
   LOAD_SCENE = 0x39F62BFB,
+  REQUEST_COLLISION_AT_POSN = 0x12ED0BC9,
   FORCE_TIME_OF_DAY = 0x0B9B5070,
   FORCE_WEATHER_NOW = 0x63737D31,
   IS_CHAR_IN_ANY_CAR = 0x71184DA3,
@@ -80,6 +81,9 @@ enum : uint32_t {
   FIX_CAR = 0x3D562F78,
   GET_CAR_CHAR_IS_USING = 0x1B067237,
   REQUEST_MODEL = 0x502B5185,
+  IS_MODEL_IN_CDIMAGE = 0x771C2838,
+  IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
+  IS_THIS_MODEL_A_BIKE = 0x57F46B33,
   HAS_MODEL_LOADED = 0x4E61480A,
   MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
   CREATE_CAR = 0x2F1D6843,
@@ -93,20 +97,27 @@ enum : uint32_t {
   DOES_VEHICLE_EXIST = 0x67A42263,
   TASK_ENTER_CAR_AS_DRIVER = 0x5BF03315,
   SET_CAR_FORWARD_SPEED = 0x65BB0060,
+  GET_CAR_SPEED = 0x16DD2D00,
   DISPLAY_HUD = 0x52632919,
   DISPLAY_RADAR = 0x17920FA7,
   EXPLODE_CAR = 0x505518A2,
   TASK_COMBAT_HATED_TARGETS_AROUND_CHAR = 0x15012850,
   SET_PLAYER_NEVER_GETS_TIRED = 0x0DDC19F4,
   SET_POLICE_IGNORE_PLAYER = 0x619D51D3,
+  SET_EVERYONE_IGNORE_PLAYER = 0x059901B9,
   SET_PLAYER_INVISIBLE_TO_AI = 0x68083431,
   SET_CHAR_PROOFS = 0x76F25B4B,
   SET_CHAR_VISIBLE = 0x04CF0105,
   SET_CAR_PROOFS = 0x137C35BA,
+  SET_CAR_CAN_BE_VISIBLY_DAMAGED = 0x4727446B,
   SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER = 0x5DC456DE,
   SET_CHAR_MAX_MOVE_BLEND_RATIO = 0x640E7764,
+  GET_CHAR_MAX_MOVE_BLEND_RATIO = 0x54AE4F4B,
+  GET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER = 0x325B1A34,
   SET_CHAR_GRAVITY = 0x602C46E7,
   SET_RANDOM_CAR_DENSITY_MULTIPLIER = 0x073505E0,
+  SET_CAR_DENSITY_MULTIPLIER = 0x0AA73A12,
+  SET_SCENARIO_PED_DENSITY_MULTIPLIER = 0x3F0022F7,
   SET_PED_DENSITY_MULTIPLIER = 0x540F2DF7,
   SET_TIME_SCALE = 0x24D467CC,
   GET_CHAR_VELOCITY = 0x3B977FD4,
@@ -159,6 +170,8 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
+  static bool sultanRequestPending = false;
+  static unsigned sultanRequestDelayFrames = 0;
   static unsigned sultanLoadFrames = 0;
   static bool teleportPending = false;
   static float teleportX = 0.0f, teleportY = 0.0f;
@@ -179,6 +192,9 @@ void TrainerFrame(Ctx& c) {
   static uint32_t protectedVehicle = 0;
   static uint32_t frozenNearbyChar = 0;
   static bool fastRun = false;
+  static uint32_t fastRunPed = 0;
+  static float savedFastRunBlendRatio = 3.0f;
+  static float savedFastRunAnimMultiplier = 1.0f;
   static bool lowGravity = false;
   static bool trafficOff = false;
   static bool infiniteAmmo = false;
@@ -325,7 +341,8 @@ void TrainerFrame(Ctx& c) {
   const bool spawnSelectedVehicle = queuedCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
+  if (!command && !sultanModelPending && !sultanRequestPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
+  bool requestedModelThisFrame = false;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -361,7 +378,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
-    } else if (command == 15 && !sultanModelPending) {
+    } else if (command == 15 && !sultanModelPending && !sultanRequestPending) {
       constexpr unsigned vehicleCount = sizeof(trainerVehicles) / sizeof(trainerVehicles[0]);
       if (requestedVehicleIndex >= vehicleCount) {
         WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
@@ -369,10 +386,19 @@ void TrainerFrame(Ctx& c) {
         selectedVehicleIndex = requestedVehicleIndex;
         ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
         pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
-        WarnF("gtaiv: trainer: requesting selected vehicle %u model %08X\n", selectedVehicleIndex, pendingVehicleModel);
-        Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
-        sultanModelPending = true;
-        sultanLoadFrames = 0;
+        const bool inImage = (Native(c, base, IS_MODEL_IN_CDIMAGE, {pendingVehicleModel}) & 0xFFu) != 0;
+        const bool isCar = (Native(c, base, IS_THIS_MODEL_A_CAR, {pendingVehicleModel}) & 0xFFu) != 0;
+        const bool isBike = (Native(c, base, IS_THIS_MODEL_A_BIKE, {pendingVehicleModel}) & 0xFFu) != 0;
+        if (!inImage || (!isCar && !isBike)) {
+          WarnF("gtaiv: trainer: rejected vehicle model %08X (inImage=%u car=%u bike=%u)\n",
+                pendingVehicleModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u);
+        } else {
+          WarnF("gtaiv: trainer: validated vehicle %u model %08X; deferring model request\n",
+                selectedVehicleIndex, pendingVehicleModel);
+          sultanRequestPending = true;
+          sultanRequestDelayFrames = 1;
+          sultanLoadFrames = 0;
+        }
       }
     } else if (command == 8) {
       // GTA IV weather IDs: extra sunny, sunny, windy, cloudy, rain,
@@ -415,6 +441,7 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 21) {
       policeIgnore = !policeIgnore;
       Native(c, base, SET_POLICE_IGNORE_PLAYER, {playerIndex, policeIgnore ? 1u : 0u});
+      Native(c, base, SET_EVERYONE_IGNORE_PLAYER, {playerIndex, policeIgnore ? 1u : 0u});
     } else if (command == 22) {
       invisible = !invisible;
       Native(c, base, SET_CHAR_VISIBLE, {playerChar, invisible ? 0u : 1u});
@@ -432,6 +459,8 @@ void TrainerFrame(Ctx& c) {
           if (protectedVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu)) {
             vehicleProofs = true;
             Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 1u, 1u, 1u, 1u, 1u});
+            Native(c, base, SET_CAR_CAN_BE_DAMAGED, {protectedVehicle, 0u});
+            Native(c, base, SET_CAR_CAN_BE_VISIBLY_DAMAGED, {protectedVehicle, 0u});
           } else {
             protectedVehicle = 0;
             WarnF("gtaiv: trainer: current vehicle unavailable for damage proofs\n");
@@ -440,17 +469,37 @@ void TrainerFrame(Ctx& c) {
           WarnF("gtaiv: trainer: enter a vehicle before enabling vehicle damage proofs\n");
         }
       } else {
-        if (protectedVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu))
+        if (protectedVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu)) {
           Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 0u, 0u, 0u, 0u, 0u});
+          Native(c, base, SET_CAR_CAN_BE_DAMAGED, {protectedVehicle, 1u});
+          Native(c, base, SET_CAR_CAN_BE_VISIBLY_DAMAGED, {protectedVehicle, 1u});
+        }
         protectedVehicle = 0;
         vehicleProofs = false;
       }
     } else if (command == 25) {
-      fastRun = !fastRun;
-      Native(c, base, SET_CHAR_MAX_MOVE_BLEND_RATIO,
-             {playerChar, Bits(fastRun ? 1.5f : 1.0f)});
-      Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER,
-             {playerChar, Bits(fastRun ? 1.35f : 1.0f)});
+      if (!fastRun) {
+        savedFastRunBlendRatio = Float(Native(c, base, GET_CHAR_MAX_MOVE_BLEND_RATIO, {playerChar}));
+        Native(c, base, GET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER, {playerChar, base + kOut});
+        savedFastRunAnimMultiplier = Float(Rd32(base + kOut));
+        // Older builds left the maximum blend ratio at 1.0, which prevents running.
+        if (!std::isfinite(savedFastRunBlendRatio) || savedFastRunBlendRatio < 1.5f)
+          savedFastRunBlendRatio = 3.0f;
+        if (!std::isfinite(savedFastRunAnimMultiplier) || savedFastRunAnimMultiplier < 0.1f ||
+            std::fabs(savedFastRunAnimMultiplier - 1.35f) < 0.02f)
+          savedFastRunAnimMultiplier = 1.0f;
+        fastRunPed = playerChar;
+        fastRun = true;
+        Native(c, base, SET_CHAR_MAX_MOVE_BLEND_RATIO, {playerChar, Bits(3.0f)});
+        Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER, {playerChar, Bits(1.0f)});
+      } else {
+        fastRun = false;
+        const float restoreBlend = fastRunPed == playerChar ? savedFastRunBlendRatio : 3.0f;
+        const float restoreAnim = fastRunPed == playerChar ? savedFastRunAnimMultiplier : 1.0f;
+        Native(c, base, SET_CHAR_MAX_MOVE_BLEND_RATIO, {playerChar, Bits(restoreBlend)});
+        Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER, {playerChar, Bits(restoreAnim)});
+        fastRunPed = 0;
+      }
     } else if (command == 26) {
       lowGravity = !lowGravity;
       Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(lowGravity ? 0.35f : 1.0f)});
@@ -547,7 +596,15 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 41) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
-      if (vehicle) Native(c, base, SET_CAR_FORWARD_SPEED, {vehicle, Bits(55.0f)});
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        Native(c, base, GET_CAR_SPEED, {vehicle, base + kOut + 4});
+        const float currentSpeed = Float(Rd32(base + kOut + 4));
+        if (std::isfinite(currentSpeed)) {
+          const float targetSpeed = std::clamp(currentSpeed + 5.0f, 0.0f, 65.0f);
+          Native(c, base, SET_CAR_FORWARD_SPEED, {vehicle, Bits(targetSpeed)});
+          WarnF("gtaiv: trainer: vehicle boost %.1f -> %.1f m/s\n", currentSpeed, targetSpeed);
+        }
+      }
     } else if (command == 42) {
       hudHidden = !hudHidden;
       Native(c, base, DISPLAY_HUD, {hudHidden ? 0u : 1u});
@@ -567,8 +624,14 @@ void TrainerFrame(Ctx& c) {
              {playerChar, Bits(35.0f)});
     } else if (command == 45) {
       chaosMode = !chaosMode;
-      Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(chaosMode ? 1.5f : 1.0f)});
-      Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(chaosMode ? 1.5f : 1.0f)});
+      const float carDensity = chaosMode ? 1.5f : 1.0f;
+      const float pedDensity = chaosMode ? 1.35f : 1.0f;
+      Native(c, base, SET_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
+      Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
+      Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(pedDensity)});
+      Native(c, base, SET_SCENARIO_PED_DENSITY_MULTIPLIER, {Bits(pedDensity), Bits(pedDensity)});
+      WarnF("gtaiv: trainer: chaos traffic %s (cars %.2f, peds %.2f)\n",
+            chaosMode ? "enabled" : "disabled", carDensity, pedDensity);
     } else if (command >= 50 && command <= 54) {
       // GTA IV clothing components: upper body, lower body, feet, jacket, hair.
       // Query the live Niko model rather than assuming every drawable exists.
@@ -674,6 +737,8 @@ void TrainerFrame(Ctx& c) {
           teleportPending = true;
           Native(c, base, LOAD_SCENE,
                  {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ)});
+          Native(c, base, REQUEST_COLLISION_AT_POSN,
+                 {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ)});
           WarnF("gtaiv: trainer: waypoint %.1f,%.1f; streaming destination\n",
                 teleportX, teleportY);
         } else {
@@ -688,6 +753,8 @@ void TrainerFrame(Ctx& c) {
     // stream the destination before GET_GROUND_Z_FOR_3D_COORD is queried.
     if (teleportPending && playerChar) {
       Native(c, base, LOAD_SCENE,
+             {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ)});
+      Native(c, base, REQUEST_COLLISION_AT_POSN,
              {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ)});
       const uint32_t foundGround = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
           {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ), base + kOut});
@@ -716,9 +783,9 @@ void TrainerFrame(Ctx& c) {
         teleportProbeFrames = 0;
       } else {
         ++teleportProbeFrames;
-        if (teleportProbeZ > 50.0f) teleportProbeZ -= 50.0f;
-        else teleportProbeZ = 0.0f;
-        if (teleportProbeFrames >= 24) {
+        // Keep requesting collision at a stable point above the destination;
+        // do not descend to z=0 before the world has streamed.
+        if (teleportProbeFrames >= 180) {
           WarnF("gtaiv: trainer: ground not found after streaming waypoint; teleport cancelled\n");
           teleportPending = false;
           teleportProbeFrames = 0;
@@ -754,8 +821,31 @@ void TrainerFrame(Ctx& c) {
     }
   }
 
+  // Request the model on the following game frame, away from the UI command's
+  // native-call sequence. Log the resolved handler so a failure is diagnosable.
+  if (sultanRequestPending && playerChar) {
+    if (sultanRequestDelayFrames) {
+      --sultanRequestDelayFrames;
+    } else {
+      const gaddr requestHandler = natives::Find(c, REQUEST_MODEL);
+      WarnF("gtaiv: trainer: REQUEST_MODEL handler=%08X base=%08X ctx=%08X args=%08X model=%08X\n",
+            uint32_t(requestHandler), base, base, base + kArgs, pendingVehicleModel);
+      if (requestHandler) {
+        natives::Call(c, base, requestHandler, {pendingVehicleModel});
+        WarnF("gtaiv: trainer: REQUEST_MODEL returned for model %08X\n", pendingVehicleModel);
+        sultanModelPending = true;
+        sultanLoadFrames = 0;
+        requestedModelThisFrame = true;
+      } else {
+        WarnF("gtaiv: trainer: REQUEST_MODEL native was not found; spawn cancelled\n");
+      }
+      sultanRequestPending = false;
+      sultanRequestDelayFrames = 0;
+    }
+  }
+
   // Model streaming is polled once per game frame; never stall the render loop.
-  if (sultanModelPending && playerChar) {
+  if (sultanModelPending && playerChar && !requestedModelThisFrame)
     if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
       WarnF("gtaiv: trainer: model %08X loaded; reading player coordinates\n", pendingVehicleModel);
       Native(c, base, GET_CHAR_COORDINATES,
