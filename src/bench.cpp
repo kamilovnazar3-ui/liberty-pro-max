@@ -118,6 +118,10 @@ void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
   static unsigned sultanLoadFrames = 0;
+  static bool teleportPending = false;
+  static float teleportX = 0.0f, teleportY = 0.0f;
+  static float teleportProbeZ = 800.0f;
+  static unsigned teleportProbeFrames = 0;
   static uint32_t pendingVehicleModel = 0x39DA2754;
   static unsigned selectedVehicleIndex = 0;
   static bool trainerSettingsLoaded = false;
@@ -247,7 +251,7 @@ void TrainerFrame(Ctx& c) {
   const bool spawnSelectedVehicle = queuedCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !sultanModelPending && !applySavedInvincibility) return;
+  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -331,38 +335,72 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, STORE_SCORE, {playerIndex, base + kOut});
       WarnF("gtaiv: trainer: player cash %u -> %u (target 1000000)\\n",
             currentMoney, Rd32(base + kOut));
-    } else if (command == 13) {
-      // The map waypoint is BLIP_WAYPOINT (8). Type 4 is a coordinate
-      // blip, retained as a fallback for scripts that create one directly.
-      uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {8u});
-      if (!marker) marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {4u});
+    } else if (command == 13 && !teleportPending) {
+      // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
+      // the destination and probe ground height across subsequent game frames.
+      const uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {8u});
       if (marker) {
         Native(c, base, GET_BLIP_COORDS, {marker, base + kOut});
-        const float x = Float(Rd32(base + kOut));
-        const float y = Float(Rd32(base + kOut + 4));
+        teleportX = Float(Rd32(base + kOut));
+        teleportY = Float(Rd32(base + kOut + 4));
         const float markerZ = Float(Rd32(base + kOut + 8));
-        if (std::isfinite(x) && std::isfinite(y) && std::isfinite(markerZ)) {
-          const uint32_t foundGround = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                                               {Bits(x), Bits(y), Bits(markerZ + 1000.0f), base + kOut});
-          const float groundZ = Float(Rd32(base + kOut));
-          if ((foundGround & 0xFFu) && std::isfinite(groundZ) && groundZ > -500.0f && groundZ < 2000.0f) {
-            const float targetZ = groundZ + 1.0f;
-            Native(c, base, LOAD_SCENE, {Bits(x), Bits(y), Bits(targetZ)});
-            if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
-              Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
-              const uint32_t vehicle = Rd32(base + kOut);
-              if (vehicle) Native(c, base, SET_CAR_COORDINATES,
-                                  {vehicle, Bits(x), Bits(y), Bits(targetZ)});
-            } else {
-              Native(c, base, SET_CHAR_COORDINATES, {playerChar, Bits(x), Bits(y), Bits(targetZ)});
-            }
-            Native(c, base, SET_CAM_BEHIND_PED, {playerChar});
-          } else {
-            WarnF("gtaiv: trainer: no ground found at map marker\n");
-          }
+        if (std::isfinite(teleportX) && std::isfinite(teleportY) &&
+            std::isfinite(markerZ) && std::fabs(teleportX) < 10000.0f &&
+            std::fabs(teleportY) < 10000.0f) {
+          teleportProbeZ = 800.0f;
+          teleportProbeFrames = 0;
+          teleportPending = true;
+          Native(c, base, LOAD_SCENE,
+                 {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ)});
+          WarnF("gtaiv: trainer: waypoint %.1f,%.1f; streaming destination\n",
+                teleportX, teleportY);
+        } else {
+          WarnF("gtaiv: trainer: waypoint returned invalid coordinates\n");
         }
       } else {
-        WarnF("gtaiv: trainer: no coordinate marker found on map\n");
+        WarnF("gtaiv: trainer: no map waypoint found (set a waypoint first)\n");
+      }
+    }
+
+    // Ground probing is deliberately spread over frames so LOAD_SCENE can
+    // stream the destination before GET_GROUND_Z_FOR_3D_COORD is queried.
+    if (teleportPending && playerChar) {
+      Native(c, base, LOAD_SCENE,
+             {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ)});
+      const uint32_t foundGround = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+          {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ), base + kOut});
+      const float groundZ = Float(Rd32(base + kOut));
+      if ((foundGround & 0xFFu) && std::isfinite(groundZ) &&
+          groundZ > -500.0f && groundZ < 2000.0f) {
+        const float targetZ = groundZ + 2.0f;
+        if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
+          Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+          const uint32_t vehicle = Rd32(base + kOut);
+          if (vehicle) {
+            Native(c, base, SET_CAR_COORDINATES,
+                   {vehicle, Bits(teleportX), Bits(teleportY), Bits(targetZ)});
+          } else {
+            Native(c, base, SET_CHAR_COORDINATES,
+                   {playerChar, Bits(teleportX), Bits(teleportY), Bits(targetZ)});
+          }
+        } else {
+          Native(c, base, SET_CHAR_COORDINATES,
+                 {playerChar, Bits(teleportX), Bits(teleportY), Bits(targetZ)});
+        }
+        Native(c, base, SET_CAM_BEHIND_PED, {playerChar});
+        WarnF("gtaiv: trainer: waypoint teleport completed at %.1f,%.1f,%.1f\n",
+              teleportX, teleportY, targetZ);
+        teleportPending = false;
+        teleportProbeFrames = 0;
+      } else {
+        ++teleportProbeFrames;
+        if (teleportProbeZ > 50.0f) teleportProbeZ -= 50.0f;
+        else teleportProbeZ = 0.0f;
+        if (teleportProbeFrames >= 24) {
+          WarnF("gtaiv: trainer: ground not found after streaming waypoint; teleport cancelled\n");
+          teleportPending = false;
+          teleportProbeFrames = 0;
+        }
       }
     }
   }
