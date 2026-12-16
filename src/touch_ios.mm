@@ -676,6 +676,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   const CGFloat panelW = CGRectGetWidth(_trainerPanel.bounds);
   const CGFloat headerH = 58;
   const CGFloat sidebarW = std::clamp<CGFloat>(panelW * 0.22, 118, 164);
+  _trainerHeader.frame = CGRectMake(0, 0, panelW, headerH);
+  [_trainerPanel sendSubviewToBack:_trainerHeader];
   _trainerTitleLabel.frame = CGRectMake(20, 12, panelW - 40, 20);
   _trainerStatusLabel.frame = CGRectMake(sidebarW + 22, 35, panelW - sidebarW - 44, 30);
   _trainerCategoryScroll.frame = CGRectMake(0, headerH, sidebarW, panelHeight - headerH);
