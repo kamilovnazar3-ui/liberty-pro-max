@@ -7,6 +7,7 @@ on:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
       - 'src/bench.cpp'
+      - 'src/main.cpp'
       - 'src/touch_pc_ios.mm'
       - 'src/launcher_ios.mm'
       - 'src/launcher_options.h'
