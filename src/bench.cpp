@@ -311,6 +311,13 @@ void TrainerFrame(Ctx& c) {
     timePresetIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(3, 0), 0, 3));
     selectedWeaponIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(4, 0), 0, 6));
     selectedVehicleIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(5, 0), 0, int(sizeof(trainerVehicles) / sizeof(trainerVehicles[0])) - 1));
+    savedOutfitValid = ::GtaivTrainerLoadSetting(99, 0) != 0;
+    for (unsigned i = 0; i < 5; ++i) {
+      savedOutfitDrawable[i] = uint32_t(std::max(0, ::GtaivTrainerLoadSetting(100 + int(i) * 2, 0)));
+      savedOutfitTexture[i] = uint32_t(std::max(0, ::GtaivTrainerLoadSetting(101 + int(i) * 2, 0)));
+    }
+    for (unsigned i = 0; i < 2; ++i)
+      savedOutfitProps[i] = ::GtaivTrainerLoadSetting(110 + int(i), -1);
     trainerSettingsLoaded = true;
     applySavedInvincibility = true;
   }
@@ -611,6 +618,13 @@ void TrainerFrame(Ctx& c) {
         savedOutfitProps[i] = static_cast<int32_t>(Rd32(base + kOut + i * 4));
       }
       savedOutfitValid = true;
+      ::GtaivTrainerSaveSetting(99, 1);
+      for (unsigned i = 0; i < 5; ++i) {
+        ::GtaivTrainerSaveSetting(100 + int(i) * 2, int(savedOutfitDrawable[i]));
+        ::GtaivTrainerSaveSetting(101 + int(i) * 2, int(savedOutfitTexture[i]));
+      }
+      for (unsigned i = 0; i < 2; ++i)
+        ::GtaivTrainerSaveSetting(110 + int(i), savedOutfitProps[i]);
       WarnF("gtaiv: trainer: Niko outfit saved\\n");
     } else if (command == 60) {
       if (savedOutfitValid) {
