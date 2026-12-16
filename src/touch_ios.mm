@@ -688,6 +688,8 @@ extern "C" int GtaivTrainerTakeCommand() {
   const CGFloat catW = sidebarW - 24;
   for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i)
     _trainerCategoryButtons[i].frame = CGRectMake(catInset, 10 + i * 50, catW, 42);
+  // Keep the category rail scrollable on shorter screens as well as landscape phones.
+  _trainerCategoryScroll.contentSize = CGSizeMake(sidebarW, 20 + _trainerCategoryButtons.count * 50);
   for (UIScrollView* page in _trainerCategoryPages.allValues) {
     const CGFloat pageW = CGRectGetWidth(page.bounds);
     const CGFloat gap = 12;
