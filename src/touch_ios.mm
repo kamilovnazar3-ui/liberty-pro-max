@@ -848,6 +848,43 @@ extern "C" int GtaivTrainerTakeCommand() {
   [self queueTrainerCommand:13 button:_teleportMarkerButton message:@"Телепорт: команда в очереди"];
 }
 
+- (void)showNikoAppearanceMenu {
+  UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Niko · одежда"
+      message:@"Переключает на следующий доступный вариант в модели Нико. Список определяется самой игрой."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  NSArray<NSArray*>* entries = @[
+    @[@"Верхняя одежда", @50],
+    @[@"Брюки", @51],
+    @[@"Обувь", @52],
+    @[@"Куртка", @53],
+    @[@"Причёска", @54]
+  ];
+  for (NSArray* entry in entries) {
+    NSString* title = entry[0];
+    NSInteger command = [entry[1] integerValue];
+    [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      const BOOL accepted = GtaivTrainerQueueCommand((int)command);
+      self->_trainerStatusLabel.text = accepted ? [NSString stringWithFormat:@"%@: команда отправлена", title] : @"Очередь заполнена";
+      self->_trainerStatusLabel.textColor = accepted ? UIColor.systemGreenColor : UIColor.systemRedColor;
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+  UIResponder* responder = self;
+  UIViewController* presenter = nil;
+  while ((responder = [responder nextResponder])) {
+    if ([responder isKindOfClass:[UIViewController class]]) { presenter = (UIViewController*)responder; break; }
+  }
+  if (!presenter) return;
+  UIPopoverPresentationController* popover = menu.popoverPresentationController;
+  if (popover) {
+    popover.sourceView = self;
+    popover.sourceRect = [self convertRect:_advancedTrainerButton.bounds fromView:_advancedTrainerButton];
+    popover.permittedArrowDirections = UIPopoverArrowDirectionAny;
+  }
+  [presenter presentViewController:menu animated:YES completion:nil];
+}
+
 - (void)showAdvancedTrainerMenu {
   UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"More trainer functions"
       message:@"Новые игровые функции трейнера" preferredStyle:UIAlertControllerStyleActionSheet];
@@ -877,13 +914,18 @@ extern "C" int GtaivTrainerTakeCommand() {
     @[@"Hide / show HUD and radar", @42],
     @[@"Explode nearest vehicle", @43],
     @[@"Attack nearby hostile NPCs", @44],
-    @[@"Chaos traffic mode", @45]
+    @[@"Chaos traffic mode", @45],
+    @[@"Niko appearance · clothes", @46]
   ];
   for (NSArray* entry in entries) {
     NSString* title = entry[0];
     NSInteger command = [entry[1] integerValue];
     [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
         handler:^(__unused UIAlertAction* action) {
+      if (command == 46) {
+        [self showNikoAppearanceMenu];
+        return;
+      }
       const BOOL accepted = GtaivTrainerQueueCommand((int)command);
       self->_trainerStatusLabel.text = accepted ? [NSString stringWithFormat:@"%@: queued", title] : @"Очередь заполнена";
       self->_trainerStatusLabel.textColor = accepted ? UIColor.systemGreenColor : UIColor.systemRedColor;
