@@ -126,7 +126,6 @@ void TrainerFrame(Ctx& c) {
   static unsigned timePresetIndex = 0;
   static unsigned selectedWeaponIndex = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
-  constexpr uint32_t kSultanModel = 0x39DA2754;
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
   constexpr uint32_t trainerVehicles[] = {
       0x4B5C5320, // Admiral
@@ -244,7 +243,10 @@ void TrainerFrame(Ctx& c) {
     trainerSettingsLoaded = true;
     applySavedInvincibility = true;
   }
-  const int command = ::GtaivTrainerTakeCommand();
+  const int queuedCommand = ::GtaivTrainerTakeCommand();
+  const bool spawnSelectedVehicle = queuedCommand >= 1000;
+  const int command = spawnSelectedVehicle ? 15 : queuedCommand;
+  const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
   if (!command && !sultanModelPending && !applySavedInvincibility) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
@@ -281,12 +283,19 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
-    } else if (command == 7 && !sultanModelPending) {
-      pendingVehicleModel = kSultanModel;
-      WarnF("gtaiv: trainer: requesting vehicle model %08X (Sultan)\n", pendingVehicleModel);
-      Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
-      sultanModelPending = true;
-      sultanLoadFrames = 0;
+    } else if (command == 15 && !sultanModelPending) {
+      constexpr unsigned vehicleCount = sizeof(trainerVehicles) / sizeof(trainerVehicles[0]);
+      if (requestedVehicleIndex >= vehicleCount) {
+        WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
+      } else {
+        selectedVehicleIndex = requestedVehicleIndex;
+        ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
+        pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
+        WarnF("gtaiv: trainer: requesting selected vehicle %u model %08X\n", selectedVehicleIndex, pendingVehicleModel);
+        Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+        sultanModelPending = true;
+        sultanLoadFrames = 0;
+      }
     } else if (command == 8) {
       // GTA IV weather IDs: extra sunny, sunny, windy, cloudy, rain,
       // drizzle, fog, lightning, extra sunny 2, sunny windy 2.
@@ -322,15 +331,6 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, STORE_SCORE, {playerIndex, base + kOut});
       WarnF("gtaiv: trainer: player cash %u -> %u (target 1000000)\\n",
             currentMoney, Rd32(base + kOut));
-    } else if (command == 14 && !sultanModelPending) {
-      selectedVehicleIndex = (selectedVehicleIndex + 1) %
-          (sizeof(trainerVehicles) / sizeof(trainerVehicles[0]));
-      ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
-      pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
-      WarnF("gtaiv: trainer: requesting vehicle model %08X\n", pendingVehicleModel);
-      Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
-      sultanModelPending = true;
-      sultanLoadFrames = 0;
     } else if (command == 13) {
       // The map waypoint is BLIP_WAYPOINT (8). Type 4 is a coordinate
       // blip, retained as a fallback for scripts that create one directly.
@@ -386,14 +386,13 @@ void TrainerFrame(Ctx& c) {
         WarnF("gtaiv: trainer: creating vehicle %08X at %.1f,%.1f,%.1f\n",
               pendingVehicleModel, px, py, pz);
         Native(c, base, CREATE_CAR,
-               {pendingVehicleModel, Bits(px), Bits(py), Bits(pz), base + kOut + 12, 1u});
-        const uint32_t vehicle = Rd32(base + kOut + 12);
+               {pendingVehicleModel, Bits(px), Bits(py), Bits(pz + 0.75f), base + kOut, 0u});
+        const uint32_t vehicle = Rd32(base + kOut);
         WarnF("gtaiv: trainer: CREATE_CAR returned handle %08X\n", vehicle);
-        if (vehicle) {
-          Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
-          WarnF("gtaiv: trainer: player warped into vehicle %08X\n", vehicle);
+        if (!vehicle) {
+          WarnF("gtaiv: trainer: CREATE_CAR did not return a vehicle handle\n");
         } else {
-          WarnF("gtaiv: trainer: CREATE_CAR returned no vehicle\n");
+          WarnF("gtaiv: trainer: vehicle created; player remains on foot\n");
         }
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
         sultanModelPending = false;
