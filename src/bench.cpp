@@ -120,6 +120,11 @@ enum : uint32_t {
   ALTER_WANTED_LEVEL_NO_DROP = 0x5F3B6079,
   APPLY_WANTED_LEVEL_CHANGE_NOW = 0x705A6ED9,
   GET_CURRENT_CHAR_WEAPON = 0x5AB8289F,
+  SET_CHAR_COMPONENT_VARIATION = 0x71A52973,
+  GET_CHAR_DRAWABLE_VARIATION = 0x1A1A6D83,
+  GET_CHAR_TEXTURE_VARIATION = 0x3A7B78C5,
+  GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS = 0x3C293296,
+  GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS = 0x06C4113E,
 };
 
 uint32_t Bits(float f) {
@@ -550,6 +555,30 @@ void TrainerFrame(Ctx& c) {
       chaosMode = !chaosMode;
       Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(chaosMode ? 1.5f : 1.0f)});
       Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(chaosMode ? 1.5f : 1.0f)});
+    } else if (command >= 50 && command <= 54) {
+      // GTA IV clothing components: upper body, lower body, feet, jacket, hair.
+      // Query the live Niko model rather than assuming every drawable exists.
+      constexpr uint32_t clothingComponents[] = {1u, 2u, 5u, 6u, 7u};
+      const uint32_t component = clothingComponents[unsigned(command - 50)];
+      const uint32_t drawableCount =
+          Native(c, base, GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS, {playerChar, component});
+      if (drawableCount > 0 && drawableCount <= 128) {
+        const uint32_t currentDrawable =
+            Native(c, base, GET_CHAR_DRAWABLE_VARIATION, {playerChar, component});
+        const uint32_t nextDrawable = (currentDrawable + 1u) % drawableCount;
+        const uint32_t textureCount =
+            Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
+                   {playerChar, component, nextDrawable});
+        uint32_t texture =
+            Native(c, base, GET_CHAR_TEXTURE_VARIATION, {playerChar, component});
+        if (!textureCount || texture >= textureCount) texture = 0;
+        Native(c, base, SET_CHAR_COMPONENT_VARIATION,
+               {playerChar, component, nextDrawable, texture});
+        WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u\\n",
+              component, nextDrawable, drawableCount, texture, textureCount);
+      } else {
+        WarnF("gtaiv: trainer: Niko component %u has no drawable variations\\n", component);
+      }
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
       // the destination and probe ground height across subsequent game frames.
