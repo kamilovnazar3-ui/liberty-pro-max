@@ -112,6 +112,7 @@ enum : uint32_t {
   GET_CHAR_VELOCITY = 0x3B977FD4,
   SET_CHAR_VELOCITY = 0x07C76803,
   GET_CLOSEST_CHAR = 0x0F4B0239,
+  DOES_CHAR_EXIST = 0x46531797,
   FREEZE_CHAR_POSITION = 0x20266A86,
   SET_CAR_HEALTH = 0x49B6525C,
   SET_CAR_CAN_BE_DAMAGED = 0x394E733E,
@@ -168,6 +169,7 @@ void TrainerFrame(Ctx& c) {
   static bool playerProofs = false;
   static bool vehicleProofs = false;
   static uint32_t protectedVehicle = 0;
+  static uint32_t frozenNearbyChar = 0;
   static bool fastRun = false;
   static bool lowGravity = false;
   static bool trafficOff = false;
@@ -457,17 +459,26 @@ void TrainerFrame(Ctx& c) {
         Native(c, base, SET_CAM_BEHIND_PED, {playerChar});
       }
     } else if (command == 31 || command == 32) {
-      Native(c, base, GET_CHAR_COORDINATES,
-             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
-      const float px = Float(Rd32(base + kOut));
-      const float py = Float(Rd32(base + kOut + 4));
-      const float pz = Float(Rd32(base + kOut + 8));
-      const bool foundNearby = (Native(c, base, GET_CLOSEST_CHAR,
-             {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 0u, 0u, base + kOut + 12}) & 0xFFu) != 0;
-      const uint32_t nearby = foundNearby ? Rd32(base + kOut + 12) : 0u;
-      if (nearby && nearby != playerChar) {
-        if (command == 31) Native(c, base, SET_CHAR_HEALTH, {nearby, 0u});
-        else Native(c, base, FREEZE_CHAR_POSITION, {nearby, 1u});
+      if (command == 32 && frozenNearbyChar) {
+        if (Native(c, base, DOES_CHAR_EXIST, {frozenNearbyChar}) & 0xFFu)
+          Native(c, base, FREEZE_CHAR_POSITION, {frozenNearbyChar, 0u});
+        frozenNearbyChar = 0;
+      } else {
+        Native(c, base, GET_CHAR_COORDINATES,
+               {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+        const float px = Float(Rd32(base + kOut));
+        const float py = Float(Rd32(base + kOut + 4));
+        const float pz = Float(Rd32(base + kOut + 8));
+        const bool foundNearby = (Native(c, base, GET_CLOSEST_CHAR,
+               {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 1u, 1u, base + kOut + 12}) & 0xFFu) != 0;
+        const uint32_t nearby = foundNearby ? Rd32(base + kOut + 12) : 0u;
+        if (nearby && nearby != playerChar) {
+          if (command == 31) Native(c, base, SET_CHAR_HEALTH, {nearby, 0u});
+          else {
+            Native(c, base, FREEZE_CHAR_POSITION, {nearby, 1u});
+            frozenNearbyChar = nearby;
+          }
+        }
       }
     } else if (command == 33) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
