@@ -343,7 +343,8 @@ extern "C" int GtaivTrainerTakeCommand() {
     _trainerPanel.layer.shadowOpacity = 0.42;
     _trainerPanel.layer.shadowRadius = 20;
     _trainerPanel.layer.shadowOffset = CGSizeMake(0, 8);
-    _trainerPanel.clipsToBounds = NO;
+    _trainerPanel.clipsToBounds = YES;
+    _trainerPanel.layer.shadowOpacity = 0.0;
     _trainerPanel.hidden = YES;
     [self addSubview:_trainerPanel];
 
