@@ -887,7 +887,6 @@ void TrainerFrame(Ctx& c) {
       sultanLoadFrames = 0;
       WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n", pendingVehicleModel);
     }
-  }
 
   c.eax = eax; c.ebx = ebx; c.ecx = ecx; c.edx = edx;
   c.esi = esi; c.edi = edi; c.ebp = ebp; c.esp = esp;
