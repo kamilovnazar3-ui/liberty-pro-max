@@ -86,6 +86,26 @@ enum : uint32_t {
   WARP_CHAR_INTO_CAR = 0x73D3504A,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
+  SET_PLAYER_NEVER_GETS_TIRED = 0x0DDC19F4,
+  SET_POLICE_IGNORE_PLAYER = 0x619D51D3,
+  SET_PLAYER_INVISIBLE_TO_AI = 0x68083431,
+  SET_CHAR_PROOFS = 0x76F25B4B,
+  SET_CAR_PROOFS = 0x137C35BA,
+  SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER = 0x5DC456DE,
+  SET_CHAR_GRAVITY = 0x602C46E7,
+  SET_RANDOM_CAR_DENSITY_MULTIPLIER = 0x073505E0,
+  SET_PED_DENSITY_MULTIPLIER = 0x540F2DF7,
+  SET_TIME_SCALE = 0x24D467CC,
+  GET_CHAR_VELOCITY = 0x3B977FD4,
+  SET_CHAR_VELOCITY = 0x07C76803,
+  GET_CLOSEST_CHAR = 0x0F4B0239,
+  FREEZE_CHAR_POSITION = 0x20266A86,
+  SET_CAR_HEALTH = 0x49B6525C,
+  SET_CAR_CAN_BE_DAMAGED = 0x394E733E,
+  SET_PLAYER_FAST_RELOAD = 0x29B53DFF,
+  ALTER_WANTED_LEVEL_NO_DROP = 0x5F3B6079,
+  APPLY_WANTED_LEVEL_CHANGE_NOW = 0x705A6ED9,
+  GET_CURRENT_CHAR_WEAPON = 0x3B1A2C0D,
 };
 
 uint32_t Bits(float f) {
@@ -129,6 +149,21 @@ void TrainerFrame(Ctx& c) {
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
   static unsigned selectedWeaponIndex = 0;
+  static bool infiniteStamina = false;
+  static bool policeIgnore = false;
+  static bool invisible = false;
+  static bool playerProofs = false;
+  static bool vehicleProofs = false;
+  static bool fastRun = false;
+  static bool lowGravity = false;
+  static bool trafficOff = false;
+  static bool infiniteAmmo = false;
+  static bool fastReload = false;
+  static unsigned timeScaleMode = 0;
+  static unsigned wantedPreset = 0;
+  static unsigned ammoRefillFrames = 0;
+  static float savedX = 0.0f, savedY = 0.0f, savedZ = 0.0f;
+  static bool savedPositionValid = false;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
   constexpr uint32_t trainerVehicles[] = {
@@ -251,7 +286,7 @@ void TrainerFrame(Ctx& c) {
   const bool spawnSelectedVehicle = queuedCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility) return;
+  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -335,6 +370,100 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, STORE_SCORE, {playerIndex, base + kOut});
       WarnF("gtaiv: trainer: player cash %u -> %u (target 1000000)\\n",
             currentMoney, Rd32(base + kOut));
+    } else if (command == 20) {
+      infiniteStamina = !infiniteStamina;
+      Native(c, base, SET_PLAYER_NEVER_GETS_TIRED, {playerIndex, infiniteStamina ? 1u : 0u});
+    } else if (command == 21) {
+      policeIgnore = !policeIgnore;
+      Native(c, base, SET_POLICE_IGNORE_PLAYER, {playerIndex, policeIgnore ? 1u : 0u});
+    } else if (command == 22) {
+      invisible = !invisible;
+      Native(c, base, SET_CHAR_VISIBLE, {playerChar, invisible ? 0u : 1u});
+      Native(c, base, SET_PLAYER_INVISIBLE_TO_AI, {invisible ? 1u : 0u});
+    } else if (command == 23) {
+      playerProofs = !playerProofs;
+      Native(c, base, SET_CHAR_PROOFS,
+             {playerChar, playerProofs ? 1u : 0u, playerProofs ? 1u : 0u,
+              playerProofs ? 1u : 0u, playerProofs ? 1u : 0u, playerProofs ? 1u : 0u});
+    } else if (command == 24) {
+      vehicleProofs = !vehicleProofs;
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle) Native(c, base, SET_CAR_PROOFS,
+          {vehicle, vehicleProofs ? 1u : 0u, vehicleProofs ? 1u : 0u,
+           vehicleProofs ? 1u : 0u, vehicleProofs ? 1u : 0u, vehicleProofs ? 1u : 0u});
+    } else if (command == 25) {
+      fastRun = !fastRun;
+      Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER,
+             {playerChar, Bits(fastRun ? 1.65f : 1.0f)});
+    } else if (command == 26) {
+      lowGravity = !lowGravity;
+      Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(lowGravity ? 0.35f : 1.0f)});
+    } else if (command == 27) {
+      trafficOff = !trafficOff;
+      Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(trafficOff ? 0.0f : 1.0f)});
+      Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(trafficOff ? 0.0f : 1.0f)});
+    } else if (command == 28) {
+      timeScaleMode = (timeScaleMode + 1) % 3;
+      const float scale = timeScaleMode == 1 ? 0.5f : (timeScaleMode == 2 ? 1.5f : 1.0f);
+      Native(c, base, SET_TIME_SCALE, {Bits(scale)});
+    } else if (command == 29) {
+      Native(c, base, GET_CHAR_COORDINATES,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      savedX = Float(Rd32(base + kOut));
+      savedY = Float(Rd32(base + kOut + 4));
+      savedZ = Float(Rd32(base + kOut + 8));
+      savedPositionValid = std::isfinite(savedX) && std::isfinite(savedY) &&
+                           std::isfinite(savedZ);
+      WarnF("gtaiv: trainer: position save %s\n", savedPositionValid ? "ok" : "failed");
+    } else if (command == 30) {
+      if (savedPositionValid) {
+        Native(c, base, SET_CHAR_COORDINATES,
+               {playerChar, Bits(savedX), Bits(savedY), Bits(savedZ + 1.0f)});
+        Native(c, base, SET_CAM_BEHIND_PED, {playerChar});
+      }
+    } else if (command == 31 || command == 32) {
+      Native(c, base, GET_CHAR_COORDINATES,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      const float px = Float(Rd32(base + kOut));
+      const float py = Float(Rd32(base + kOut + 4));
+      const float pz = Float(Rd32(base + kOut + 8));
+      Native(c, base, GET_CLOSEST_CHAR,
+             {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 0u, 0u, base + kOut + 12});
+      const uint32_t nearby = Rd32(base + kOut + 12);
+      if (nearby && nearby != playerChar) {
+        if (command == 31) Native(c, base, SET_CHAR_HEALTH, {nearby, 0u});
+        else Native(c, base, FREEZE_CHAR_POSITION, {nearby, 1u});
+      }
+    } else if (command == 33) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle) {
+        Native(c, base, FIX_CAR, {vehicle});
+        Native(c, base, SET_CAR_HEALTH, {vehicle, 1000u});
+        Native(c, base, SET_CAR_CAN_BE_DAMAGED, {vehicle, 1u});
+      }
+    } else if (command == 34) {
+      fastReload = !fastReload;
+      Native(c, base, SET_PLAYER_FAST_RELOAD, {playerIndex, fastReload ? 1u : 0u});
+    } else if (command == 35) {
+      Native(c, base, GET_CHAR_VELOCITY,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      const float vx = Float(Rd32(base + kOut));
+      const float vy = Float(Rd32(base + kOut + 4));
+      Native(c, base, SET_CHAR_VELOCITY,
+             {playerChar, Bits(vx), Bits(vy), Bits(8.5f)});
+    } else if (command == 36) {
+      wantedPreset = (wantedPreset + 1) % 6;
+      if (wantedPreset == 0) Native(c, base, CLEAR_WANTED_LEVEL, {playerIndex});
+      else {
+        Native(c, base, ALTER_WANTED_LEVEL_NO_DROP, {playerIndex, wantedPreset});
+        Native(c, base, APPLY_WANTED_LEVEL_CHANGE_NOW, {playerIndex});
+      }
+    } else if (command == 37) {
+      infiniteAmmo = !infiniteAmmo;
+      ammoRefillFrames = 0;
+    }
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
       // the destination and probe ground height across subsequent game frames.
@@ -403,6 +532,13 @@ void TrainerFrame(Ctx& c) {
         }
       }
     }
+  }
+
+  if (playerChar && infiniteAmmo && ++ammoRefillFrames >= 30) {
+    ammoRefillFrames = 0;
+    Native(c, base, GET_CURRENT_CHAR_WEAPON, {playerChar, base + kOut});
+    const uint32_t currentWeapon = Rd32(base + kOut);
+    if (currentWeapon) Native(c, base, ADD_AMMO_TO_CHAR, {playerChar, currentWeapon, 999u});
   }
 
   // Model streaming is polled once per game frame; never stall the render loop.
