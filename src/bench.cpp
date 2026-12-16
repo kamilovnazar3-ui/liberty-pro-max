@@ -603,7 +603,8 @@ void TrainerFrame(Ctx& c) {
                 component, nextDrawable, drawableCount, texture, textureCount);
         } else {
           WarnF("gtaiv: trainer: no valid drawable found for Niko component %u\n", component);
-        }      } else {
+        }
+      } else {
         WarnF("gtaiv: trainer: Niko component %u has no drawable variations\n", component);
       }
     } else if (command == 55 || command == 56) {
