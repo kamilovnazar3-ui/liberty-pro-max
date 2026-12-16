@@ -254,15 +254,17 @@ extern "C" int GtaivTrainerTakeCommand() {
   UIButton* _clearWantedButton;
   UIButton* _weaponPackButton;
   UIButton* _repairVehicleButton;
-  UIButton* _spawnSultanButton;
+  UIButton* _vehiclesButton;
+  UIButton* _spawnSelectedVehicleButton;
+  BOOL _hasVehicleSelection;
+  NSUInteger _selectedVehicleIndex;
   UIButton* _nextWeatherButton;
   UIButton* _cycleTimeButton;
   UIButton* _cycleWeaponButton;
   UIButton* _refillAmmoButton;
   UIButton* _setMoneyButton;
   UIButton* _teleportMarkerButton;
-  UIButton* _spawnNextVehicleButton;
-  NSUInteger _catalogIndex;
+  // Vehicle selection is stored until the user confirms spawning.
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -398,14 +400,25 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_repairVehicleButton addTarget:self action:@selector(queueRepairVehicle) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_repairVehicleButton];
 
-    _spawnSultanButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_spawnSultanButton setTitle:@"Spawn Sultan" forState:UIControlStateNormal];
-    _spawnSultanButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
-    [_spawnSultanButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    _spawnSultanButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
-    _spawnSultanButton.layer.cornerRadius = 7;
-    [_spawnSultanButton addTarget:self action:@selector(queueSpawnSultan) forControlEvents:UIControlEventTouchUpInside];
-    [_trainerPanel addSubview:_spawnSultanButton];
+    _vehiclesButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_vehiclesButton setTitle:@"Vehicles · каталог" forState:UIControlStateNormal];
+    _vehiclesButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_vehiclesButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _vehiclesButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _vehiclesButton.layer.cornerRadius = 7;
+    [_vehiclesButton addTarget:self action:@selector(showVehicleCatalog) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_vehiclesButton];
+
+    _spawnSelectedVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_spawnSelectedVehicleButton setTitle:@"Create selected vehicle" forState:UIControlStateNormal];
+    _spawnSelectedVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
+    [_spawnSelectedVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _spawnSelectedVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _spawnSelectedVehicleButton.layer.cornerRadius = 7;
+    _spawnSelectedVehicleButton.enabled = NO;
+    _spawnSelectedVehicleButton.alpha = 0.45;
+    [_spawnSelectedVehicleButton addTarget:self action:@selector(queueSpawnSelectedVehicle) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerPanel addSubview:_spawnSelectedVehicleButton];
 
     _nextWeatherButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_nextWeatherButton setTitle:@"Next weather" forState:UIControlStateNormal];
@@ -461,14 +474,7 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_teleportMarkerButton addTarget:self action:@selector(queueTeleportMarker) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_teleportMarkerButton];
 
-    _spawnNextVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_spawnNextVehicleButton setTitle:@"Spawn next vehicle" forState:UIControlStateNormal];
-    _spawnNextVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
-    [_spawnNextVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    _spawnNextVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
-    _spawnNextVehicleButton.layer.cornerRadius = 7;
-    [_spawnNextVehicleButton addTarget:self action:@selector(queueSpawnNextVehicle) forControlEvents:UIControlEventTouchUpInside];
-    [_trainerPanel addSubview:_spawnNextVehicleButton];
+
 
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
     [_smaller setTitle:@"−" forState:UIControlStateNormal];
@@ -551,14 +557,14 @@ extern "C" int GtaivTrainerTakeCommand() {
   _clearWantedButton.frame = CGRectMake(8, 178, 176, 38);
   _weaponPackButton.frame = CGRectMake(8, 224, 176, 38);
   _repairVehicleButton.frame = CGRectMake(8, 270, 176, 38);
-  _spawnSultanButton.frame = CGRectMake(8, 316, 176, 38);
-  _nextWeatherButton.frame = CGRectMake(8, 362, 176, 38);
-  _cycleTimeButton.frame = CGRectMake(8, 408, 176, 38);
-  _cycleWeaponButton.frame = CGRectMake(8, 454, 176, 38);
-  _refillAmmoButton.frame = CGRectMake(8, 500, 176, 38);
-  _setMoneyButton.frame = CGRectMake(8, 546, 176, 38);
-  _teleportMarkerButton.frame = CGRectMake(8, 592, 176, 38);
-  _spawnNextVehicleButton.frame = CGRectMake(8, 638, 176, 38);
+  _vehiclesButton.frame = CGRectMake(8, 316, 176, 38);
+  _spawnSelectedVehicleButton.frame = CGRectMake(8, 362, 176, 38);
+  _nextWeatherButton.frame = CGRectMake(8, 408, 176, 38);
+  _cycleTimeButton.frame = CGRectMake(8, 454, 176, 38);
+  _cycleWeaponButton.frame = CGRectMake(8, 500, 176, 38);
+  _refillAmmoButton.frame = CGRectMake(8, 546, 176, 38);
+  _setMoneyButton.frame = CGRectMake(8, 592, 176, 38);
+  _teleportMarkerButton.frame = CGRectMake(8, 638, 176, 38);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
@@ -653,8 +659,158 @@ extern "C" int GtaivTrainerTakeCommand() {
   [self queueTrainerCommand:6 button:_repairVehicleButton message:@"Ремонт машины: команда в очереди"];
 }
 
-- (void)queueSpawnSultan {
-  [self queueTrainerCommand:7 button:_spawnSultanButton message:@"Spawn Sultan: команда в очереди"];
+- (void)showVehicleCatalog {
+  static NSArray<NSString*>* vehicleNames = @[
+        @"Admiral",
+        @"Airtug",
+        @"Ambulance",
+        @"Banshee",
+        @"Benson",
+        @"Biff",
+        @"Blista",
+        @"Bobcat",
+        @"Boxville",
+        @"Buccaneer",
+        @"Burrito",
+        @"Burrito 2",
+        @"Bus",
+        @"Cabby",
+        @"Cavalcade",
+        @"Chavos",
+        @"Cognoscenti",
+        @"Comet",
+        @"Coquette",
+        @"DF8",
+        @"Dilettante",
+        @"Dukes",
+        @"E109",
+        @"Emperor",
+        @"Rusty Emperor",
+        @"Esperanto",
+        @"Faction",
+        @"FIB Car",
+        @"Feltzer",
+        @"Feroci",
+        @"Firetruck",
+        @"Flatbed",
+        @"Fortune",
+        @"Forklift",
+        @"Futo",
+        @"FXT",
+        @"Habanero",
+        @"Hakumai",
+        @"Huntley",
+        @"Infernus",
+        @"Ingot",
+        @"Intruder",
+        @"Landstalker",
+        @"Lokus",
+        @"Manana",
+        @"Marbella",
+        @"Merit",
+        @"Minivan",
+        @"Moonbeam",
+        @"Mule",
+        @"NOOSE Patrol",
+        @"Oracle",
+        @"Packer",
+        @"Patriot",
+        @"Perennial",
+        @"Peyote",
+        @"Pinnacle",
+        @"PMP 600",
+        @"Police Cruiser",
+        @"Police Patrol",
+        @"Police Patriot",
+        @"Pony",
+        @"Premier",
+        @"Presidente",
+        @"Primo",
+        @"Police Stockade",
+        @"Rancher",
+        @"Rebla",
+        @"Romero",
+        @"Roman's Taxi",
+        @"Ruiner",
+        @"Sabre",
+        @"Sabre 2",
+        @"Sabre GT",
+        @"Schafter",
+        @"Sentinel",
+        @"Speedo",
+        @"Stallion",
+        @"Steed",
+        @"Stockade",
+        @"Stratum",
+        @"Stretch",
+        @"Sultan",
+        @"Sultan RS",
+        @"Super GT",
+        @"Taxi",
+        @"Taxi 2",
+        @"Trashmaster",
+        @"Turismo",
+        @"Uranus",
+        @"Vigero",
+        @"Vigero 2",
+        @"Vincent",
+        @"Virgo",
+        @"Voodoo",
+        @"Washington",
+        @"Willard",
+        @"Yankee",
+        @"Bobber",
+        @"Faggio",
+        @"Hellfury",
+        @"NRG-900",
+        @"PCJ-600",
+        @"Sanchez",
+        @"Zombie"
+  ];
+  UIAlertController* catalog = [UIAlertController alertControllerWithTitle:@"Выбор транспорта"
+                                                                    message:@"Выберите модель. Затем нажмите «Создать выбранную»."
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+  [vehicleNames enumerateObjectsUsingBlock:^(NSString* name, NSUInteger index, BOOL* stop) {
+    UIAlertAction* action = [UIAlertAction actionWithTitle:name
+                                                     style:UIAlertActionStyleDefault
+                                                   handler:^(__unused UIAlertAction* selected) {
+      self->_selectedVehicleIndex = index;
+      self->_hasVehicleSelection = YES;
+      self->_spawnSelectedVehicleButton.enabled = YES;
+      self->_spawnSelectedVehicleButton.alpha = 1.0;
+      self->_trainerStatusLabel.text = [NSString stringWithFormat:@"Выбрано: %@", name];
+      self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+    }];
+    [catalog addAction:action];
+  }];
+  [catalog addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+  UIResponder* responder = self;
+  UIViewController* presenter = nil;
+  while ((responder = [responder nextResponder])) {
+    if ([responder isKindOfClass:[UIViewController class]]) {
+      presenter = (UIViewController*)responder;
+      break;
+    }
+  }
+  if (!presenter) {
+    _trainerStatusLabel.text = @"Не удалось открыть каталог";
+    _trainerStatusLabel.textColor = UIColor.systemRedColor;
+    return;
+  }
+  UIPopoverPresentationController* popover = catalog.popoverPresentationController;
+  if (popover) {
+    popover.sourceView = self;
+    popover.sourceRect = [self convertRect:_vehiclesButton.bounds fromView:_vehiclesButton];
+    popover.permittedArrowDirections = UIPopoverArrowDirectionAny;
+  }
+  [presenter presentViewController:catalog animated:YES completion:nil];
+}
+
+- (void)queueSpawnSelectedVehicle {
+  if (!_hasVehicleSelection) return;
+  const int command = 1000 + (int)_selectedVehicleIndex;
+  [self queueTrainerCommand:command button:_spawnSelectedVehicleButton
+                    message:@"Создание выбранного транспорта: команда в очереди"];
 }
 
 - (void)queueNextWeather {
@@ -679,10 +835,6 @@ extern "C" int GtaivTrainerTakeCommand() {
 
 - (void)queueTeleportMarker {
   [self queueTrainerCommand:13 button:_teleportMarkerButton message:@"Телепорт: команда в очереди"];
-}
-
-- (void)queueSpawnNextVehicle {
-  [self queueTrainerCommand:14 button:_spawnNextVehicleButton message:@"Следующая машина: команда в очереди"];
 }
 
 - (void)toggleEditing {
