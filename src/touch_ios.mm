@@ -247,6 +247,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   BOOL _trainerDragging;
   BOOL _trainerMoved;
   UIView* _trainerPanel;
+  UILabel* _trainerTitleLabel;
   UILabel* _trainerStatusLabel;
   UIButton* _godModeButton;
   UIButton* _healButton;
@@ -310,17 +311,19 @@ extern "C" int GtaivTrainerTakeCommand() {
     [self addSubview:_editToggle];
 
     _trainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_trainerButton setTitle:@"TR" forState:UIControlStateNormal];
-    _trainerButton.titleLabel.font = [UIFont fontWithName:@"Didot-Bold" size:15] ?: [UIFont boldSystemFontOfSize:19];
-    [_trainerButton setTitleColor:[UIColor colorWithRed:1.0 green:0.78 blue:0.30 alpha:0.98] forState:UIControlStateNormal];
-    _trainerButton.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.30];
-    _trainerButton.layer.cornerRadius = 18;
+    [_trainerButton setTitle:@"IV" forState:UIControlStateNormal];
+    _trainerButton.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightHeavy];
+    _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+    [_trainerButton setTitleColor:[UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1.0] forState:UIControlStateNormal];
+    _trainerButton.backgroundColor = [UIColor colorWithRed:0.055 green:0.063 blue:0.075 alpha:0.94];
+    _trainerButton.layer.cornerRadius = 12;
     _trainerButton.layer.borderWidth = 1.0;
-    _trainerButton.layer.borderColor = [UIColor colorWithRed:0.82 green:0.62 blue:0.30 alpha:0.62].CGColor;
-    _trainerButton.layer.shadowOpacity = 0.0;
-    _trainerButton.layer.shadowRadius = 0.0;
-    _trainerButton.layer.shadowOffset = CGSizeZero;
-    _trainerButton.alpha = 0.76;
+    _trainerButton.layer.borderColor = [UIColor colorWithRed:0.72 green:0.62 blue:0.43 alpha:0.52].CGColor;
+    _trainerButton.layer.shadowColor = UIColor.blackColor.CGColor;
+    _trainerButton.layer.shadowOpacity = 0.28;
+    _trainerButton.layer.shadowRadius = 10;
+    _trainerButton.layer.shadowOffset = CGSizeMake(0, 3);
+    _trainerButton.alpha = 0.94;
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
@@ -332,10 +335,25 @@ extern "C" int GtaivTrainerTakeCommand() {
     _trainerPanel = [UIScrollView new];
     ((UIScrollView*)_trainerPanel).alwaysBounceVertical = YES;
     ((UIScrollView*)_trainerPanel).showsVerticalScrollIndicator = YES;
-    _trainerPanel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
-    _trainerPanel.layer.cornerRadius = 10;
+    _trainerPanel.backgroundColor = [UIColor colorWithRed:0.035 green:0.043 blue:0.055 alpha:0.97];
+    _trainerPanel.layer.cornerRadius = 15;
+    _trainerPanel.layer.borderWidth = 1.0;
+    _trainerPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.13].CGColor;
+    _trainerPanel.layer.shadowColor = UIColor.blackColor.CGColor;
+    _trainerPanel.layer.shadowOpacity = 0.42;
+    _trainerPanel.layer.shadowRadius = 20;
+    _trainerPanel.layer.shadowOffset = CGSizeMake(0, 8);
+    _trainerPanel.clipsToBounds = NO;
     _trainerPanel.hidden = YES;
     [self addSubview:_trainerPanel];
+
+    _trainerTitleLabel = [UILabel new];
+    _trainerTitleLabel.text = @"GTA IV  /  TRAINER";
+    _trainerTitleLabel.textColor = [UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1.0];
+    _trainerTitleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+    _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
+    _trainerTitleLabel.backgroundColor = UIColor.clearColor;
+    [_trainerPanel addSubview:_trainerTitleLabel];
 
     _trainerStatusLabel = [UILabel new];
     _trainerStatusLabel.text = @"Выберите функцию";
@@ -484,6 +502,23 @@ extern "C" int GtaivTrainerTakeCommand() {
     [_advancedTrainerButton addTarget:self action:@selector(showAdvancedTrainerMenu) forControlEvents:UIControlEventTouchUpInside];
     [_trainerPanel addSubview:_advancedTrainerButton];
 
+    for (UIButton* button in @[_godModeButton,_healButton,_armorButton,_clearWantedButton,
+        _weaponPackButton,_repairVehicleButton,_vehiclesButton,_spawnSelectedVehicleButton,
+        _nextWeatherButton,_cycleTimeButton,_cycleWeaponButton,_refillAmmoButton,
+        _setMoneyButton,_teleportMarkerButton,_advancedTrainerButton]) {
+      button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+      button.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 10);
+      [button setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1.0]
+                   forState:UIControlStateNormal];
+      button.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
+      button.layer.cornerRadius = 9;
+      button.layer.borderWidth = 1.0;
+      button.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+      button.layer.masksToBounds = YES;
+      button.accessibilityTraits |= UIAccessibilityTraitButton;
+    }
+
 
 
     _smaller = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -549,7 +584,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  _trainerButton.frame = CGRectMake(right - 36, 12, 36, 36);
+  _trainerButton.frame = CGRectMake(right - 40, 12, 40, 40);
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -558,24 +593,28 @@ extern "C" int GtaivTrainerTakeCommand() {
         std::clamp<CGFloat>(cx, 18, std::max<CGFloat>(18, width - 18)),
         std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
   }
-  _trainerPanel.frame = CGRectMake(right - 204, 68, 192, std::max<CGFloat>(120, self.bounds.size.height - 80));
-  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(192, 776);
-  _trainerStatusLabel.frame = CGRectMake(8, 6, 176, 28);
-  _godModeButton.frame = CGRectMake(8, 40, 176, 38);
-  _healButton.frame = CGRectMake(8, 86, 176, 38);
-  _armorButton.frame = CGRectMake(8, 132, 176, 38);
-  _clearWantedButton.frame = CGRectMake(8, 178, 176, 38);
-  _weaponPackButton.frame = CGRectMake(8, 224, 176, 38);
-  _repairVehicleButton.frame = CGRectMake(8, 270, 176, 38);
-  _vehiclesButton.frame = CGRectMake(8, 316, 176, 38);
-  _spawnSelectedVehicleButton.frame = CGRectMake(8, 362, 176, 38);
-  _nextWeatherButton.frame = CGRectMake(8, 408, 176, 38);
-  _cycleTimeButton.frame = CGRectMake(8, 454, 176, 38);
-  _cycleWeaponButton.frame = CGRectMake(8, 500, 176, 38);
-  _refillAmmoButton.frame = CGRectMake(8, 546, 176, 38);
-  _setMoneyButton.frame = CGRectMake(8, 592, 176, 38);
-  _teleportMarkerButton.frame = CGRectMake(8, 638, 176, 38);
-  _advancedTrainerButton.frame = CGRectMake(8, 684, 176, 38);
+  const CGFloat panelWidth = std::min<CGFloat>(260, std::max<CGFloat>(220, width - 24));
+  _trainerPanel.frame = CGRectMake(std::max<CGFloat>(12, right - panelWidth - 8), 60,
+      panelWidth, std::max<CGFloat>(120, self.bounds.size.height - 72));
+  ((UIScrollView*)_trainerPanel).contentSize = CGSizeMake(panelWidth, 772);
+  const CGFloat innerWidth = panelWidth - 24;
+  _trainerTitleLabel.frame = CGRectMake(12, 10, innerWidth, 20);
+  _trainerStatusLabel.frame = CGRectMake(12, 34, innerWidth, 26);
+  _godModeButton.frame = CGRectMake(12, 72, innerWidth, 40);
+  _healButton.frame = CGRectMake(12, 118, innerWidth, 40);
+  _armorButton.frame = CGRectMake(12, 164, innerWidth, 40);
+  _clearWantedButton.frame = CGRectMake(12, 210, innerWidth, 40);
+  _weaponPackButton.frame = CGRectMake(12, 256, innerWidth, 40);
+  _repairVehicleButton.frame = CGRectMake(12, 302, innerWidth, 40);
+  _vehiclesButton.frame = CGRectMake(12, 348, innerWidth, 40);
+  _spawnSelectedVehicleButton.frame = CGRectMake(12, 394, innerWidth, 40);
+  _nextWeatherButton.frame = CGRectMake(12, 440, innerWidth, 40);
+  _cycleTimeButton.frame = CGRectMake(12, 486, innerWidth, 40);
+  _cycleWeaponButton.frame = CGRectMake(12, 532, innerWidth, 40);
+  _refillAmmoButton.frame = CGRectMake(12, 578, innerWidth, 40);
+  _setMoneyButton.frame = CGRectMake(12, 624, innerWidth, 40);
+  _teleportMarkerButton.frame = CGRectMake(12, 670, innerWidth, 40);
+  _advancedTrainerButton.frame = CGRectMake(12, 716, innerWidth, 40);
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i=0; i<tools.count; ++i)
