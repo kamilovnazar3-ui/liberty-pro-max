@@ -576,21 +576,34 @@ void TrainerFrame(Ctx& c) {
       const uint32_t component = clothingComponents[unsigned(command - 50)];
       const uint32_t drawableCount =
           Native(c, base, GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS, {playerChar, component});
-      if (drawableCount > 0 && drawableCount <= 128) {
+      if (drawableCount > 0 && drawableCount <= 16) {
         const uint32_t currentDrawable =
             Native(c, base, GET_CHAR_DRAWABLE_VARIATION, {playerChar, component});
-        const uint32_t nextDrawable = (currentDrawable + 1u) % drawableCount;
-        const uint32_t textureCount =
-            Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
-                   {playerChar, component, nextDrawable});
-        uint32_t texture =
-            Native(c, base, GET_CHAR_TEXTURE_VARIATION, {playerChar, component});
-        if (!textureCount || texture >= textureCount) texture = 0;
-        Native(c, base, SET_CHAR_COMPONENT_VARIATION,
-               {playerChar, component, nextDrawable, texture});
-        WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u\n",
-              component, nextDrawable, drawableCount, texture, textureCount);
-      } else {
+        uint32_t nextDrawable = currentDrawable;
+        uint32_t textureCount = 0;
+        // Drawable indices can contain gaps; probe the documented 0..15 range.
+        for (uint32_t offset = 1; offset <= 16; ++offset) {
+          const uint32_t candidate = (currentDrawable + offset) % 16u;
+          const uint32_t candidateTextures =
+              Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
+                     {playerChar, component, candidate});
+          if (candidateTextures) {
+            nextDrawable = candidate;
+            textureCount = candidateTextures;
+            break;
+          }
+        }
+        if (textureCount) {
+          uint32_t texture =
+              Native(c, base, GET_CHAR_TEXTURE_VARIATION, {playerChar, component});
+          if (texture >= textureCount) texture = 0;
+          Native(c, base, SET_CHAR_COMPONENT_VARIATION,
+                 {playerChar, component, nextDrawable, texture});
+          WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u\n",
+                component, nextDrawable, drawableCount, texture, textureCount);
+        } else {
+          WarnF("gtaiv: trainer: no valid drawable found for Niko component %u\n", component);
+        }      } else {
         WarnF("gtaiv: trainer: Niko component %u has no drawable variations\n", component);
       }
     } else if (command == 55 || command == 56) {
