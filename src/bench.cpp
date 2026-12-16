@@ -470,7 +470,7 @@ void TrainerFrame(Ctx& c) {
         const float py = Float(Rd32(base + kOut + 4));
         const float pz = Float(Rd32(base + kOut + 8));
         const bool foundNearby = (Native(c, base, GET_CLOSEST_CHAR,
-               {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 1u, 1u, base + kOut + 12}) & 0xFFu) != 0;
+               {Bits(px), Bits(py), Bits(pz), Bits(12.0f), 1u, 0u, base + kOut + 12}) & 0xFFu) != 0;
         const uint32_t nearby = foundNearby ? Rd32(base + kOut + 12) : 0u;
         if (nearby && nearby != playerChar) {
           if (command == 31) Native(c, base, SET_CHAR_HEALTH, {nearby, 0u});
