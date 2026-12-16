@@ -105,7 +105,7 @@ enum : uint32_t {
   SET_PLAYER_FAST_RELOAD = 0x29B53DFF,
   ALTER_WANTED_LEVEL_NO_DROP = 0x5F3B6079,
   APPLY_WANTED_LEVEL_CHANGE_NOW = 0x705A6ED9,
-  GET_CURRENT_CHAR_WEAPON = 0x3B1A2C0D,
+  GET_CURRENT_CHAR_WEAPON = 0x5AB8289F,
 };
 
 uint32_t Bits(float f) {
@@ -463,7 +463,6 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 37) {
       infiniteAmmo = !infiniteAmmo;
       ammoRefillFrames = 0;
-    }
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
       // the destination and probe ground height across subsequent game frames.
