@@ -601,7 +601,7 @@ void TrainerFrame(Ctx& c) {
       const uint32_t nextProp = currentProp < 0 || currentProp >= 7
           ? 0u : static_cast<uint32_t>(currentProp + 1);
       Native(c, base, SET_CHAR_PROP_INDEX, {playerChar, position, nextProp});
-      WarnF("gtaiv: trainer: Niko prop position %u -> %u\\n", position, nextProp);
+      WarnF("gtaiv: trainer: Niko prop position %u -> %u\n", position, nextProp);
     } else if (command == 57 || command == 58) {
       const uint32_t position = command == 57 ? 0u : 1u;
       Native(c, base, CLEAR_CHAR_PROP, {playerChar, position});
@@ -625,7 +625,7 @@ void TrainerFrame(Ctx& c) {
       }
       for (unsigned i = 0; i < 2; ++i)
         ::GtaivTrainerSaveSetting(110 + int(i), savedOutfitProps[i]);
-      WarnF("gtaiv: trainer: Niko outfit saved\\n");
+      WarnF("gtaiv: trainer: Niko outfit saved\n");
     } else if (command == 60) {
       if (savedOutfitValid) {
         constexpr uint32_t outfitComponents[] = {1u, 2u, 5u, 6u, 7u};
@@ -639,9 +639,9 @@ void TrainerFrame(Ctx& c) {
           else
             Native(c, base, CLEAR_CHAR_PROP, {playerChar, i});
         }
-        WarnF("gtaiv: trainer: saved Niko outfit restored\\n");
+        WarnF("gtaiv: trainer: saved Niko outfit restored\n");
       } else {
-        WarnF("gtaiv: trainer: no saved Niko outfit\\n");
+        WarnF("gtaiv: trainer: no saved Niko outfit\n");
       }
     } else if (command == 13 && !teleportPending) {
       // GTA IV's waypoint is BLIP_WAYPOINT (8). Read it once, then stream
