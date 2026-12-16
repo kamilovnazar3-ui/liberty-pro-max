@@ -864,7 +864,7 @@ extern "C" int GtaivTrainerTakeCommand() {
     @[@"Save current position", @29],
     @[@"Restore saved position", @30],
     @[@"Kill nearest pedestrian", @31],
-    @[@"Freeze nearest pedestrian", @32],
+    @[@"Freeze / unfreeze nearest pedestrian", @32],
     @[@"Repair and restore vehicle", @33],
     @[@"Fast reload", @34],
     @[@"Super jump", @35],
