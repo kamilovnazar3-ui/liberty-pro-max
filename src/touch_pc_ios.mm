@@ -153,7 +153,7 @@ NSString* PresetKey(int context) {
 }
 }
 
-@interface GtaivTrainerControlPicker : UITableViewController <UISearchResultsUpdating>
+@interface GtaivPCControlPicker : UITableViewController <UISearchResultsUpdating>
 @property(nonatomic,copy) NSArray<NSString*>* itemTitles;
 @property(nonatomic,strong) NSArray<NSNumber*>* visibleItems;
 @property(nonatomic,strong) UISearchController* searchController;
@@ -161,7 +161,7 @@ NSString* PresetKey(int context) {
 - (instancetype)initWithTitles:(NSArray<NSString*>*)titles;
 @end
 
-@implementation GtaivTrainerControlPicker
+@implementation GtaivPCControlPicker
 - (instancetype)initWithTitles:(NSArray<NSString*>*)titles {
   if ((self=[super initWithStyle:UITableViewStylePlain])) {
     _itemTitles=[titles copy];
@@ -429,7 +429,7 @@ NSString* PresetKey(int context) {
   NSMutableArray<NSString*>* titles=[NSMutableArray arrayWithCapacity:Catalog().size()];
   for(const Def& item:Catalog())
     [titles addObject:[NSString stringWithUTF8String:item.label.c_str()] ?: @"Control"];
-  GtaivTrainerControlPicker* picker=[[GtaivTrainerControlPicker alloc]initWithTitles:titles];
+  GtaivPCControlPicker* picker=[[GtaivPCControlPicker alloc]initWithTitles:titles];
   picker.selectionHandler=^(NSInteger index){
     if(index<0 || index>=(NSInteger)Catalog().size())return;
     Def copy=Catalog()[(NSUInteger)index]; copy.x=.78; copy.y=.72;

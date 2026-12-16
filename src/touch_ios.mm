@@ -203,7 +203,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   return command;
 }
 
-@interface GtaivTrainerControlPicker : UITableViewController <UISearchResultsUpdating>
+@interface GtaivPadControlPicker : UITableViewController <UISearchResultsUpdating>
 @property(nonatomic,copy) NSArray<NSString*>* itemTitles;
 @property(nonatomic,strong) NSArray<NSNumber*>* visibleItems;
 @property(nonatomic,strong) UISearchController* searchController;
@@ -211,7 +211,7 @@ extern "C" int GtaivTrainerTakeCommand() {
 - (instancetype)initWithTitles:(NSArray<NSString*>*)titles;
 @end
 
-@implementation GtaivTrainerControlPicker
+@implementation GtaivPadControlPicker
 - (instancetype)initWithTitles:(NSArray<NSString*>*)titles {
   if ((self=[super initWithStyle:UITableViewStylePlain])) {
     _itemTitles=[titles copy];
@@ -1296,7 +1296,7 @@ extern "C" int GtaivTrainerTakeCommand() {
   NSMutableArray<NSString*>* titles=[NSMutableArray arrayWithCapacity:catalog.size()];
   for(const Def& item:catalog)
     [titles addObject:[NSString stringWithUTF8String:item.label.c_str()] ?: @"Control"];
-  GtaivTrainerControlPicker* picker=[[GtaivTrainerControlPicker alloc]initWithTitles:titles];
+  GtaivPadControlPicker* picker=[[GtaivPadControlPicker alloc]initWithTitles:titles];
   picker.selectionHandler=^(NSInteger index){ [self addControlFromCatalog:index]; };
   UINavigationController* navigation=[[UINavigationController alloc]initWithRootViewController:picker];
   navigation.modalPresentationStyle=UIModalPresentationPageSheet;
