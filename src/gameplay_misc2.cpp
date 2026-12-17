@@ -228,15 +228,40 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
 // GET_FRAME_TIME native. This keeps every guest call on the game's own
 // script thread; the iOS/UI threads never touch guest state.
 void ApplyTrainer(Ctx& c) {
-  static const bool godmode = OptionOn("GTAIV_TRAINER_GODMODE", false);
-  static const bool auto_heal = OptionOn("GTAIV_TRAINER_AUTO_HEAL", false);
-  if (!godmode && !auto_heal) return;
+  // UIKit only enqueues integer commands. Consume them here, on the game's
+  // script thread, and keep persistent effects in this runtime state.
+  static bool godmode = OptionOn("GTAIV_TRAINER_GODMODE", false);
+  static bool auto_heal = OptionOn("GTAIV_TRAINER_AUTO_HEAL", false);
 
   // GET_FRAME_TIME can be requested by several scripts in one frame.
   static std::atomic<uint32_t> last_frame{~0u};
   constexpr uint32_t kFrameCounter = 0x010FCC30;
   const uint32_t frame = Rd32(kFrameCounter);
   if (last_frame.exchange(frame, std::memory_order_relaxed) == frame) return;
+
+  // The queue is single-producer (UIKit) / single-consumer (this game tick).
+  while (const int command = GtaivTrainerTakeCommand()) {
+    switch (command) {
+      case 1: godmode = !godmode; break;
+      case 20: auto_heal = !auto_heal; break;
+      case 2: {
+        const uint32_t saved_esp = c.esp;
+        c.esp -= natives::kSize;
+        {
+          KeepRegs keep(c);
+          trainer::Player player(c, c.esp);
+          player.Restore(0, 250);
+        }
+        c.esp = saved_esp;
+        break;
+      }
+      default:
+        // Commands without a verified native implementation are ignored
+        // rather than being presented as working cheats.
+        break;
+    }
+  }
+  if (!godmode && !auto_heal) return;
 
   const uint32_t saved_esp = c.esp;
   c.esp -= natives::kSize;
@@ -248,6 +273,10 @@ void ApplyTrainer(Ctx& c) {
       if (godmode) {
         player.SetInvincible(ped, true);
         player.SetProofs(ped, true, true, true, true, true);
+      } else {
+        // Explicitly clear proofs when god mode is switched off.
+        player.SetInvincible(ped, false);
+        player.SetProofs(ped, false, false, false, false, false);
       }
       if (auto_heal) {
         int32_t health = 0;
