@@ -83,6 +83,8 @@ NSInteger FrameLimitStoredValue(NSInteger segment) {
 }
 
 NSString* const kInterfaceLanguageKey = @"LauncherInterfaceLanguage";
+NSString* const kTrainerGodModeKey = @"TrainerGodMode";
+NSString* const kTrainerAutoHealKey = @"TrainerAutoHeal";
 void PresentIosModsManager(UIViewController* presenter);
 
 NSString* InterfaceLanguageCode(NSUserDefaults* defaults) {
@@ -111,42 +113,42 @@ NSArray<NSString*>* InterfaceLanguageTitles(NSUserDefaults* defaults) {
 }
 NSString* UiText(NSString* key, NSUserDefaults* defaults) {
   NSDictionary* en = @{
-    @"Same as the system": @"Same as the system", @"Game": @"Game", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
+    @"Same as the system": @"Same as the system", @"Game": @"Game", @"Trainer": @"Trainer", @"God mode": @"God mode", @"Auto-heal": @"Auto-heal", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Game language", @"Interface language": @"Interface language",
     @"Graphics": @"Graphics", @"Resolution": @"Resolution",
     @"Anti-aliasing": @"Anti-aliasing", @"Frame limit": @"Frame limit",
     @"Off": @"Off", @"Unlimited": @"Unlimited", @"Play": @"Play"
   };
   NSDictionary* fr = @{
-    @"Same as the system": @"Comme le système", @"Game": @"Jeu", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
+    @"Same as the system": @"Comme le système", @"Game": @"Jeu", @"Trainer": @"Entraîneur", @"God mode": @"Invincibilité", @"Auto-heal": @"Soins automatiques", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Langue du jeu", @"Interface language": @"Langue de l’interface",
     @"Graphics": @"Graphismes", @"Resolution": @"Résolution",
     @"Anti-aliasing": @"Anticrénelage", @"Frame limit": @"Limite d’images/s",
     @"Off": @"Désactivé", @"Unlimited": @"Illimité", @"Play": @"Jouer"
   };
   NSDictionary* de = @{
-    @"Same as the system": @"Wie das System", @"Game": @"Spiel", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
+    @"Same as the system": @"Wie das System", @"Game": @"Spiel", @"Trainer": @"Trainer", @"God mode": @"Unverwundbarkeit", @"Auto-heal": @"Automatische Heilung", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Spielsprache", @"Interface language": @"Oberflächensprache",
     @"Graphics": @"Grafik", @"Resolution": @"Auflösung",
     @"Anti-aliasing": @"Kantenglättung", @"Frame limit": @"FPS-Limit",
     @"Off": @"Aus", @"Unlimited": @"Unbegrenzt", @"Play": @"Spielen"
   };
   NSDictionary* it = @{
-    @"Same as the system": @"Come il sistema", @"Game": @"Gioco", @"Mods": @"Mod", @"Manage Mods": @"Manage Mods",
+    @"Same as the system": @"Come il sistema", @"Game": @"Gioco", @"Trainer": @"Trainer", @"God mode": @"Invincibilità", @"Auto-heal": @"Cura automatica", @"Mods": @"Mod", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Lingua del gioco", @"Interface language": @"Lingua dell’interfaccia",
     @"Graphics": @"Grafica", @"Resolution": @"Risoluzione",
     @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Limite FPS",
     @"Off": @"Disattivato", @"Unlimited": @"Illimitato", @"Play": @"Gioca"
   };
   NSDictionary* es = @{
-    @"Same as the system": @"Como el sistema", @"Game": @"Juego", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
+    @"Same as the system": @"Como el sistema", @"Game": @"Juego", @"Trainer": @"Entrenador", @"God mode": @"Invencibilidad", @"Auto-heal": @"Curación automática", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Idioma del juego", @"Interface language": @"Idioma de la interfaz",
     @"Graphics": @"Gráficos", @"Resolution": @"Resolución",
     @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Límite de FPS",
     @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
   };
   NSDictionary* ru = @{
-    @"Same as the system": @"Как в системе", @"Game": @"Игра", @"Mods": @"Моды", @"Manage Mods": @"Управление модами",
+    @"Same as the system": @"Как в системе", @"Game": @"Игра", @"Trainer": @"Трейнер", @"God mode": @"Бессмертие", @"Auto-heal": @"Авто-лечение", @"Mods": @"Моды", @"Manage Mods": @"Управление модами",
     @"Game language": @"Язык игры", @"Interface language": @"Язык интерфейса",
     @"Graphics": @"Графика", @"Resolution": @"Разрешение",
     @"Anti-aliasing": @"Сглаживание", @"Frame limit": @"Ограничение FPS",
@@ -210,7 +212,7 @@ bool g_play = false;
 }
 
 // (kShaders is not shown: FixShown.)
-typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kModsSection, kExtrasSection, kFixesSection, kSectionCount, kShaders };
+typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kModsSection, kExtrasSection, kFixesSection, kSectionCount, kShaders };
 
 - (instancetype)init {
   if ((self = [super init])) _d = NSUserDefaults.standardUserDefaults;
@@ -289,12 +291,13 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kModsSection, kExtras
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)t {
   // The other sections remain implemented and their settings are preserved,
   // but are deliberately hidden from this simplified launcher.
-  return 3;
+  return 4;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s {
   if (s == kGame) return UiText(@"Game", _d);
   if (s == kGraphics) return UiText(@"Graphics", _d);
+  if (s == kTrainerSection) return UiText(@"Trainer", _d);
   if (s == kModsSection) return UiText(@"Mods", _d);
   return nil;
 }
@@ -325,6 +328,7 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
   if (s == kGame) return GameRows(_d).count;
   if (s == kGraphics) return GraphicsRows(_d).count;
+  if (s == kTrainerSection) return 2;
   if (s == kModsSection) return 1;
   return 0;
 }
@@ -351,6 +355,18 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   cell.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
   cell.textLabel.numberOfLines = 0;
   if (ip.section == kModsSection) { cell.textLabel.text = UiText(@"Manage Mods", _d); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.selectionStyle = UITableViewCellSelectionStyleDefault; return cell; }
+  if (ip.section == kTrainerSection) {
+    NSString* keys[] = { kTrainerGodModeKey, kTrainerAutoHealKey };
+    NSString* titles[] = { @"God mode", @"Auto-heal" };
+    key = keys[ip.row];
+    cell.textLabel.text = UiText(titles[ip.row], _d);
+    UISwitch* sw = [UISwitch new];
+    sw.on = [_d boolForKey:key];
+    sw.accessibilityIdentifier = key;
+    [sw addTarget:self action:@selector(switched:) forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = sw;
+    return cell;
+  }
   if (ip.section == kExtrasSection && ip.row == ExtraCount()) {
     cell.textLabel.text = @"Achievements";
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -781,6 +797,8 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
     window.rootViewController = nil;
 
     ApplyOptions(d);
+    setenv("GTAIV_TRAINER_GODMODE", [d boolForKey:kTrainerGodModeKey] ? "1" : "0", 1);
+    setenv("GTAIV_TRAINER_AUTO_HEAL", [d boolForKey:kTrainerAutoHealKey] ? "1" : "0", 1);
     ApplyLauncherLanguage(d);
     ApplyLauncherHud(d);
     // The Mac's vsync choice does not apply: here the flag only makes a
