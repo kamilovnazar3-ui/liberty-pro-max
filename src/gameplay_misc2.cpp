@@ -29,7 +29,7 @@
 #include "runtime/runtime.h"
 #include "trainer_natives.h"
 
-extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
+extern "C" int GtaivTrainerTakeCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
 
 namespace recomp::gen {
 
@@ -243,7 +243,9 @@ void ApplyTrainer(Ctx& c) {
   if (last_frame.exchange(frame, std::memory_order_relaxed) == frame) return;
 
   // The queue is single-producer (UIKit) / single-consumer (this game tick).
-  while (const int command = GtaivTrainerTakeCommand()) {
+  while (GtaivTrainerTakeCommand) {
+    const int command = GtaivTrainerTakeCommand();
+    if (!command) break;
     switch (command) {
       case 1: godmode = !godmode; clear_godmode_pending = !godmode; break;
       case 20: auto_heal = !auto_heal; break;
