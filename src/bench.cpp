@@ -171,8 +171,6 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
-  static bool sultanRequestPending = false;
-  static unsigned sultanRequestDelayFrames = 0;
   static unsigned sultanLoadFrames = 0;
   static bool teleportPending = false;
   static float teleportX = 0.0f, teleportY = 0.0f;
@@ -342,7 +340,7 @@ void TrainerFrame(Ctx& c) {
   const bool spawnSelectedVehicle = queuedCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !sultanModelPending && !sultanRequestPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
+  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
@@ -379,7 +377,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
-    } else if (command == 15 && !sultanModelPending && !sultanRequestPending) {
+    } else if (command == 15 && !sultanModelPending) {
       constexpr unsigned vehicleCount = sizeof(trainerVehicles) / sizeof(trainerVehicles[0]);
       if (requestedVehicleIndex >= vehicleCount) {
         WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
@@ -394,11 +392,14 @@ void TrainerFrame(Ctx& c) {
           WarnF("gtaiv: trainer: rejected vehicle model %08X (inImage=%u car=%u bike=%u)\n",
                 pendingVehicleModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u);
         } else {
-          WarnF("gtaiv: trainer: validated vehicle %u model %08X; deferring model request\n",
+          WarnF("gtaiv: trainer: validated vehicle %u model %08X; requesting model on the same game frame\n",
                 selectedVehicleIndex, pendingVehicleModel);
-          sultanRequestPending = true;
-          sultanRequestDelayFrames = 1;
+          // Keep the request in the same live game-thread context as model validation.
+          // The previous one-frame deferred path crashed inside the game's streaming handler.
+          Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+          sultanModelPending = true;
           sultanLoadFrames = 0;
+          requestedModelThisFrame = true;
         }
       }
     } else if (command == 8) {
@@ -823,29 +824,6 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_MAX_AMMO_IN_CLIP, {playerChar, currentWeapon, base + kOut + 4});
       const uint32_t clipCapacity = Rd32(base + kOut + 4);
       if (clipCapacity) Native(c, base, SET_AMMO_IN_CLIP, {playerChar, currentWeapon, clipCapacity});
-    }
-  }
-
-  // Request the model on the following game frame, away from the UI command's
-  // native-call sequence. Log the resolved handler so a failure is diagnosable.
-  if (sultanRequestPending && playerChar) {
-    if (sultanRequestDelayFrames) {
-      --sultanRequestDelayFrames;
-    } else {
-      const gaddr requestHandler = natives::Find(c, REQUEST_MODEL);
-      WarnF("gtaiv: trainer: REQUEST_MODEL handler=%08X base=%08X ctx=%08X args=%08X model=%08X\n",
-            uint32_t(requestHandler), base, base, base + natives::kArgs, pendingVehicleModel);
-      if (requestHandler) {
-        natives::Call(c, base, requestHandler, {pendingVehicleModel});
-        WarnF("gtaiv: trainer: REQUEST_MODEL returned for model %08X\n", pendingVehicleModel);
-        sultanModelPending = true;
-        sultanLoadFrames = 0;
-        requestedModelThisFrame = true;
-      } else {
-        WarnF("gtaiv: trainer: REQUEST_MODEL native was not found; spawn cancelled\n");
-      }
-      sultanRequestPending = false;
-      sultanRequestDelayFrames = 0;
     }
   }
 
