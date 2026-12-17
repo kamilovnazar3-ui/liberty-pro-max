@@ -55,7 +55,6 @@ class Scheduler {
   bool enabled_ = false;
 };
 
-}  // namespace gtaiv::chaos
 using EffectCallback = std::function<void()>;
 
 struct Handler {
@@ -79,4 +78,4 @@ class Runtime {
   std::vector<Handler> handlers_;
 };
 
-
+}  // namespace gtaiv::chaos
