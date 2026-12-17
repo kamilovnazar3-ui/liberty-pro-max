@@ -39,7 +39,7 @@ concurrency:
 jobs:
   build:
     # Apple Silicon runner; the iOS build uses the host's shader tools and LLVM.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 360
     env:
       CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image') && 'pc-touch' || 'gamepad') }}
@@ -54,7 +54,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
+          # MetalFX denoiser APIs used by x86recomp require the Xcode 26 SDK.
+          XCODE_26="$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' | sort -V | tail -n 1)"
+          if [[ -n "$XCODE_26" ]]; then
+            sudo xcode-select -s "$XCODE_26/Contents/Developer"
+          fi
           xcode-select -p
+          XCODE_VERSION="$(xcodebuild -version | awk '/Xcode/ {print $2; exit}')"
+          if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
+            echo "::error::Xcode 26 or newer is required for the MetalFX denoiser APIs; found Xcode $XCODE_VERSION."
+            exit 1
+          fi
           xcrun --sdk iphoneos --show-sdk-version
           brew install cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python
 
