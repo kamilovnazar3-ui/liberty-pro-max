@@ -87,4 +87,43 @@ std::optional<Event> Scheduler::Tick(uint64_t now_ms) {
   return std::nullopt;
 }
 
+bool Runtime::Configure(std::vector<Handler> handlers) {
+  std::vector<Effect> effects;
+  effects.reserve(handlers.size());
+  for (const Handler& handler : handlers) {
+    if (!handler.start || !handler.stop) return false;
+    effects.push_back(handler.effect);
+  }
+  if (!scheduler_.Configure(std::move(effects))) return false;
+  handlers_ = std::move(handlers);
+  return true;
+}
+
+void Runtime::Enable(uint64_t now_ms) {
+  scheduler_.Enable(now_ms);
+}
+
+void Runtime::Disable() {
+  if (const auto active = scheduler_.active_effect()) {
+    for (const Handler& handler : handlers_) {
+      if (handler.effect.id == *active) {
+        handler.stop();
+        break;
+      }
+    }
+  }
+  scheduler_.Disable();
+}
+
+void Runtime::Tick(uint64_t now_ms) {
+  const auto event = scheduler_.Tick(now_ms);
+  if (!event) return;
+  for (const Handler& handler : handlers_) {
+    if (handler.effect.id != event->effect_id) continue;
+    if (event->type == EventType::Started) handler.start();
+    else handler.stop();
+    return;
+  }
+}
+
 }  // namespace gtaiv::chaos
