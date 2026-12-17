@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <vector>
@@ -55,3 +56,27 @@ class Scheduler {
 };
 
 }  // namespace gtaiv::chaos
+using EffectCallback = std::function<void()>;
+
+struct Handler {
+  Effect effect;
+  EffectCallback start;
+  EffectCallback stop;
+};
+
+class Runtime {
+ public:
+  bool Configure(std::vector<Handler> handlers);
+  void Enable(uint64_t now_ms);
+  void Disable();
+  void Tick(uint64_t now_ms);
+  bool enabled() const { return scheduler_.enabled(); }
+  std::optional<uint32_t> active_effect() const { return scheduler_.active_effect(); }
+  void SetInterval(uint32_t min_ms, uint32_t max_ms) { scheduler_.SetInterval(min_ms, max_ms); }
+
+ private:
+  Scheduler scheduler_;
+  std::vector<Handler> handlers_;
+};
+
+
