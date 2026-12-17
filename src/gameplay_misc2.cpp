@@ -28,6 +28,8 @@
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
 #include "trainer_natives.h"
+#include "trainer_vehicle_natives.h"
+#include "trainer_vehicles.h"
 
 extern "C" int GtaivTrainerTakeCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
 
@@ -235,6 +237,7 @@ void ApplyTrainer(Ctx& c) {
   static bool godmode = OptionOn("GTAIV_TRAINER_GODMODE", false);
   static bool auto_heal = OptionOn("GTAIV_TRAINER_AUTO_HEAL", false);
   static bool clear_godmode_pending = false;
+  static trainer::VehicleSpawner vehicle_spawner;
 
   // GET_FRAME_TIME can be requested by several scripts in one frame.
   static std::atomic<uint32_t> last_frame{~0u};
@@ -261,12 +264,20 @@ void ApplyTrainer(Ctx& c) {
         break;
       }
       default:
-        // Commands without a verified native implementation are ignored
-        // rather than being presented as working cheats.
+        if (command >= trainer::kVehicleSpawnCommandBase &&
+            command < trainer::kVehicleSpawnCommandBase +
+                          static_cast<int>(trainer::kVehicleModelCount)) {
+          const size_t index = static_cast<size_t>(
+              command - trainer::kVehicleSpawnCommandBase);
+          vehicle_spawner.Start(trainer::kVehicleModels[index].model_hash, frame);
+        }
+        // Other commands stay inert until their native sequences are wired;
+        // never pretend a queued UI tap has already changed the game.
         break;
     }
   }
-  if (!godmode && !auto_heal && !clear_godmode_pending) return;
+  if (!godmode && !auto_heal && !clear_godmode_pending &&
+      !vehicle_spawner.Pending()) return;
 
   const uint32_t saved_esp = c.esp;
   c.esp -= natives::kSize;
@@ -291,6 +302,8 @@ void ApplyTrainer(Ctx& c) {
           player.SetHealth(ped, 250);
       }
     }
+    if (vehicle_spawner.Pending())
+      vehicle_spawner.Tick(c, c.esp, ped, frame);
   }
   c.esp = saved_esp;
 }

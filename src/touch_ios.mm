@@ -19,6 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include "trainer_vehicles.h"
+
 namespace {
 
 // PC-touch builds use this overlay only for the trainer. The keyboard/mouse
@@ -998,117 +1000,12 @@ extern "C" int GtaivTrainerTakeCommand() {
 }
 
 - (void)showVehicleCatalog {
-  static NSArray<NSString*>* vehicleNames = @[
-        @"Admiral",
-        @"Airtug",
-        @"Ambulance",
-        @"Banshee",
-        @"Benson",
-        @"Biff",
-        @"Blista",
-        @"Bobcat",
-        @"Boxville",
-        @"Buccaneer",
-        @"Burrito",
-        @"Burrito 2",
-        @"Bus",
-        @"Cabby",
-        @"Cavalcade",
-        @"Chavos",
-        @"Cognoscenti",
-        @"Comet",
-        @"Coquette",
-        @"DF8",
-        @"Dilettante",
-        @"Dukes",
-        @"E109",
-        @"Emperor",
-        @"Rusty Emperor",
-        @"Esperanto",
-        @"Faction",
-        @"FIB Car",
-        @"Feltzer",
-        @"Feroci",
-        @"Firetruck",
-        @"Flatbed",
-        @"Fortune",
-        @"Forklift",
-        @"Futo",
-        @"FXT",
-        @"Habanero",
-        @"Hakumai",
-        @"Huntley",
-        @"Infernus",
-        @"Ingot",
-        @"Intruder",
-        @"Landstalker",
-        @"Lokus",
-        @"Manana",
-        @"Marbella",
-        @"Merit",
-        @"Minivan",
-        @"Moonbeam",
-        @"Mule",
-        @"NOOSE Patrol",
-        @"Oracle",
-        @"Packer",
-        @"Patriot",
-        @"Perennial",
-        @"Peyote",
-        @"Pinnacle",
-        @"PMP 600",
-        @"Police Cruiser",
-        @"Police Patrol",
-        @"Police Patriot",
-        @"Pony",
-        @"Premier",
-        @"Presidente",
-        @"Primo",
-        @"Police Stockade",
-        @"Rancher",
-        @"Rebla",
-        @"Romero",
-        @"Roman's Taxi",
-        @"Ruiner",
-        @"Sabre",
-        @"Sabre 2",
-        @"Sabre GT",
-        @"Schafter",
-        @"Sentinel",
-        @"Speedo",
-        @"Stallion",
-        @"Steed",
-        @"Stockade",
-        @"Stratum",
-        @"Stretch",
-        @"Sultan",
-        @"Sultan RS",
-        @"Super GT",
-        @"Taxi",
-        @"Taxi 2",
-        @"Trashmaster",
-        @"Turismo",
-        @"Uranus",
-        @"Vigero",
-        @"Vigero 2",
-        @"Vincent",
-        @"Virgo",
-        @"Voodoo",
-        @"Washington",
-        @"Willard",
-        @"Yankee",
-        @"Bobber",
-        @"Faggio",
-        @"Hellfury",
-        @"NRG-900",
-        @"PCJ-600",
-        @"Sanchez",
-        @"Zombie"
-  ];
   UIAlertController* catalog = [UIAlertController alertControllerWithTitle:@"Выбор транспорта"
                                                                     message:@"Выберите модель. Затем нажмите «Создать выбранную»."
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
-  [vehicleNames enumerateObjectsUsingBlock:^(NSString* name, NSUInteger index, BOOL* stop) {
+  for (NSUInteger index = 0; index < recomp::gen::trainer::kVehicleModelCount; ++index) {
+    NSString* name = [NSString stringWithUTF8String:
+        recomp::gen::trainer::kVehicleModels[index].label];
     UIAlertAction* action = [UIAlertAction actionWithTitle:name
                                                      style:UIAlertActionStyleDefault
                                                    handler:^(__unused UIAlertAction* selected) {
@@ -1120,7 +1017,7 @@ extern "C" int GtaivTrainerTakeCommand() {
       self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
     }];
     [catalog addAction:action];
-  }];
+  }
   [catalog addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
   UIResponder* responder = self;
   UIViewController* presenter = nil;
