@@ -2,7 +2,6 @@
 
 #include <cassert>
 #include <vector>
-#include <vector>
 
 using namespace gtaiv::chaos;
 
