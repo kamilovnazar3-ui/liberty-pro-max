@@ -15,6 +15,7 @@
 //     as 200.
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -26,6 +27,7 @@
 #include "option.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
+#include "trainer_natives.h"
 
 namespace recomp::gen {
 
@@ -107,6 +109,8 @@ enum : uint32_t {
   PRINT_HELP = 0x71076BBA,
 };
 
+void ApplyTrainer(Ctx& c);
+
 }  // namespace
 
 // --- The climb onto the helicopter in the last mission (Out of
@@ -137,6 +141,7 @@ void f_00B51C70(Ctx& c) {
   }
   f_00B51C70_lifted(c);
   if (qte && out) WrF32(out, std::max(RdF32(out), 0.06f));
+  ApplyTrainer(c);
 }
 
 // --- Phone cheats (the ones that need nothing outside the game's data).
@@ -217,6 +222,41 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
     }
   }
   c.esp = esp;
+}
+
+// Apply optional player cheats once per game frame, from the script VM's
+// GET_FRAME_TIME native. This keeps every guest call on the game's own
+// script thread; the iOS/UI threads never touch guest state.
+void ApplyTrainer(Ctx& c) {
+  static const bool godmode = OptionOn("GTAIV_TRAINER_GODMODE", false);
+  static const bool auto_heal = OptionOn("GTAIV_TRAINER_AUTO_HEAL", false);
+  if (!godmode && !auto_heal) return;
+
+  // GET_FRAME_TIME can be requested by several scripts in one frame.
+  static std::atomic<uint32_t> last_frame{~0u};
+  constexpr uint32_t kFrameCounter = 0x010FCC30;
+  const uint32_t frame = Rd32(kFrameCounter);
+  if (last_frame.exchange(frame, std::memory_order_relaxed) == frame) return;
+
+  const uint32_t saved_esp = c.esp;
+  c.esp -= natives::kSize;
+  {
+    KeepRegs keep(c);
+    trainer::Player player(c, c.esp);
+    uint32_t ped = 0;
+    if (player.GetPed(0, &ped)) {
+      if (godmode) {
+        player.SetInvincible(ped, true);
+        player.SetProofs(ped, true, true, true, true, true);
+      }
+      if (auto_heal) {
+        int32_t health = 0;
+        if (player.GetHealth(ped, &health) && health < 250)
+          player.SetHealth(ped, 250);
+      }
+    }
+  }
+  c.esp = saved_esp;
 }
 
 }  // namespace
