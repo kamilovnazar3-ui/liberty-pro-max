@@ -11,6 +11,8 @@
 namespace recomp::gen::trainer {
 
 namespace ids {
+constexpr uint32_t kGetPlayerId = 0x62E319C6;
+constexpr uint32_t kConvertIntToPlayerIndex = 0x5996315E;
 constexpr uint32_t kGetPlayerChar = 0x511454A9;
 constexpr uint32_t kGetCharHealth = 0x4B6C2256;
 constexpr uint32_t kSetCharHealth = 0x575E2880;
@@ -27,12 +29,18 @@ class Player {
 
   bool GetPed(uint32_t player_index, uint32_t* ped) {
     if (!ped || !scratch_) return false;
-    const gaddr handler = natives::Find(context_, ids::kGetPlayerChar);
-    if (!handler) return false;
+    // Mirror the game's own script path: GET_PLAYER_ID followed by
+    // CONVERT_INT_TO_PLAYERINDEX before GET_PLAYER_CHAR.
+    const gaddr get_id = natives::Find(context_, ids::kGetPlayerId);
+    const gaddr to_index = natives::Find(context_, ids::kConvertIntToPlayerIndex);
+    const gaddr get_char = natives::Find(context_, ids::kGetPlayerChar);
+    if (!get_id || !to_index || !get_char) return false;
 
+    const uint32_t player_id = natives::Call(context_, scratch_, get_id, {});
+    const uint32_t index = natives::Call(context_, scratch_, to_index, {player_id});
     const uint32_t out = scratch_ + natives::kOut;
     Wr32(out, 0);
-    natives::Call(context_, scratch_, handler, {player_index, out});
+    natives::Call(context_, scratch_, get_char, {index == 0xFFFFFFFFu ? player_index : index, out});
     *ped = Rd32(out);
     return *ped != 0;
   }
