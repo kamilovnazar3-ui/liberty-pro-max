@@ -23,6 +23,7 @@ bool Scheduler::Configure(std::vector<Effect> effects) {
 
 void Scheduler::SetInterval(uint32_t min_ms, uint32_t max_ms) {
   if (!min_ms) min_ms = 1;
+  if (!max_ms) max_ms = 1;
   if (max_ms < min_ms) std::swap(min_ms, max_ms);
   min_interval_ms_ = min_ms;
   max_interval_ms_ = max_ms;
