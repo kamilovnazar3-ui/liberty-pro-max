@@ -29,6 +29,8 @@
 #include "runtime/runtime.h"
 #include "trainer_natives.h"
 
+extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
+
 namespace recomp::gen {
 
 void f_00B51C70_lifted(Ctx& c);
@@ -232,6 +234,7 @@ void ApplyTrainer(Ctx& c) {
   // script thread, and keep persistent effects in this runtime state.
   static bool godmode = OptionOn("GTAIV_TRAINER_GODMODE", false);
   static bool auto_heal = OptionOn("GTAIV_TRAINER_AUTO_HEAL", false);
+  static bool clear_godmode_pending = false;
 
   // GET_FRAME_TIME can be requested by several scripts in one frame.
   static std::atomic<uint32_t> last_frame{~0u};
@@ -242,7 +245,7 @@ void ApplyTrainer(Ctx& c) {
   // The queue is single-producer (UIKit) / single-consumer (this game tick).
   while (const int command = GtaivTrainerTakeCommand()) {
     switch (command) {
-      case 1: godmode = !godmode; break;
+      case 1: godmode = !godmode; clear_godmode_pending = !godmode; break;
       case 20: auto_heal = !auto_heal; break;
       case 2: {
         const uint32_t saved_esp = c.esp;
@@ -261,7 +264,7 @@ void ApplyTrainer(Ctx& c) {
         break;
     }
   }
-  if (!godmode && !auto_heal) return;
+  if (!godmode && !auto_heal && !clear_godmode_pending) return;
 
   const uint32_t saved_esp = c.esp;
   c.esp -= natives::kSize;
@@ -273,10 +276,12 @@ void ApplyTrainer(Ctx& c) {
       if (godmode) {
         player.SetInvincible(ped, true);
         player.SetProofs(ped, true, true, true, true, true);
-      } else {
-        // Explicitly clear proofs when god mode is switched off.
+      } else if (clear_godmode_pending) {
+        // Clear only on the off transition; do not overwrite unrelated
+        // protection state on every frame while another cheat is active.
         player.SetInvincible(ped, false);
         player.SetProofs(ped, false, false, false, false, false);
+        clear_godmode_pending = false;
       }
       if (auto_heal) {
         int32_t health = 0;
