@@ -354,6 +354,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   cell.selectionStyle = UITableViewCellSelectionStyleNone;
   cell.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
   cell.textLabel.numberOfLines = 0;
+  NSString* key;
   if (ip.section == kModsSection) { cell.textLabel.text = UiText(@"Manage Mods", _d); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.selectionStyle = UITableViewCellSelectionStyleDefault; return cell; }
   if (ip.section == kTrainerSection) {
     NSString* keys[] = { kTrainerGodModeKey, kTrainerAutoHealKey };
@@ -373,7 +374,6 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
   }
-  NSString* key;
   if (ip.section == kGame || ip.section == kExtrasSection || ip.section == kFixesSection) {
     if (ip.section == kGame) {
       NSArray* row = GameRows(_d)[ip.row];
