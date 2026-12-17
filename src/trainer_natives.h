@@ -12,6 +12,7 @@ namespace recomp::gen::trainer {
 
 namespace ids {
 constexpr uint32_t kGetPlayerChar = 0x511454A9;
+constexpr uint32_t kGetCharHealth = 0x4B6C2256;
 constexpr uint32_t kSetCharHealth = 0x575E2880;
 constexpr uint32_t kSetCharInvincible = 0x2A58578B;
 constexpr uint32_t kSetCharProofs = 0x76F25B4B;
@@ -34,6 +35,17 @@ class Player {
     natives::Call(context_, scratch_, handler, {player_index, out});
     *ped = Rd32(out);
     return *ped != 0;
+  }
+
+  bool GetHealth(uint32_t ped, int32_t* health) {
+    if (!ped || !health || !scratch_) return false;
+    const gaddr handler = natives::Find(context_, ids::kGetCharHealth);
+    if (!handler) return false;
+    const uint32_t out = scratch_ + natives::kOut;
+    Wr32(out, 0);
+    natives::Call(context_, scratch_, handler, {ped, out});
+    *health = static_cast<int32_t>(Rd32(out));
+    return true;
   }
 
   bool SetHealth(uint32_t ped, int32_t health) {
