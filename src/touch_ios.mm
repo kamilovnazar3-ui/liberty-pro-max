@@ -643,21 +643,56 @@ extern "C" int GtaivTrainerTakeCommand() {
       for (NSArray* entry in categoryItems[c]) {
         NSString* title = entry[0];
         NSInteger command = [entry[1] integerValue];
-        UIButton* action = [UIButton buttonWithType:UIButtonTypeSystem];
-        [action setTitle:title forState:UIControlStateNormal];
-        action.tag = command;
-        action.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-        action.titleLabel.adjustsFontSizeToFitWidth = YES;
-        action.titleLabel.minimumScaleFactor = 0.82;
-        action.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        action.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 8);
-        [action setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1] forState:UIControlStateNormal];
-        action.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
-        action.layer.cornerRadius = 9;
-        action.layer.borderWidth = 1;
-        action.layer.borderColor = [UIColor colorWithRed:0.72 green:0.62 blue:0.43 alpha:0.18].CGColor;
-        [action addTarget:self action:@selector(handleTrainerAction:) forControlEvents:UIControlEventTouchUpInside];
-        [page addSubview:action];
+        // Persistent effects use an actual iOS switch styled to match the
+        // trainer panel. One-shot actions remain push buttons.
+        const BOOL toggle = (command == 1 || command == 20 || command == 21 ||
+            command == 22 || command == 23 || command == 24 || command == 25 ||
+            command == 26 || command == 27 || command == 32 || command == 34 ||
+            command == 37 || command == 38 || command == 42 || command == 45);
+        if (toggle) {
+          UIView* row = [UIView new];
+          row.tag = command;
+          row.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
+          row.layer.cornerRadius = 9;
+          row.layer.borderWidth = 1;
+          row.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+          UILabel* label = [UILabel new];
+          label.text = title;
+          label.textColor = [UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1];
+          label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+          label.adjustsFontSizeToFitWidth = YES;
+          label.minimumScaleFactor = 0.78;
+          label.numberOfLines = 1;
+          [row addSubview:label];
+          UISwitch* toggleSwitch = [UISwitch new];
+          toggleSwitch.tag = command;
+          toggleSwitch.onTintColor = [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:1];
+          NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
+          toggleSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:stateKey];
+          [toggleSwitch addTarget:self action:@selector(handleTrainerToggle:) forControlEvents:UIControlEventValueChanged];
+          [row addSubview:toggleSwitch];
+          label.frame = CGRectMake(13, 0,  page.bounds.size.width - 92, 46);
+          toggleSwitch.frame = CGRectMake(0, 0, 51, 31);
+          toggleSwitch.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+          [row addSubview:toggleSwitch];
+          [page addSubview:row];
+        } else {
+          UIButton* action = [UIButton buttonWithType:UIButtonTypeSystem];
+          [action setTitle:title forState:UIControlStateNormal];
+          action.tag = command;
+          action.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+          action.titleLabel.adjustsFontSizeToFitWidth = YES;
+          action.titleLabel.minimumScaleFactor = 0.82;
+          action.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+          action.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 8);
+          [action setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1] forState:UIControlStateNormal];
+          action.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
+          action.layer.cornerRadius = 9;
+          action.layer.borderWidth = 1;
+          action.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+          [action addTarget:self action:@selector(handleTrainerAction:) forControlEvents:UIControlEventTouchUpInside];
+          [page addSubview:action];
+        }
       }
     }
     [_trainerPanel bringSubviewToFront:_trainerHeader];
@@ -762,9 +797,18 @@ extern "C" int GtaivTrainerTakeCommand() {
     const CGFloat cellW = std::max<CGFloat>(100, (pageW - 3 * gap) * 0.5);
     for (NSUInteger i = 0; i < page.subviews.count; ++i) {
       UIView* item = page.subviews[i];
-      if (![item isKindOfClass:[UIButton class]]) continue;
       const NSUInteger col = i % 2, row = i / 2;
-      item.frame = CGRectMake(gap + col * (cellW + gap), 14 + row * 58, cellW, 46);
+      const CGRect cell = CGRectMake(gap + col * (cellW + gap), 14 + row * 58, cellW, 46);
+      item.frame = cell;
+      if ([item isKindOfClass:[UIView class]] && item.subviews.count == 2 &&
+          [item.subviews[0] isKindOfClass:[UILabel class]] &&
+          [item.subviews[1] isKindOfClass:[UISwitch class]]) {
+        UILabel* label = (UILabel*)item.subviews[0];
+        UISwitch* toggleSwitch = (UISwitch*)item.subviews[1];
+        const CGFloat switchW = 51;
+        label.frame = CGRectMake(13, 0, std::max<CGFloat>(40, cellW - switchW - 28), 46);
+        toggleSwitch.frame = CGRectMake(cellW - switchW - 10, 7.5, switchW, 31);
+      }
     }
     const NSUInteger rows = (page.subviews.count + 1) / 2;
     page.contentSize = CGSizeMake(pageW, 28 + rows * 58);
@@ -860,6 +904,28 @@ extern "C" int GtaivTrainerTakeCommand() {
     _trainerCategoryPages[name].hidden = ![name isEqualToString:selected];
   _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  /  SELECT AN ACTION", selected];
   _trainerStatusLabel.textColor = [UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1];
+}
+
+- (void)handleTrainerToggle:(UISwitch*)sender {
+  const NSInteger command = sender.tag;
+  const BOOL accepted = GtaivTrainerQueueCommand((int)command);
+  if (!accepted) {
+    sender.on = !sender.on;
+    _trainerStatusLabel.text = @"Очередь заполнена — повторите";
+    _trainerStatusLabel.textColor = UIColor.systemRedColor;
+    return;
+  }
+  NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
+  [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:stateKey];
+  UIView* row = sender.superview;
+  row.layer.borderColor = sender.isOn
+      ? [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:0.85].CGColor
+      : [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+  _trainerStatusLabel.text = [NSString stringWithFormat:@"%@: %@",
+      ((UILabel*)row.subviews.firstObject).text, sender.isOn ? @"ВКЛ" : @"ВЫКЛ"];
+  _trainerStatusLabel.textColor = sender.isOn
+      ? [UIColor colorWithRed:0.38 green:0.68 blue:1 alpha:1]
+      : [UIColor colorWithWhite:0.82 alpha:1];
 }
 
 - (void)handleTrainerAction:(UIButton*)sender {
