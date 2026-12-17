@@ -645,10 +645,10 @@ extern "C" int GtaivTrainerTakeCommand() {
         NSInteger command = [entry[1] integerValue];
         // Persistent effects use an actual iOS switch styled to match the
         // trainer panel. One-shot actions remain push buttons.
-        const BOOL toggle = (command == 1 || command == 20 || command == 21 ||
-            command == 22 || command == 23 || command == 24 || command == 25 ||
-            command == 26 || command == 27 || command == 32 || command == 34 ||
-            command == 37 || command == 38 || command == 42 || command == 45);
+        // Only effects with a real game-thread implementation are
+        // rendered as persistent switches. Other commands stay one-shot
+        // buttons until their native handlers are implemented.
+        const BOOL toggle = (command == 1 || command == 20);
         if (toggle) {
           UIView* row = [UIView new];
           row.tag = command;
@@ -669,6 +669,8 @@ extern "C" int GtaivTrainerTakeCommand() {
           toggleSwitch.onTintColor = [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:1];
           NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
           toggleSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:stateKey];
+          // Reapply saved enabled state to the game-thread runtime at startup.
+          if (toggleSwitch.on) GtaivTrainerQueueCommand((int)command);
           [toggleSwitch addTarget:self action:@selector(handleTrainerToggle:) forControlEvents:UIControlEventValueChanged];
           [row addSubview:toggleSwitch];
           label.frame = CGRectMake(13, 0,  page.bounds.size.width - 92, 46);
