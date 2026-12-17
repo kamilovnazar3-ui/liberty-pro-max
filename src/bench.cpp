@@ -834,7 +834,7 @@ void TrainerFrame(Ctx& c) {
     } else {
       const gaddr requestHandler = natives::Find(c, REQUEST_MODEL);
       WarnF("gtaiv: trainer: REQUEST_MODEL handler=%08X base=%08X ctx=%08X args=%08X model=%08X\n",
-            uint32_t(requestHandler), base, base, base + kArgs, pendingVehicleModel);
+            uint32_t(requestHandler), base, base, base + natives::kArgs, pendingVehicleModel);
       if (requestHandler) {
         natives::Call(c, base, requestHandler, {pendingVehicleModel});
         WarnF("gtaiv: trainer: REQUEST_MODEL returned for model %08X\n", pendingVehicleModel);
