@@ -15,8 +15,9 @@ int main() {
   assert(start && start->type == EventType::Started);
   const uint32_t id = start->effect_id;
   assert(s.active_effect() == id);
-  assert(!s.Tick(109));
-  auto end = s.Tick(110);
+  const uint64_t duration = id == 1 ? 100 : 200;
+  assert(!s.Tick(10 + duration - 1));
+  auto end = s.Tick(10 + duration);
   assert(end && end->type == EventType::Ended && end->effect_id == id);
   assert(!s.active_effect());
 
