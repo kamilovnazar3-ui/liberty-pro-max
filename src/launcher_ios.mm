@@ -83,6 +83,7 @@ NSInteger FrameLimitStoredValue(NSInteger segment) {
 }
 
 NSString* const kInterfaceLanguageKey = @"LauncherInterfaceLanguage";
+void PresentIosModsManager(UIViewController* presenter);
 
 NSString* InterfaceLanguageCode(NSUserDefaults* defaults) {
   NSString* saved = [defaults stringForKey:kInterfaceLanguageKey];
@@ -110,42 +111,42 @@ NSArray<NSString*>* InterfaceLanguageTitles(NSUserDefaults* defaults) {
 }
 NSString* UiText(NSString* key, NSUserDefaults* defaults) {
   NSDictionary* en = @{
-    @"Same as the system": @"Same as the system", @"Game": @"Game",
+    @"Same as the system": @"Same as the system", @"Game": @"Game", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Game language", @"Interface language": @"Interface language",
     @"Graphics": @"Graphics", @"Resolution": @"Resolution",
     @"Anti-aliasing": @"Anti-aliasing", @"Frame limit": @"Frame limit",
     @"Off": @"Off", @"Unlimited": @"Unlimited", @"Play": @"Play"
   };
   NSDictionary* fr = @{
-    @"Same as the system": @"Comme le système", @"Game": @"Jeu",
+    @"Same as the system": @"Comme le système", @"Game": @"Jeu", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Langue du jeu", @"Interface language": @"Langue de l’interface",
     @"Graphics": @"Graphismes", @"Resolution": @"Résolution",
     @"Anti-aliasing": @"Anticrénelage", @"Frame limit": @"Limite d’images/s",
     @"Off": @"Désactivé", @"Unlimited": @"Illimité", @"Play": @"Jouer"
   };
   NSDictionary* de = @{
-    @"Same as the system": @"Wie das System", @"Game": @"Spiel",
+    @"Same as the system": @"Wie das System", @"Game": @"Spiel", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Spielsprache", @"Interface language": @"Oberflächensprache",
     @"Graphics": @"Grafik", @"Resolution": @"Auflösung",
     @"Anti-aliasing": @"Kantenglättung", @"Frame limit": @"FPS-Limit",
     @"Off": @"Aus", @"Unlimited": @"Unbegrenzt", @"Play": @"Spielen"
   };
   NSDictionary* it = @{
-    @"Same as the system": @"Come il sistema", @"Game": @"Gioco",
+    @"Same as the system": @"Come il sistema", @"Game": @"Gioco", @"Mods": @"Mod", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Lingua del gioco", @"Interface language": @"Lingua dell’interfaccia",
     @"Graphics": @"Grafica", @"Resolution": @"Risoluzione",
     @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Limite FPS",
     @"Off": @"Disattivato", @"Unlimited": @"Illimitato", @"Play": @"Gioca"
   };
   NSDictionary* es = @{
-    @"Same as the system": @"Como el sistema", @"Game": @"Juego",
+    @"Same as the system": @"Como el sistema", @"Game": @"Juego", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Idioma del juego", @"Interface language": @"Idioma de la interfaz",
     @"Graphics": @"Gráficos", @"Resolution": @"Resolución",
     @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Límite de FPS",
     @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
   };
   NSDictionary* ru = @{
-    @"Same as the system": @"Как в системе", @"Game": @"Игра",
+    @"Same as the system": @"Как в системе", @"Game": @"Игра", @"Mods": @"Моды", @"Manage Mods": @"Управление модами",
     @"Game language": @"Язык игры", @"Interface language": @"Язык интерфейса",
     @"Graphics": @"Графика", @"Resolution": @"Разрешение",
     @"Anti-aliasing": @"Сглаживание", @"Frame limit": @"Ограничение FPS",
@@ -209,7 +210,7 @@ bool g_play = false;
 }
 
 // (kShaders is not shown: FixShown.)
-typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kExtrasSection, kFixesSection, kSectionCount, kShaders };
+typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kModsSection, kExtrasSection, kFixesSection, kSectionCount, kShaders };
 
 - (instancetype)init {
   if ((self = [super init])) _d = NSUserDefaults.standardUserDefaults;
@@ -288,12 +289,13 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kExtrasSection, kFixe
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)t {
   // The other sections remain implemented and their settings are preserved,
   // but are deliberately hidden from this simplified launcher.
-  return 2;
+  return 3;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s {
   if (s == kGame) return UiText(@"Game", _d);
   if (s == kGraphics) return UiText(@"Graphics", _d);
+  if (s == kModsSection) return UiText(@"Mods", _d);
   return nil;
 }
 
@@ -323,6 +325,7 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
   if (s == kGame) return GameRows(_d).count;
   if (s == kGraphics) return GraphicsRows(_d).count;
+  if (s == kModsSection) return 1;
   return 0;
 }
 
@@ -347,6 +350,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   cell.selectionStyle = UITableViewCellSelectionStyleNone;
   cell.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
   cell.textLabel.numberOfLines = 0;
+  if (ip.section == kModsSection) { cell.textLabel.text = UiText(@"Manage Mods", _d); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.selectionStyle = UITableViewCellSelectionStyleDefault; return cell; }
   if (ip.section == kExtrasSection && ip.row == ExtraCount()) {
     cell.textLabel.text = @"Achievements";
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -479,6 +483,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
 }
 - (void)tableView:(UITableView*)table didSelectRowAtIndexPath:(NSIndexPath*)ip {
   [table deselectRowAtIndexPath:ip animated:YES];
+  if (ip.section == kModsSection) { PresentIosModsManager(self); return; }
   if (ip.section == kExtrasSection && ip.row == ExtraCount()) {
     LpmAchievements* list = [LpmAchievements new];
     list.modalPresentationStyle = UIModalPresentationPageSheet;
