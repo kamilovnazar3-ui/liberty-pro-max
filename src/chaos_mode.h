@@ -26,7 +26,7 @@ struct Event {
 
 class Scheduler {
  public:
-  explicit Scheduler(uint32_t seed = 0xD1A_C405u);
+  explicit Scheduler(uint32_t seed = 0xD1AC405u);
 
   bool Configure(std::vector<Effect> effects);
   void SetInterval(uint32_t min_ms, uint32_t max_ms);
