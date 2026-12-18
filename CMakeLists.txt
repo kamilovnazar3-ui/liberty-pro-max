@@ -113,7 +113,7 @@ if(TARGET gtaiv_lifted)
       endif()
       target_link_libraries(gtaiv PRIVATE "-framework QuartzCore")
     endif()
-    target_link_libraries(gtaiv PRIVATE "-framework UIKit" "-framework Foundation" "-framework CoreGraphics" "-lz")
+    target_link_libraries(gtaiv PRIVATE "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers" "-framework CoreGraphics" "-lz")
   elseif(APPLE)
     # The app's launcher window (Objective-C++, ARC).
     target_sources(gtaiv PRIVATE src/launcher_mac.mm src/save_sync_mac.mm src/save_cloud.mm)
