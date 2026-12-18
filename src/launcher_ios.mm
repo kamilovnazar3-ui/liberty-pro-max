@@ -6,11 +6,11 @@
 
 #import <UIKit/UIKit.h>
 
+#include <TargetConditionals.h>
+
 #if !TARGET_OS_TV
 void PresentIosModsManager(UIViewController* presenter);
 #endif
-
-#include <TargetConditionals.h>
 
 #include <algorithm>
 #include <array>
