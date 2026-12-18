@@ -8,7 +8,7 @@
 
 namespace {
 NSString *T(NSString *en, NSString *ru) {
-  NSString *lang=NSUserDefaults.standardUserDefaults.stringForKey(@"LauncherInterfaceLanguage")?:@"system";
+  NSString *lang=[NSUserDefaults.standardUserDefaults stringForKey:@"LauncherInterfaceLanguage"]?:@"system";
   return ([lang isEqualToString:@"ru"]||([lang isEqualToString:@"system"]&&[NSLocale.preferredLanguages.firstObject hasPrefix:@"ru"]))?ru:en;
 }
 NSString *Root(){return [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/gtaiv/drive_c/mods"];}
@@ -69,7 +69,7 @@ NSArray*Folders(){NSArray*a=[NSFileManager.defaultManager contentsOfDirectoryAtP
 -(void)viewDidLoad{[super viewDidLoad];self.title=T(@"Mods",@"Моды");self.view.backgroundColor=UIColor.blackColor;self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
  UIButton*done=[UIButton buttonWithType:UIButtonTypeSystem];[done setTitle:T(@"Done",@"Готово") forState:UIControlStateNormal];[done addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];done.translatesAutoresizingMaskIntoConstraints=NO;
  self.add=[UIButton buttonWithType:UIButtonTypeSystem];[self.add setTitle:T(@"＋ Import ZIP",@"＋ Импорт ZIP") forState:UIControlStateNormal];[self.add addTarget:self action:@selector(import) forControlEvents:UIControlEventTouchUpInside];self.add.translatesAutoresizingMaskIntoConstraints=NO;
- UIButton*back=[UIButton buttonWithType:UIButtonTypeSystem];[back setTitle:T(@"Backups",@"Резервные копии") forState:UIControlStateNormal];[back addTarget:self action:@selector(backups) forControlEvents:UIControlEventTouchUpInside];back.translatesAutoresizingMaskIntoConstraints=NO;
+ UIButton*back=[UIButton buttonWithType:UIButtonTypeSystem];[back setTitle:T(@"Backups",@"Резервные копии") forState:UIControlStateNormal];[back addTarget:self action:@selector(presentBackups) forControlEvents:UIControlEventTouchUpInside];back.translatesAutoresizingMaskIntoConstraints=NO;
  UILabel*note=[UILabel new];note.numberOfLines=0;note.font=[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];note.textColor=UIColor.secondaryLabelColor;note.text=T(@"Data mods and .img files only. ASI/DLL plugins are not supported.",@"Поддерживаются игровые файлы и .img. Плагины ASI/DLL не поддерживаются.");note.translatesAutoresizingMaskIntoConstraints=NO;
  self.table=[[UITableView alloc]initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];self.table.dataSource=self;self.table.delegate=self;self.table.backgroundColor=UIColor.blackColor;self.table.translatesAutoresizingMaskIntoConstraints=NO;
  self.spin=[[UIActivityIndicatorView alloc]initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];self.spin.hidesWhenStopped=YES;self.spin.translatesAutoresizingMaskIntoConstraints=NO;
@@ -83,12 +83,51 @@ NSArray*Folders(){NSArray*a=[NSFileManager.defaultManager contentsOfDirectoryAtP
  [a addAction:[UIAlertAction actionWithTitle:off?T(@"Enable",@"Включить"):T(@"Disable",@"Отключить") style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){NSString*d=off?[n substringFromIndex:10]:[@".disabled-" stringByAppendingString:n];NSError*e=nil;[NSFileManager.defaultManager moveItemAtPath:[Root() stringByAppendingPathComponent:n] toPath:[Root() stringByAppendingPathComponent:d] error:&e];if(e)[self alert:e.localizedDescription];[self reload];}]];
  [a addAction:[UIAlertAction actionWithTitle:T(@"Remove (keep backup)",@"Удалить (сохранить копию)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction*x){NSString*b=[Root() stringByAppendingPathComponent:@".backups"];[NSFileManager.defaultManager createDirectoryAtPath:b withIntermediateDirectories:YES attributes:nil error:nil];NSString*d=[b stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@",n,NSUUID.UUID.UUIDString]];NSError*e=nil;[NSFileManager.defaultManager moveItemAtPath:[Root() stringByAppendingPathComponent:n] toPath:d error:&e];if(e)[self alert:e.localizedDescription];[self reload];}]];
  [a addAction:[UIAlertAction actionWithTitle:T(@"Cancel",@"Отмена") style:UIAlertActionStyleCancel handler:nil]];if(UI_USER_INTERFACE_IDIOM()==UIUserInterfaceIdiomPad){a.popoverPresentationController.sourceView=t;a.popoverPresentationController.sourceRect=[t rectForRowAtIndexPath:ip];}[self presentViewController:a animated:YES completion:nil];}
--(void)import{UIDocumentPickerViewController*p=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[UTType.zip] asCopy:YES];p.delegate=self;[self presentViewController:p animated:YES completion:nil];}
+-(void)import{UIDocumentPickerViewController*p=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[([UTType typeWithIdentifier:@"public.zip-archive"] ?: UTType.data)] asCopy:YES];p.delegate=self;[self presentViewController:p animated:YES completion:nil];}
 -(void)documentPicker:(UIDocumentPickerViewController*)c didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls{NSURL*u=urls.firstObject;if(!u)return;self.add.enabled=NO;[self.spin startAnimating];dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{NSString*root=Root();NSString*tmp=[@".staging-" stringByAppendingString:NSUUID.UUID.UUIDString];NSURL*stage=[NSURL fileURLWithPath:[root stringByAppendingPathComponent:tmp] isDirectory:YES];NSString*why=nil;BOOL ok=Unzip(u,stage,&why);NSError*e=nil;
  if(ok){NSArray*items=[NSFileManager.defaultManager contentsOfDirectoryAtPath:stage.path error:nil]?:@[];BOOL valid=NO;for(NSString*x in items)if([@[@"pc",@"common",@"update",@"TLAD",@"TBoGT"] containsObject:x]||[x.lowercaseString isEqualToString:@"pc"]||[x.lowercaseString isEqualToString:@"common"]||[x.lowercaseString isEqualToString:@"update"]||[x.lowercaseString isEqualToString:@"tlad"]||[x.lowercaseString isEqualToString:@"tbogt"])valid=YES;if(!valid){ok=NO;why=T(@"Not a GTA IV data mod. Expected pc/, common/, update/, TLAD/ or TBoGT/.",@"Это не похоже на мод GTA IV: нужны папки pc/, common/, update/, TLAD/ или TBoGT/.");}}
  if(ok){NSString*n=Name(u.lastPathComponent),*dest=n;for(int i=2;[[NSFileManager defaultManager]fileExistsAtPath:[root stringByAppendingPathComponent:dest]];i++)dest=[NSString stringWithFormat:@"%@ (%d)",n,i];if(![[NSFileManager defaultManager]moveItemAtPath:stage.path toPath:[root stringByAppendingPathComponent:dest] error:&e]){ok=NO;why=e.localizedDescription;}}
  if(!ok)[NSFileManager.defaultManager removeItemAtURL:stage error:nil];dispatch_async(dispatch_get_main_queue(),^{[self.spin stopAnimating];self.add.enabled=YES;[self reload];[self alert:ok?T(@"Mod installed. It will load next time the game starts.",@"Мод установлен. Он загрузится при следующем запуске игры."):why?:T(@"Import failed.",@"Ошибка импорта.")];});});}
--(void)backups{if(!self.backups.count){[self alert:T(@"No backups yet.",@"Резервных копий пока нет.")];return;}UIAlertController*a=[UIAlertController alertControllerWithTitle:T(@"Backups",@"Резервные копии") message:T(@"Select a backup to restore.",@"Выберите копию для восстановления.") preferredStyle:UIAlertControllerStyleActionSheet];for(NSString*b in self.backups)[a addAction:[UIAlertAction actionWithTitle:b style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){NSString*n=b.length>37?[b substringToIndex:b.length-37]:@"Restored Mod";if([n hasPrefix:@".disabled-"])n=[n substringFromIndex:10];NSString*d=n;for(int i=2;[[NSFileManager.defaultManager]fileExistsAtPath:[Root() stringByAppendingPathComponent:d]];i++)d=[NSString stringWithFormat:@"%@ (%d)",n,i];NSError*e=nil;[NSFileManager.defaultManager moveItemAtPath:[[Root() stringByAppendingPathComponent:@".backups"]stringByAppendingPathComponent:b] toPath:[Root() stringByAppendingPathComponent:d] error:&e];if(e)[self alert:e.localizedDescription];[self reload];}]];[a addAction:[UIAlertAction actionWithTitle:T(@"Cancel",@"Отмена") style:UIAlertActionStyleCancel handler:nil]];if(UI_USER_INTERFACE_IDIOM()==UIUserInterfaceIdiomPad){a.popoverPresentationController.sourceView=self.view;a.popoverPresentationController.sourceRect=CGRectMake(20,60,220,40);}[self presentViewController:a animated:YES completion:nil];}
+-(void)presentBackups {
+  if (self.backups.count == 0) {
+    [self alert:T(@"No backups yet.", @"Резервных копий пока нет.")];
+    return;
+  }
+  UIAlertController *a = [UIAlertController
+      alertControllerWithTitle:T(@"Backups", @"Резервные копии")
+      message:T(@"Select a backup to restore.", @"Выберите копию для восстановления.")
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  for (NSString *backup in self.backups) {
+    [a addAction:[UIAlertAction actionWithTitle:backup
+        style:UIAlertActionStyleDefault
+        handler:^(UIAlertAction *action) {
+          NSString *name = backup.length > 37
+              ? [backup substringToIndex:backup.length - 37] : @"Restored Mod";
+          if ([name hasPrefix:@".disabled-"])
+            name = [name substringFromIndex:10];
+          NSString *destination = name;
+          for (int i = 2; [[NSFileManager defaultManager]
+              fileExistsAtPath:[[Root() stringByAppendingPathComponent:destination] copy]]; i++) {
+            destination = [NSString stringWithFormat:@"%@ (%d)", name, i];
+          }
+          NSString *backupPath = [[Root() stringByAppendingPathComponent:@".backups"]
+              stringByAppendingPathComponent:backup];
+          NSString *destinationPath = [Root() stringByAppendingPathComponent:destination];
+          NSError *error = nil;
+          [[NSFileManager defaultManager] moveItemAtPath:backupPath
+              toPath:destinationPath error:&error];
+          if (error) [self alert:error.localizedDescription];
+          [self reload];
+        }]];
+  }
+  [a addAction:[UIAlertAction actionWithTitle:T(@"Cancel", @"Отмена")
+      style:UIAlertActionStyleCancel handler:nil]];
+  if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+    a.popoverPresentationController.sourceView = self.view;
+    a.popoverPresentationController.sourceRect = CGRectMake(20, 60, 220, 40);
+  }
+  [self presentViewController:a animated:YES completion:nil];
+}
 -(void)alert:(NSString*)s{UIAlertController*a=[UIAlertController alertControllerWithTitle:T(@"Mods",@"Моды") message:s preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];[self presentViewController:a animated:YES completion:nil];}
 @end
 void PresentIosModsManager(UIViewController*p){IosMods*m=[IosMods new];UINavigationController*n=[[UINavigationController alloc]initWithRootViewController:m];n.modalPresentationStyle=UIModalPresentationPageSheet;[p presentViewController:n animated:YES completion:nil];}
