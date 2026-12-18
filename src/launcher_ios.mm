@@ -6,6 +6,10 @@
 
 #import <UIKit/UIKit.h>
 
+#if !TARGET_OS_TV
+void PresentIosModsManager(UIViewController* presenter);
+#endif
+
 #include <TargetConditionals.h>
 
 #include <algorithm>
@@ -85,8 +89,6 @@ NSInteger FrameLimitStoredValue(NSInteger segment) {
 NSString* const kInterfaceLanguageKey = @"LauncherInterfaceLanguage";
 NSString* const kTrainerGodModeKey = @"TrainerGodMode";
 NSString* const kTrainerAutoHealKey = @"TrainerAutoHeal";
-void PresentIosModsManager(UIViewController* presenter);
-
 NSString* InterfaceLanguageCode(NSUserDefaults* defaults) {
   NSString* saved = [defaults stringForKey:kInterfaceLanguageKey];
   if ([saved isEqualToString:@"en"] || [saved isEqualToString:@"fr"] ||
