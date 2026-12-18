@@ -39,7 +39,7 @@ concurrency:
 jobs:
   build:
     # Apple Silicon runner; the iOS build uses the host's shader tools and LLVM.
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 360
     env:
       CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image') && 'pc-touch' || 'gamepad') }}
