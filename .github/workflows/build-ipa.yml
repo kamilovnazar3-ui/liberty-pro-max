@@ -60,7 +60,7 @@ jobs:
             sudo xcode-select -s "$XCODE_26/Contents/Developer"
           fi
           xcode-select -p
-          XCODE_VERSION="$(xcodebuild -version | awk '/Xcode/ {print $2; exit}')"
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {version=$2} END {print version}')"
           if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
             echo "::error::Xcode 26 or newer is required for the MetalFX denoiser APIs; found Xcode $XCODE_VERSION."
             exit 1
