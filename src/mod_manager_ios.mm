@@ -107,7 +107,7 @@ NSArray*Folders(){NSArray*a=[NSFileManager.defaultManager contentsOfDirectoryAtP
             name = [name substringFromIndex:10];
           NSString *destination = name;
           for (int i = 2; [[NSFileManager defaultManager]
-              fileExistsAtPath:[[Root() stringByAppendingPathComponent:destination] copy]]; i++) {
+              fileExistsAtPath:[Root() stringByAppendingPathComponent:destination]]; i++) {
             destination = [NSString stringWithFormat:@"%@ (%d)", name, i];
           }
           NSString *backupPath = [[Root() stringByAppendingPathComponent:@".backups"]
