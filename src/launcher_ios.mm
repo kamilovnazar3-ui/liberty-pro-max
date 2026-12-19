@@ -777,7 +777,7 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
 #else
     // The default iPhone 13 Pro Max profile uses a 40 fps cap and MetalFX
     // temporal scaling; other iOS devices keep the established SMAA/60 defaults.
-    [d registerDefaults:@{kIosResolutionKey : @1,
+    [d registerDefaults:@{kIosResolutionKey : @(IsIphone13ProMax() ? 2 : 1),
                           kIosFrameLimitKey : @(IsIphone13ProMax() ? 1 : 0),
                           kMetalFXScaleKey : @1}];
     if (![d objectForKey:@"IosDefaultsV1"]) {
@@ -798,6 +798,16 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
       [d setBool:NO forKey:@"Bloom"];
       [d setBool:NO forKey:@"DepthOfField"];
       [d setBool:YES forKey:@"IosDefaultsV3"];
+    }
+    // Upgrade only unset graphics choices on this exact A15 model; preserve
+    // every setting the player has explicitly saved.
+    if (IsIphone13ProMax() && ![d boolForKey:@"IosA15ProfileV1"]) {
+      NSDictionary* saved = [d persistentDomainForName:NSBundle.mainBundle.bundleIdentifier] ?: @{};
+      if (!saved[kIosResolutionKey]) [d setInteger:2 forKey:kIosResolutionKey];
+      if (!saved[kIosFrameLimitKey]) [d setInteger:1 forKey:kIosFrameLimitKey];
+      if (!saved[kAntiAliasingKey]) [d setInteger:2 forKey:kAntiAliasingKey];
+      if (!saved[kMetalFXScaleKey]) [d setInteger:1 forKey:kMetalFXScaleKey];
+      [d setBool:YES forKey:@"IosA15ProfileV1"];
     }
     ApplyLauncherHud(d);
 
