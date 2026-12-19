@@ -881,7 +881,6 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerDetailTitle.frame = CGRectMake(20, detailPanelH * 0.49, detailPanelW - 40, 54);
   _trainerDetailText.frame = CGRectMake(20, detailPanelH * 0.66, detailPanelW - 40, detailPanelH * 0.20);
   _trainerDetailHint.frame = CGRectMake(20, detailPanelH - 34, detailPanelW - 40, 18);
-  const CGFloat innerWidth = middleW - 36;
   const CGFloat catInset = 12;
   const CGFloat catW = sidebarW - 24;
   for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i)
