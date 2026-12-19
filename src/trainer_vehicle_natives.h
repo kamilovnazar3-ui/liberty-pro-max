@@ -37,6 +37,14 @@ inline float TrainerReadFloat(uint32_t address) {
   return value;
 }
 
+// A cached handler address is not sufficient: the script-native handler
+// expects ESI to contain the hash for the specific native being invoked.
+inline uint32_t CallResolved(Ctx& context, uint32_t scratch, uint32_t hash,
+                             gaddr handler, std::initializer_list<uint32_t> args) {
+  context.esi = hash;
+  return natives::Call(context, scratch, handler, args);
+}
+
 class VehicleSpawner {
  public:
   bool Pending() const { return pending_; }
@@ -77,12 +85,12 @@ class VehicleSpawner {
     // REQUEST_MODEL starts streaming; issue it once per spawn, then poll
     // HAS_MODEL_LOADED on later game frames instead of re-requesting it.
     if (!model_requested_) {
-      natives::Call(context, scratch, request_model_, {model_hash_});
+      CallResolved(context, scratch, vehicle_ids::kRequestModel, request_model_, {model_hash_});
       model_requested_ = true;
       std::fprintf(stderr, "gtaiv: trainer: REQUEST_MODEL issued model=%08X\n",
                    model_hash_);
     }
-    if (!natives::Call(context, scratch, has_model_loaded_, {model_hash_})) {
+    if (!CallResolved(context, scratch, vehicle_ids::kHasModelLoaded, has_model_loaded_, {model_hash_})) {
       if ((frame % 120u) == 0)
         std::fprintf(stderr, "gtaiv: trainer: HAS_MODEL_LOADED still false model=%08X frame=%u\n",
                      model_hash_, frame);
@@ -105,24 +113,24 @@ class VehicleSpawner {
 
     // Spawn ten metres in front of Niko and slightly above the road, then
     // let the game's own ground-placement routine settle the vehicle.
-    natives::Call(context, scratch, get_offset_,
+    CallResolved(context, scratch, vehicle_ids::kGetOffsetFromCharInWorldCoords, get_offset_,
                   {ped, TrainerFloatBits(0.0f), TrainerFloatBits(10.0f),
                    TrainerFloatBits(2.0f), x_out, y_out, z_out});
-    natives::Call(context, scratch, get_heading_, {ped, heading_out});
+    CallResolved(context, scratch, vehicle_ids::kGetCharHeading, get_heading_, {ped, heading_out});
 
     std::fprintf(stderr,
                  "gtaiv: trainer: CREATE_CAR call model=%08X pos=%.2f,%.2f,%.2f\n",
                  model_hash_, static_cast<double>(TrainerReadFloat(x_out)),
                  static_cast<double>(TrainerReadFloat(y_out)),
                  static_cast<double>(TrainerReadFloat(z_out)));
-    natives::Call(context, scratch, create_car_,
+    CallResolved(context, scratch, vehicle_ids::kCreateCar, create_car_,
                   {model_hash_, Rd32(x_out), Rd32(y_out), Rd32(z_out), vehicle_out, 0u});
     const uint32_t vehicle = Rd32(vehicle_out);
     std::fprintf(stderr, "gtaiv: trainer: CREATE_CAR result handle=%08X\n", vehicle);
     if (vehicle && vehicle != 0xFFFFFFFFu) {
-      natives::Call(context, scratch, set_car_mission_, {vehicle});
-      natives::Call(context, scratch, set_car_heading_, {vehicle, Rd32(heading_out)});
-      natives::Call(context, scratch, set_car_ground_, {vehicle});
+      CallResolved(context, scratch, vehicle_ids::kSetCarAsMissionCar, set_car_mission_, {vehicle});
+      CallResolved(context, scratch, vehicle_ids::kSetCarHeading, set_car_heading_, {vehicle, Rd32(heading_out)});
+      CallResolved(context, scratch, vehicle_ids::kSetCarOnGroundProperly, set_car_ground_, {vehicle});
       last_vehicle_ = vehicle;
     }
     ReleaseModel(context, scratch);
@@ -162,7 +170,7 @@ class VehicleSpawner {
 
   void ReleaseModel(Ctx& context, uint32_t scratch) {
     if (model_requested_ && mark_model_ && model_hash_)
-      natives::Call(context, scratch, mark_model_, {model_hash_});
+      CallResolved(context, scratch, vehicle_ids::kMarkModelAsNoLongerNeeded, mark_model_, {model_hash_});
     model_requested_ = false;
   }
 
