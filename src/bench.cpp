@@ -213,6 +213,7 @@ void TrainerFrame(Ctx& c) {
   // exists and the command has actually been dispatched.
   static int deferredTrainerCommand = 0;
   static bool applySavedInvincibility = false;
+  static uint32_t lastTrainerPed = 0;
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
   static unsigned selectedWeaponIndex = 0;
@@ -294,6 +295,34 @@ void TrainerFrame(Ctx& c) {
   const uint32_t playerChar = Rd32(base + kOut);
 
   if (playerChar) {
+    // Character-bound trainer effects must be reapplied after death/respawn
+    // or a protagonist change. Their logical state survives the ped handle.
+    if (playerChar != lastTrainerPed) {
+      if (invincible)
+        Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, 1u});
+      if (invisible) {
+        Native(c, base, SET_CHAR_VISIBLE, {playerChar, 0u});
+        Native(c, base, SET_PLAYER_INVISIBLE_TO_AI, {1u});
+      }
+      if (playerProofs)
+        Native(c, base, SET_CHAR_PROOFS, {playerChar, 1u, 1u, 1u, 1u, 1u});
+      if (lowGravity)
+        Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(0.35f)});
+      if (fastRun) {
+        savedFastRunBlendRatio = Float(Native(c, base, GET_CHAR_MAX_MOVE_BLEND_RATIO, {playerChar}));
+        Native(c, base, GET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER, {playerChar, base + kOut});
+        savedFastRunAnimMultiplier = Float(Rd32(base + kOut));
+        if (!std::isfinite(savedFastRunBlendRatio) || savedFastRunBlendRatio < 1.5f)
+          savedFastRunBlendRatio = 3.0f;
+        if (!std::isfinite(savedFastRunAnimMultiplier) || savedFastRunAnimMultiplier < 0.1f ||
+            std::fabs(savedFastRunAnimMultiplier - 1.35f) < 0.02f)
+          savedFastRunAnimMultiplier = 1.0f;
+        fastRunPed = playerChar;
+        Native(c, base, SET_CHAR_MAX_MOVE_BLEND_RATIO, {playerChar, Bits(3.0f)});
+        Native(c, base, SET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER, {playerChar, Bits(1.0f)});
+      }
+      lastTrainerPed = playerChar;
+    }
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;
