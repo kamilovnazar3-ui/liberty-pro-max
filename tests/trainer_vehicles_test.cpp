@@ -8,6 +8,7 @@
 
 using recomp::gen::trainer::kVehicleModelCount;
 using recomp::gen::trainer::kVehicleModels;
+using namespace recomp::gen::trainer;
 
 static_assert(VehicleGroundProbeTimedOut(180));
 static_assert(!VehicleGroundProbeTimedOut(179));
