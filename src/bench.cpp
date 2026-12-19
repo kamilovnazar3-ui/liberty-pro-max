@@ -67,6 +67,7 @@ enum : uint32_t {
   SET_CAM_BEHIND_PED = 0x48740598,
   LOAD_SCENE = 0x39F62BFB,
   REQUEST_COLLISION_AT_POSN = 0x12ED0BC9,
+  SET_LOAD_COLLISION_FOR_CAR_FLAG = 0x1E5C50B5,
   FORCE_TIME_OF_DAY = 0x0B9B5070,
   FORCE_WEATHER_NOW = 0x63737D31,
   IS_CHAR_IN_ANY_CAR = 0x71184DA3,
@@ -823,6 +824,10 @@ void TrainerFrame(Ctx& c) {
           }
         }
         if (spawnAllowed) {
+          // The spawn point is close to the player, but explicitly request
+          // its world collision before creating the vehicle there.
+          Native(c, base, REQUEST_COLLISION_AT_POSN,
+                 {Rd32(xOut), Rd32(yOut), Rd32(zOut)});
           Native(c, base, CREATE_CAR,
                  {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 1u});
           const uint32_t vehicle = Rd32(vehicleOut);
@@ -831,6 +836,8 @@ void TrainerFrame(Ctx& c) {
               (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
           if (vehicleExists) {
             Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
+            // Keep collision streaming active around the spawned vehicle.
+            Native(c, base, SET_LOAD_COLLISION_FOR_CAR_FLAG, {vehicle, 1u});
             Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
             if (!pendingVehicleIsBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
             if (pendingVehicleIsHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
