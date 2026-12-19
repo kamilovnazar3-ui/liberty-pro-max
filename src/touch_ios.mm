@@ -460,7 +460,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [self addSubview:_trainerPanel];
 
     _trainerTitleLabel = [UILabel new];
-    _trainerTitleLabel.text = @"GTA IV  /  TRAINER";
+    _trainerTitleLabel.text = @"LIBERTY PRO   /   GTA IV   /   ULTIMATE EDITION";
     _trainerTitleLabel.textColor = [UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1.0];
     _trainerTitleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
     _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
@@ -979,6 +979,25 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerPanel.hidden = !_trainerPanel.hidden;
 }
 
+- (void)showTrainerDetail:(NSString*)title command:(NSInteger)command enabled:(BOOL)enabled {
+  _trainerDetailTitle.text = title ?: @"LIBERTY PRO";
+  if (command == -1 || command == -2 || (command >= 1000 && command < 1200)) {
+    _trainerDetailText.text = @"Каталог транспорта Liberty City. Выберите модель, затем отправьте команду создания в игровой поток.";
+    if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
+  } else if (command == 6 || command == 24 || command == 33 || command == 41) {
+    _trainerDetailText.text = enabled
+        ? @"Настройка транспорта активирована. Результат зависит от того, находится ли персонаж в автомобиле."
+        : @"Функция управления текущим автомобилем. Для некоторых операций требуется находиться внутри машины.";
+    if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"wrench.and.screwdriver.fill"];
+  } else {
+    _trainerDetailText.text = enabled
+        ? @"Переключатель отправил команду в игровой поток. Состояние сохранено в настройках трейнера."
+        : @"Разовая команда или игровой переключатель. Изменения применяются непосредственно в GTA IV.";
+    if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"slider.horizontal.3"];
+  }
+  _trainerDetailHint.text = enabled ? @"СОСТОЯНИЕ  ·  ON" : @"GTA IV  ·  LIBERTY PRO";
+}
+
 - (void)selectTrainerCategory:(UIButton*)sender {
   NSArray<NSString*>* names = @[@"PLAYER", @"WEAPONS", @"VEHICLES", @"WORLD", @"APPEARANCE"];
   const NSInteger index = sender ? sender.tag : 0;
@@ -1002,9 +1021,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerCategoryPages[name].hidden = ![name isEqualToString:selected];
   _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  /  SELECT AN ACTION", selected];
   _trainerStatusLabel.textColor = [UIColor colorWithRed:0.45 green:0.76 blue:1 alpha:1];
-  _trainerDetailTitle.text = selected;
-  _trainerDetailText.text = @"Раздел трейнера GTA IV. Выберите пункт в центральном списке: здесь появится описание функции и её состояние.";
-  _trainerDetailHint.text = @"LIBERTY PRO  ·  LIQUID GLASS";
+  [self showTrainerDetail:selected command:-999 enabled:NO];
 }
 
 - (void)handleTrainerToggle:(UISwitch*)sender {
@@ -1027,6 +1044,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerStatusLabel.textColor = sender.isOn
       ? [UIColor colorWithRed:0.38 green:0.68 blue:1 alpha:1]
       : [UIColor colorWithWhite:0.82 alpha:1];
+  [self showTrainerDetail:((UILabel*)row.subviews.firstObject).text command:command enabled:sender.isOn];
 }
 
 - (void)handleTrainerAction:(UIButton*)sender {
@@ -1049,6 +1067,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   }
   const BOOL accepted = GtaivTrainerQueueCommand((int)command);
   NSString* title = sender.currentTitle ?: @"Команда";
+  [self showTrainerDetail:title command:command enabled:NO];
   _trainerStatusLabel.text = accepted ? [NSString stringWithFormat:@"%@  ·  QUEUED", title] : @"Очередь заполнена — повторите";
   _trainerStatusLabel.textColor = accepted ? [UIColor colorWithRed:0.48 green:0.78 blue:0.57 alpha:1] : UIColor.systemRedColor;
   sender.backgroundColor = accepted
