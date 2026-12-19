@@ -208,11 +208,24 @@ jobs:
         run: |
           set -euo pipefail
           zsh tools/ios_bundle.sh
-          test -d out/apple/out/LibertyProMax.app
+          APP="out/apple/out/LibertyProMax.app"
+          test -d "$APP"
+          test -s "$APP/gtaiv"
+          file "$APP/gtaiv" | grep -q 'Mach-O 64-bit executable arm64'
+          test -s "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+          test -s "$APP/Assets.car"
+          test -s "$APP/Frameworks/libSDL3.0.dylib"
+          compgen -G "$APP/Frameworks/librecomp_*.dylib" >/dev/null
+          codesign --verify --deep --strict "$APP"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          ditto out/apple/out/LibertyProMax.app "$RUNNER_TEMP/ipa/Payload/LibertyProMax.app"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/LibertyProMax.app"
           (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/LibertyProMax.ipa")
           unzip -t "$GITHUB_WORKSPACE/LibertyProMax.ipa"
+          unzip -Z1 "$GITHUB_WORKSPACE/LibertyProMax.ipa" | grep -qx 'Payload/LibertyProMax.app/gtaiv'
+          unzip -Z1 "$GITHUB_WORKSPACE/LibertyProMax.ipa" | grep -qx 'Payload/LibertyProMax.app/Frameworks/libSDL3.0.dylib'
+          test "$(stat -f%z "$GITHUB_WORKSPACE/LibertyProMax.ipa")" -gt 1000000
+          echo "Validated non-empty arm64 app bundle and IPA archive."
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
