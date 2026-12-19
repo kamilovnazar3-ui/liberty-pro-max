@@ -1,6 +1,7 @@
 #include "trainer_vehicles.h"
 
 #include <cstdio>
+#include <limits>
 #include <cstring>
 #include <unordered_set>
 #include <string>
@@ -8,6 +9,11 @@
 using recomp::gen::trainer::kVehicleModelCount;
 using recomp::gen::trainer::kVehicleModels;
 
+static_assert(IsValidVehicleGroundHeight(0.0f));
+static_assert(IsValidVehicleGroundHeight(-499.0f));
+static_assert(IsValidVehicleGroundHeight(1999.0f));
+static_assert(!IsValidVehicleGroundHeight(-500.0f));
+static_assert(!IsValidVehicleGroundHeight(2000.0f));
 static_assert(VehicleStreamingReady(true, true));
 static_assert(!VehicleStreamingReady(true, false));
 static_assert(!VehicleStreamingReady(false, true));
@@ -44,6 +50,10 @@ static_assert(ResolveVehicleSpawnIndex(15, 0, kVehicleModelCount) == kVehicleMod
 static_assert(ResolveVehicleSpawnIndex(1, 0, 17) == kVehicleModelCount);
 
 int main() {
+  if (IsValidVehicleGroundHeight(std::numeric_limits<float>::quiet_NaN())) {
+    std::fprintf(stderr, "NaN ground height was accepted\\n");
+    return 1;
+  }
   std::unordered_set<unsigned> hashes;
   std::unordered_set<std::string> labels;
   for (std::size_t i = 0; i < kVehicleModelCount; ++i) {
