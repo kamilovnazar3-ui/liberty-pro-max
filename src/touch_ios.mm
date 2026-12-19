@@ -674,10 +674,17 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           UISwitch* toggleSwitch = [UISwitch new];
           toggleSwitch.tag = command;
           toggleSwitch.onTintColor = [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:1];
-          NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
-          toggleSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:stateKey];
-          // Reapply saved enabled state to the game-thread runtime at startup.
-          if (toggleSwitch.on) GtaivTrainerQueueCommand((int)command);
+          // Invincibility is restored directly by the game thread from
+          // GtaivTrainerSetting_1; queueing command 1 here would toggle it
+          // a second time and immediately turn the saved state back off.
+          if (command == 1) {
+            toggleSwitch.on = GtaivTrainerLoadSetting(1, 0) != 0;
+          } else {
+            NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
+            toggleSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:stateKey];
+            // Other persistent switches still need their runtime toggle applied.
+            if (toggleSwitch.on) GtaivTrainerQueueCommand((int)command);
+          }
           [toggleSwitch addTarget:self action:@selector(handleTrainerToggle:) forControlEvents:UIControlEventValueChanged];
           [row addSubview:toggleSwitch];
           label.frame = CGRectMake(13, 0,  page.bounds.size.width - 92, 46);
@@ -924,8 +931,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerStatusLabel.textColor = UIColor.systemRedColor;
     return;
   }
-  NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
-  [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:stateKey];
+  if (command == 1) {
+    // Keep the switch, native trainer setting and startup restoration in sync.
+    GtaivTrainerSaveSetting(1, sender.isOn ? 1 : 0);
+  } else {
+    NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
+    [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:stateKey];
+  }
   UIView* row = sender.superview;
   row.layer.borderColor = sender.isOn
       ? [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:0.85].CGColor
