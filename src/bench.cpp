@@ -265,8 +265,8 @@ void TrainerFrame(Ctx& c) {
   const bool spawnSelectedVehicle = queuedVehicleCommand || spawnFromDeferredVehicleQueue;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = static_cast<unsigned>(
-      queuedVehicleCommand ? trainer::DecodeVehicleSpawnCommand(queuedCommand)
-                           : trainer::DecodeVehicleSpawnCommand(deferredVehicleCommand));
+      trainer::ResolveVehicleSpawnIndex(queuedCommand, deferredVehicleCommand,
+                                        selectedVehicleIndex));
   if (!command && !deferredVehicleCommand && !sultanModelPending &&
       !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
