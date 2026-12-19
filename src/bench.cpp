@@ -56,6 +56,7 @@ enum : uint32_t {
   GET_PLAYER_ID = 0x62E319C6,
   CONVERT_INT_TO_PLAYERINDEX = 0x5996315E,
   GET_PLAYER_CHAR = 0x511454A9,
+  DOES_CHAR_EXIST = 0x46531797,
   GET_CHAR_COORDINATES = 0x2B5C06E6,
   GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
   GET_BLIP_COORDS = 0x4C1E75DB,
@@ -295,8 +296,16 @@ void TrainerFrame(Ctx& c) {
 
   const uint32_t playerIndex =
       Native(c, base, CONVERT_INT_TO_PLAYERINDEX, {Native(c, base, GET_PLAYER_ID, {})});
+  // Never reuse a stale output-slot value if GET_PLAYER_CHAR cannot resolve
+  // the player during a world transition. Validate the returned handle before
+  // passing it to any character-bound native below.
+  Wr32(base + kOut, 0);
   Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
-  const uint32_t playerChar = Rd32(base + kOut);
+  const uint32_t playerCharHandle = Rd32(base + kOut);
+  const uint32_t playerChar =
+      playerCharHandle && (Native(c, base, DOES_CHAR_EXIST, {playerCharHandle}) & 0xFFu)
+          ? playerCharHandle
+          : 0u;
   if (!playerChar) lastTrainerPed = 0;
 
   // Resolve overlapping traffic modes in one place. Traffic-off takes
