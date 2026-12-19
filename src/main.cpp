@@ -138,6 +138,47 @@ std::string ReadRedirect(const std::string& guest_path) {
   return r;
 }
 
+bool HasRegularGameFiles(const std::filesystem::path& directory, std::string* error) {
+  std::error_code ec;
+  if (!std::filesystem::is_directory(directory, ec)) {
+    *error = ec ? ec.message() : "directory is missing";
+    return false;
+  }
+  std::filesystem::recursive_directory_iterator it(directory, ec), end;
+  if (ec) { *error = ec.message(); return false; }
+  for (; it != end; it.increment(ec)) {
+    if (ec) { *error = ec.message(); return false; }
+    if (it->is_regular_file(ec)) return true;
+    if (ec) { *error = ec.message(); return false; }
+  }
+  if (ec) { *error = ec.message(); return false; }
+  *error = "directory contains no regular files";
+  return false;
+}
+
+bool ValidateGameInstall(const std::string& game_dir) {
+  const std::filesystem::path root(game_dir);
+  const auto exe = root / "GTAIV.exe";
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(exe, ec) || ec) {
+    std::fprintf(stderr, "gtaiv: game executable is missing or not a regular file: %s\\n", exe.c_str());
+    return false;
+  }
+  const auto bytes = std::filesystem::file_size(exe, ec);
+  if (ec || bytes == 0) {
+    std::fprintf(stderr, "gtaiv: game executable is empty or unreadable: %s\\n", exe.c_str());
+    return false;
+  }
+  for (const char* name : {"common", "pc"}) {
+    std::string reason;
+    if (!HasRegularGameFiles(root / name, &reason)) {
+      std::fprintf(stderr, "gtaiv: required game data %s is unavailable: %s\\n", name, reason.c_str());
+      return false;
+    }
+  }
+  return true;
+}
+
 // The game's language: the first of the system's preferred languages (the
 // Mac's, the iPad's: Settings, Language & Region) as a Windows language
 // id (language.h); English elsewhere.
@@ -290,11 +331,7 @@ int main(int argc, char** argv) {
   if (const char* t = std::getenv("GTAIV_TRACE")) recomp::g_trace = *t && *t != '0';
 
   std::string exe = game_dir + "/GTAIV.exe";
-  struct stat st;
-  if (stat(exe.c_str(), &st) != 0) {
-    std::fprintf(stderr, "gtaiv: %s not found\n", exe.c_str());
-    return 2;
-  }
+  if (!ValidateGameInstall(game_dir)) return 2;
 
   recomp::GameConfig game;
   game.id = "gtaiv";
