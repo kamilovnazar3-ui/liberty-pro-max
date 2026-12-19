@@ -293,6 +293,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, CONVERT_INT_TO_PLAYERINDEX, {Native(c, base, GET_PLAYER_ID, {})});
   Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
   const uint32_t playerChar = Rd32(base + kOut);
+  if (!playerChar) lastTrainerPed = 0;
 
   if (playerChar) {
     // Character-bound trainer effects must be reapplied after death/respawn
