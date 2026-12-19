@@ -938,7 +938,7 @@ void TrainerFrame(Ctx& c) {
     // The probe belongs to the player/world state that initiated it. Do not
     // create a vehicle at stale coordinates after death or a world transition.
     if (!playerChar) {
-      WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable during surface probe (%08X)\\n",
+      WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable during surface probe (%08X)\n",
             pendingVehicleModel);
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       pendingVehicleGroundProbe = false;
