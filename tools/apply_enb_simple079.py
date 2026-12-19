@@ -164,7 +164,13 @@ new_history_ao = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z
 if old_history_ao in ms:
     ms = ms.replace(old_history_ao, new_history_ao, 1)
 elif "History already contains the prior frame's AO" not in ms:
-    raise SystemExit("Simple 0.79 SSAO: temporal history insertion point changed; refusing an unsafe patch.")
+    # The pinned upstream revision has never multiplied AO into history.
+    # Accept that pristine form as well as our already-patched form; only
+    # reject an unexpected variant that could compound AO across frames.
+    pristine_history = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z)));
+      const float moved = length(mv * float2(size));"""
+    if "h.x *= ao_half;" in ms or pristine_history not in ms:
+        raise SystemExit("Simple 0.79 SSAO: temporal history insertion point changed; refusing an unsafe patch.")
 
 old_tp = """        uint32_t reset, direct, reversed, pad;
       } tp = {};
