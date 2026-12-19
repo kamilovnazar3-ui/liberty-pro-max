@@ -89,6 +89,7 @@ enum : uint32_t {
   HAS_MODEL_LOADED = 0x4E61480A,
   MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
   CREATE_CAR = 0x2F1D6843,
+  DOES_VEHICLE_EXIST = 0x67A42263,
   GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS = 0x737F24F9,
   SET_CAR_HEADING = 0x75E40528,
   SET_CAR_ON_GROUND_PROPERLY = 0x0E717E98,
@@ -796,15 +797,18 @@ void TrainerFrame(Ctx& c) {
         Native(c, base, CREATE_CAR,
                {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 0u});
         const uint32_t vehicle = Rd32(vehicleOut);
-        if (vehicle && vehicle != 0xFFFFFFFFu) {
+        const bool vehicleExists =
+            vehicle != 0u && vehicle != 0xFFFFFFFFu &&
+            (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
+        if (vehicleExists) {
           Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
           Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
           Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
           WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
                 pendingVehicleModel, vehicle);
         } else {
-          WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle for %08X\n",
-                pendingVehicleModel);
+          WarnF("gtaiv: trainer: CREATE_CAR returned non-existent handle=%08X for %08X\n",
+                vehicle, pendingVehicleModel);
         }
       }
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
