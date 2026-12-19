@@ -478,7 +478,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_trainerStatusLabel];
 
     _godModeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_godModeButton setTitle:@"Toggle invincibility" forState:UIControlStateNormal];
+    [_godModeButton setTitle:@"Бессмертие игрока" forState:UIControlStateNormal];
     _godModeButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_godModeButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _godModeButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -487,7 +487,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_godModeButton];
 
     _healButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_healButton setTitle:@"Restore health" forState:UIControlStateNormal];
+    [_healButton setTitle:@"Восстановить здоровье" forState:UIControlStateNormal];
     _healButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_healButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _healButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -496,7 +496,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_healButton];
 
     _armorButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_armorButton setTitle:@"Add armor" forState:UIControlStateNormal];
+    [_armorButton setTitle:@"Добавить броню" forState:UIControlStateNormal];
     _armorButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_armorButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _armorButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -505,7 +505,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_armorButton];
 
     _clearWantedButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_clearWantedButton setTitle:@"Clear wanted level" forState:UIControlStateNormal];
+    [_clearWantedButton setTitle:@"Сбросить розыск" forState:UIControlStateNormal];
     _clearWantedButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_clearWantedButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _clearWantedButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -514,7 +514,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_clearWantedButton];
 
     _weaponPackButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_weaponPackButton setTitle:@"Give weapon pack" forState:UIControlStateNormal];
+    [_weaponPackButton setTitle:@"Выдать набор оружия" forState:UIControlStateNormal];
     _weaponPackButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_weaponPackButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _weaponPackButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -523,7 +523,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_weaponPackButton];
 
     _repairVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_repairVehicleButton setTitle:@"Repair current vehicle" forState:UIControlStateNormal];
+    [_repairVehicleButton setTitle:@"Починить автомобиль" forState:UIControlStateNormal];
     _repairVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_repairVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _repairVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -541,7 +541,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_vehiclesButton];
 
     _spawnSelectedVehicleButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_spawnSelectedVehicleButton setTitle:@"Create selected vehicle" forState:UIControlStateNormal];
+    [_spawnSelectedVehicleButton setTitle:@"Создать выбранный автомобиль" forState:UIControlStateNormal];
     _spawnSelectedVehicleButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_spawnSelectedVehicleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _spawnSelectedVehicleButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -552,7 +552,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_spawnSelectedVehicleButton];
 
     _nextWeatherButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_nextWeatherButton setTitle:@"Next weather" forState:UIControlStateNormal];
+    [_nextWeatherButton setTitle:@"Следующая погода" forState:UIControlStateNormal];
     _nextWeatherButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_nextWeatherButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _nextWeatherButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -561,7 +561,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_nextWeatherButton];
 
     _cycleTimeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_cycleTimeButton setTitle:@"Cycle time" forState:UIControlStateNormal];
+    [_cycleTimeButton setTitle:@"Сменить время суток" forState:UIControlStateNormal];
     _cycleTimeButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_cycleTimeButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _cycleTimeButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -570,7 +570,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_cycleTimeButton];
 
     _cycleWeaponButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_cycleWeaponButton setTitle:@"Cycle weapon" forState:UIControlStateNormal];
+    [_cycleWeaponButton setTitle:@"Следующее оружие" forState:UIControlStateNormal];
     _cycleWeaponButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_cycleWeaponButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _cycleWeaponButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -579,7 +579,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_cycleWeaponButton];
 
     _refillAmmoButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_refillAmmoButton setTitle:@"Refill selected ammo" forState:UIControlStateNormal];
+    [_refillAmmoButton setTitle:@"Пополнить патроны" forState:UIControlStateNormal];
     _refillAmmoButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_refillAmmoButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _refillAmmoButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -588,7 +588,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_refillAmmoButton];
 
     _setMoneyButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_setMoneyButton setTitle:@"Set $1,000,000" forState:UIControlStateNormal];
+    [_setMoneyButton setTitle:@"Выдать $1 000 000" forState:UIControlStateNormal];
     _setMoneyButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_setMoneyButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _setMoneyButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -597,7 +597,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_setMoneyButton];
 
     _teleportMarkerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_teleportMarkerButton setTitle:@"Teleport to map marker" forState:UIControlStateNormal];
+    [_teleportMarkerButton setTitle:@"Телепорт к метке" forState:UIControlStateNormal];
     _teleportMarkerButton.titleLabel.font = [UIFont boldSystemFontOfSize:13];
     [_teleportMarkerButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     _teleportMarkerButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
@@ -646,21 +646,21 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerCategoryButtons = [NSMutableArray array];
     NSArray<NSString*>* categoryNames = @[@"ИГРОК", @"ОРУЖИЕ", @"ТРАНСПОРТ", @"МИР", @"ВНЕШНОСТЬ", @"ТЮНИНГ"];
     NSArray<NSArray<NSArray*>*>* categoryItems = @[
-      @[@[@"Toggle invincibility",@1],@[@"Restore health",@2],@[@"Add armor",@3],@[@"Clear wanted level",@4],
-        @[@"Infinite stamina",@20],@[@"Police ignore player",@21],@[@"Invisibility",@22],@[@"Player damage proofs",@23],
-        @[@"Fast run",@25],@[@"Low gravity",@26]],
-      @[@[@"Give weapon pack",@5],@[@"Cycle weapon",@10],@[@"Refill selected ammo",@11],@[@"Fast reload",@34],
-        @[@"Infinite ammo",@37],@[@"No reload",@38],@[@"Max ammo · trainer set",@39]],
-      @[@[@"Repair current vehicle",@6],@[@"Repair & restore vehicle",@33],
-        @[@"Enter nearest vehicle",@40],@[@"Boost current vehicle",@41],@[@"Explode nearest vehicle",@43],
-        @[@"Open vehicle catalog",@-1],@[@"Create selected vehicle",@-2]],
-      @[@[@"Next weather",@8],@[@"Cycle time",@9],@[@"Set $1,000,000",@12],@[@"Teleport to map marker",@13],
-        @[@"Stop new traffic / peds",@27],@[@"Slow / fast motion",@28],@[@"Save position",@29],@[@"Restore position",@30],
-        @[@"Kill nearest ambient ped",@31],@[@"Freeze / unfreeze ped",@32],@[@"Super jump",@35],@[@"Cycle wanted stars",@36],
-        @[@"Hide / show HUD & radar",@42],@[@"Attack hostile NPCs",@44],@[@"Chaos traffic",@45]],
-      @[@[@"Next upper clothing",@50],@[@"Next trousers",@51],@[@"Next footwear",@52],@[@"Next jacket",@53],
-        @[@"Next hairstyle",@54],@[@"Next headwear",@55],@[@"Next glasses",@56],@[@"Remove headwear",@57],
-        @[@"Remove glasses",@58],@[@"Save current outfit",@59],@[@"Restore saved outfit",@60]],
+      @[@[@"Бессмертие игрока",@1],@[@"Восстановить здоровье",@2],@[@"Добавить броню",@3],@[@"Сбросить розыск",@4],
+        @[@"Бесконечная выносливость",@20],@[@"Полиция игнорирует игрока",@21],@[@"Невидимость",@22],@[@"Защита игрока от урона",@23],
+        @[@"Быстрый бег",@25],@[@"Низкая гравитация",@26]],
+      @[@[@"Выдать набор оружия",@5],@[@"Следующее оружие",@10],@[@"Пополнить патроны",@11],@[@"Быстрая перезарядка",@34],
+        @[@"Бесконечные патроны",@37],@[@"Без перезарядки",@38],@[@"Максимум патронов",@39]],
+      @[@[@"Починить автомобиль",@6],@[@"Полностью восстановить автомобиль",@33],
+        @[@"Сесть в ближайший автомобиль",@40],@[@"Ускорение автомобиля",@41],@[@"Взорвать ближайший автомобиль",@43],
+        @[@"Каталог автомобилей",@-1],@[@"Создать выбранный автомобиль",@-2]],
+      @[@[@"Следующая погода",@8],@[@"Сменить время суток",@9],@[@"Выдать $1 000 000",@12],@[@"Телепорт к метке",@13],
+        @[@"Отключить трафик и пешеходов",@27],@[@"Замедление / ускорение времени",@28],@[@"Сохранить позицию",@29],@[@"Вернуться к позиции",@30],
+        @[@"Устранить ближайшего пешехода",@31],@[@"Заморозить / разморозить пешехода",@32],@[@"Суперпрыжок",@35],@[@"Изменить уровень розыска",@36],
+        @[@"Скрыть / показать HUD и радар",@42],@[@"Атака ближайших противников",@44],@[@"Хаос на дорогах",@45]],
+      @[@[@"Следующая верхняя одежда",@50],@[@"Следующие брюки",@51],@[@"Следующая обувь",@52],@[@"Следующая куртка",@53],
+        @[@"Следующая причёска",@54],@[@"Следующий головной убор",@55],@[@"Следующие очки",@56],@[@"Снять головной убор",@57],
+        @[@"Снять очки",@58],@[@"Сохранить образ",@59],@[@"Восстановить образ",@60]],
       @[@[@"Защита автомобиля от повреждений",@24],@[@"Следующая окраска кузова",@61],
         @[@"Восстановить двигатель и кузов",@62],@[@"Спортивная настройка сцепления",@63],
         @[@"Стандартное сцепление",@64],@[@"Ремонт автомобиля",@6]]
@@ -1239,30 +1239,30 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"More trainer functions"
       message:@"Новые игровые функции трейнера" preferredStyle:UIAlertControllerStyleActionSheet];
   NSArray<NSArray*>* entries = @[
-    @[@"Infinite stamina", @20],
-    @[@"Police ignore player", @21],
-    @[@"Invisibility", @22],
-    @[@"Player damage proofs", @23],
+    @[@"Бесконечная выносливость", @20],
+    @[@"Полиция игнорирует игрока", @21],
+    @[@"Невидимость", @22],
+    @[@"Защита игрока от урона", @23],
     @[@"Vehicle damage proofs", @24],
-    @[@"Fast run", @25],
-    @[@"Low gravity", @26],
+    @[@"Быстрый бег", @25],
+    @[@"Низкая гравитация", @26],
     @[@"Stop new traffic / pedestrian spawns", @27],
-    @[@"Slow / fast motion", @28],
+    @[@"Замедление / ускорение времени", @28],
     @[@"Save current position", @29],
     @[@"Restore saved position", @30],
     @[@"Kill nearest ambient pedestrian", @31],
     @[@"Freeze / unfreeze nearest ambient pedestrian", @32],
     @[@"Repair and restore vehicle", @33],
-    @[@"Fast reload", @34],
-    @[@"Super jump", @35],
-    @[@"Cycle wanted stars", @36],
-    @[@"Infinite ammo", @37],
-    @[@"No reload", @38],
+    @[@"Быстрая перезарядка", @34],
+    @[@"Суперпрыжок", @35],
+    @[@"Изменить уровень розыска", @36],
+    @[@"Бесконечные патроны", @37],
+    @[@"Без перезарядки", @38],
     @[@"Max ammo for trainer weapon set", @39],
-    @[@"Enter nearest vehicle", @40],
-    @[@"Boost current vehicle", @41],
+    @[@"Сесть в ближайший автомобиль", @40],
+    @[@"Ускорение автомобиля", @41],
     @[@"Hide / show HUD and radar", @42],
-    @[@"Explode nearest vehicle", @43],
+    @[@"Взорвать ближайший автомобиль", @43],
     @[@"Attack nearby hostile NPCs", @44],
     @[@"Chaos traffic mode", @45],
     @[@"Niko appearance · clothes", @46]
