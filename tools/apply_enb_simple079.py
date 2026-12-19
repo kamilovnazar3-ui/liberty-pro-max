@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Apply the Simple 0.79 SweetFX colour-grade profile to x86recomp's Metal output curve."""
+"""Apply the supported Simple 0.79 SweetFX effects to x86recomp's Metal renderer."""
 from pathlib import Path
 
-path = Path("vendor/x86recomp/src/runtime/gfx/output_curve.h")
+root = Path("vendor/x86recomp/src/runtime/gfx")
+
+# The colour grade is applied in the final Metal output pass.
+path = root / "output_curve.h"
 source = path.read_text()
 
 old_enum = "enum Kind { kNone, kBt709, kPower } kind = kNone;"
@@ -39,6 +42,37 @@ if old_shader in source:
     source = source.replace(old_shader, new_shader, 1)
 elif "SweetFX settings from the supplied Simple 0.79 preset" not in source:
     raise SystemExit("Simple 0.79: output curve shader changed; refusing an unsafe patch.")
-
 path.write_text(source)
-print("Applied Simple 0.79 Metal colour grading to x86recomp.")
+
+# SweetFX LumaSharpen 1.3, Pattern 1, offset_bias=1.0, strength=1.30,
+# clamp=0.080. The renderer runs SMAA before this final output pass.
+metal = root / "metal_device.mm"
+ms = metal.read_text()
+old_pass = """fragment float4 quad_curve_fs(QuadOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
+                              sampler s [[sampler(0)]], constant float4* r [[buffer(0)]]) {
+  const float4 c = tex.sample(s, in.uv, level(r[2].x));
+  return float4(output_curve(c.rgb, r[2].y, r[2].z), c.a);
+}"""
+new_pass = """fragment float4 quad_curve_fs(QuadOut in [[stage_in]], texture2d<float> tex [[texture(0)]],
+                              sampler s [[sampler(0)]], constant float4* r [[buffer(0)]]) {
+  const float4 c = tex.sample(s, in.uv, level(r[2].x));
+  if (r[2].y == 3.0) {
+    // SweetFX LumaSharpen Pattern 1: average the NW and SE taps at 1/3 px.
+    const float2 px = float2(1.0 / float(tex.get_width(uint(r[2].x))),
+                             1.0 / float(tex.get_height(uint(r[2].x))));
+    const float3 nw = tex.sample(s, in.uv + px / 3.0, level(r[2].x)).rgb;
+    const float3 se = tex.sample(s, in.uv - px / 3.0, level(r[2].x)).rgb;
+    const float3 blur = (nw + se) * 0.5;
+    const float3 sharp = c.rgb - blur;
+    const float delta = clamp(dot(sharp, float3(0.2126, 0.7152, 0.0722)) * (1.30 * 1.5),
+                              -0.080, 0.080);
+    return float4(output_curve(c.rgb + delta, r[2].y, r[2].z), c.a);
+  }
+  return float4(output_curve(c.rgb, r[2].y, r[2].z), c.a);
+}"""
+if old_pass in ms:
+    ms = ms.replace(old_pass, new_pass, 1)
+elif "SweetFX LumaSharpen Pattern 1" not in ms:
+    raise SystemExit("Simple 0.79: Metal quad output shader changed; refusing an unsafe patch.")
+metal.write_text(ms)
+print("Applied Simple 0.79 colour grading and LumaSharpen to x86recomp Metal output.")
