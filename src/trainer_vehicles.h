@@ -141,4 +141,24 @@ inline constexpr VehicleModel kVehicleModels[] = {
 inline constexpr size_t kVehicleModelCount = sizeof(kVehicleModels) / sizeof(kVehicleModels[0]);
 inline constexpr int kVehicleSpawnCommandBase = 1000;
 
+// Keep the UI, queue validation, and game-thread decoder on one command
+// encoding. Invalid indices never become commands.
+constexpr int EncodeVehicleSpawnCommand(std::size_t index) {
+  return index < kVehicleModelCount
+             ? kVehicleSpawnCommandBase + static_cast<int>(index)
+             : 0;
+}
+
+constexpr bool IsVehicleSpawnCommand(int command) {
+  return command >= kVehicleSpawnCommandBase &&
+         static_cast<std::size_t>(command - kVehicleSpawnCommandBase) <
+             kVehicleModelCount;
+}
+
+constexpr std::size_t DecodeVehicleSpawnCommand(int command) {
+  return IsVehicleSpawnCommand(command)
+             ? static_cast<std::size_t>(command - kVehicleSpawnCommandBase)
+             : kVehicleModelCount;
+}
+
 }  // namespace recomp::gen::trainer
