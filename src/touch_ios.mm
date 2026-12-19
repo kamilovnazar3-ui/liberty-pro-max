@@ -234,6 +234,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 @property(nonatomic,strong) NSArray<NSNumber*>* visibleItems;
 @property(nonatomic,strong) UISearchController* searchController;
 @property(nonatomic,copy) void (^selectionHandler)(NSInteger);
+@property(nonatomic,copy) NSString* screenTitle;
 - (instancetype)initWithTitles:(NSArray<NSString*>*)titles;
 @end
 
@@ -249,7 +250,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 - (void)viewDidLoad {
   [super viewDidLoad];
-  self.title=@"Add control";
+  self.title=self.screenTitle ?: @"Add control";
   self.tableView.rowHeight=50;
   self.tableView.backgroundColor=UIColor.systemBackgroundColor;
   self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
@@ -1024,45 +1025,38 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 
 - (void)showVehicleCatalog {
-  UIAlertController* catalog = [UIAlertController alertControllerWithTitle:@"Выбор транспорта"
-                                                                    message:@"Выберите модель. Затем нажмите «Создать выбранную»."
-                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+  NSMutableArray<NSString*>* titles =
+      [NSMutableArray arrayWithCapacity:recomp::gen::trainer::kVehicleModelCount];
   for (NSUInteger index = 0; index < recomp::gen::trainer::kVehicleModelCount; ++index) {
     NSString* name = [NSString stringWithUTF8String:
-        recomp::gen::trainer::kVehicleModels[index].label];
-    UIAlertAction* action = [UIAlertAction actionWithTitle:name
-                                                     style:UIAlertActionStyleDefault
-                                                   handler:^(__unused UIAlertAction* selected) {
-      self->_selectedVehicleIndex = index;
-      self->_hasVehicleSelection = YES;
-      self->_spawnSelectedVehicleButton.enabled = YES;
-      self->_spawnSelectedVehicleButton.alpha = 1.0;
-      self->_trainerStatusLabel.text = [NSString stringWithFormat:@"Выбрано: %@", name];
-      self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
-    }];
-    [catalog addAction:action];
+        recomp::gen::trainer::kVehicleModels[index].label] ?: @"Unknown vehicle";
+    [titles addObject:name];
   }
-  [catalog addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
-  UIResponder* responder = self;
-  UIViewController* presenter = nil;
-  while ((responder = [responder nextResponder])) {
-    if ([responder isKindOfClass:[UIViewController class]]) {
-      presenter = (UIViewController*)responder;
-      break;
-    }
-  }
+
+  GtaivPadControlPicker* picker = [[GtaivPadControlPicker alloc] initWithTitles:titles];
+  picker.screenTitle = @"Выбор транспорта";
+  picker.selectionHandler = ^(NSInteger index) {
+    if (index < 0 || (NSUInteger)index >= recomp::gen::trainer::kVehicleModelCount) return;
+    self->_selectedVehicleIndex = (NSUInteger)index;
+    self->_hasVehicleSelection = YES;
+    self->_spawnSelectedVehicleButton.enabled = YES;
+    self->_spawnSelectedVehicleButton.alpha = 1.0;
+    self->_trainerStatusLabel.text =
+        [NSString stringWithFormat:@"Выбрано: %@", titles[(NSUInteger)index]];
+    self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+  };
+
+  UINavigationController* navigation =
+      [[UINavigationController alloc] initWithRootViewController:picker];
+  navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+  UIViewController* presenter = self.window.rootViewController;
+  while (presenter.presentedViewController) presenter = presenter.presentedViewController;
   if (!presenter) {
     _trainerStatusLabel.text = @"Не удалось открыть каталог";
     _trainerStatusLabel.textColor = UIColor.systemRedColor;
     return;
   }
-  UIPopoverPresentationController* popover = catalog.popoverPresentationController;
-  if (popover) {
-    popover.sourceView = self;
-    popover.sourceRect = [self convertRect:_vehiclesButton.bounds fromView:_vehiclesButton];
-    popover.permittedArrowDirections = UIPopoverArrowDirectionAny;
-  }
-  [presenter presentViewController:catalog animated:YES completion:nil];
+  [presenter presentViewController:navigation animated:YES completion:nil];
 }
 
 - (void)queueSpawnSelectedVehicle {
