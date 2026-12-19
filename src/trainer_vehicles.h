@@ -140,6 +140,16 @@ inline constexpr VehicleModel kVehicleModels[] = {
 };
 inline constexpr size_t kVehicleModelCount = sizeof(kVehicleModels) / sizeof(kVehicleModels[0]);
 inline constexpr int kVehicleSpawnCommandBase = 1000;
+inline constexpr unsigned kVehicleStreamingTimeoutFrames = 600;
+
+// A vehicle is safe to create only after both geometry and collision data
+// have finished streaming. Keep the timeout policy deterministic and testable.
+constexpr bool VehicleStreamingReady(bool model_loaded, bool collision_loaded) {
+  return model_loaded && collision_loaded;
+}
+constexpr bool VehicleStreamingTimedOut(unsigned elapsed_frames) {
+  return elapsed_frames > kVehicleStreamingTimeoutFrames;
+}
 
 // Keep the UI, queue validation, and game-thread decoder on one command
 // encoding. Invalid indices never become commands.
