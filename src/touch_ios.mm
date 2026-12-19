@@ -169,18 +169,28 @@ static_assert((kTrainerQueueCapacity & (kTrainerQueueCapacity - 1)) == 0,
 std::array<int, kTrainerQueueCapacity> g_trainer_commands{};
 std::atomic<unsigned> g_trainer_head{0};
 std::atomic<unsigned> g_trainer_tail{0};
+// Vehicle requests have a separate SPSC queue: TrainerFrame owns ordinary
+// trainer commands, while ApplyTrainer consumes vehicle requests on the
+// script VM thread. Neither consumer can steal the other's commands.
+std::array<int, kTrainerQueueCapacity> g_trainer_vehicle_commands{};
+std::atomic<unsigned> g_trainer_vehicle_head{0};
+std::atomic<unsigned> g_trainer_vehicle_tail{0};
 }
 
 extern "C" bool GtaivTrainerQueueCommand(int command) {
   if (command <= 0) return false;
-  const unsigned head = g_trainer_head.load(std::memory_order_relaxed);
+  const bool vehicle_command = command >= 1000;
+  auto& commands = vehicle_command ? g_trainer_vehicle_commands : g_trainer_commands;
+  auto& head_ref = vehicle_command ? g_trainer_vehicle_head : g_trainer_head;
+  auto& tail_ref = vehicle_command ? g_trainer_vehicle_tail : g_trainer_tail;
+  const unsigned head = head_ref.load(std::memory_order_relaxed);
   const unsigned next = (head + 1) & (kTrainerQueueCapacity - 1);
-  if (next == g_trainer_tail.load(std::memory_order_acquire)) {
+  if (next == tail_ref.load(std::memory_order_acquire)) {
     // Queue full: reject the newest tap rather than corrupting older commands.
     return false;
   }
-  g_trainer_commands[head] = command;
-  g_trainer_head.store(next, std::memory_order_release);
+  commands[head] = command;
+  head_ref.store(next, std::memory_order_release);
   return true;
 }
 
@@ -202,6 +212,15 @@ extern "C" int GtaivTrainerTakeCommand() {
   const int command = g_trainer_commands[tail];
   g_trainer_tail.store((tail + 1) & (kTrainerQueueCapacity - 1),
                        std::memory_order_release);
+  return command;
+}
+
+extern "C" int GtaivTrainerTakeVehicleCommand() {
+  const unsigned tail = g_trainer_vehicle_tail.load(std::memory_order_relaxed);
+  if (tail == g_trainer_vehicle_head.load(std::memory_order_acquire)) return 0;
+  const int command = g_trainer_vehicle_commands[tail];
+  g_trainer_vehicle_tail.store((tail + 1) & (kTrainerQueueCapacity - 1),
+                               std::memory_order_release);
   return command;
 }
 
