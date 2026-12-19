@@ -331,6 +331,11 @@ method_add = """  // Depth-based Simple 0.79 AO for MetalFX temporal composite.
     static_assert(sizeof p == 24);
     // Rec stores the closure as raw bytes. Capture bridged raw pointers rather
     // than ARC-managed Objective-C references, which make its closure non-trivial.
+    // Keep the Metal objects alive until the encoding batch has consumed
+    // these unretained pointers.
+    Keep(back);
+    Keep(scene_depth_);
+    Keep(simple079_ao_pipe_);
     void* back_raw = (__bridge void*)back;
     void* depth_raw = (__bridge void*)scene_depth_;
     void* pipe_raw = (__bridge void*)simple079_ao_pipe_;
