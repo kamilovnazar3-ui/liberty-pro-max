@@ -9,6 +9,7 @@ on:
       - 'src/bench.cpp'
       - 'src/main.cpp'
       - 'src/gameplay_misc2.cpp'
+      - 'src/trainer_vehicle_natives.h'
       - 'src/trainer_natives.h'
       - 'src/chaos_mode.cpp'
       - 'src/chaos_mode.h'
