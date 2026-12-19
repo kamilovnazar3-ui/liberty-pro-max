@@ -182,8 +182,8 @@ extern "C" bool GtaivTrainerQueueCommand(int command) {
   if (command <= 0) return false;
   const bool vehicle_command = command >= recomp::gen::trainer::kVehicleSpawnCommandBase;
   if (vehicle_command &&
-      size_t(command - recomp::gen::trainer::kVehicleSpawnCommandBase) >=
-          recomp::gen::trainer::kVehicleModelCount) {
+      static_cast<unsigned>(command - recomp::gen::trainer::kVehicleSpawnCommandBase) >=
+          static_cast<unsigned>(recomp::gen::trainer::kVehicleModelCount)) {
     std::fprintf(stderr, "gtaiv: trainer: rejected out-of-range vehicle command=%d\\n", command);
     return false;
   }
