@@ -339,16 +339,13 @@ void TrainerFrame(Ctx& c) {
   }
   const uint32_t playerIndex =
       Native(c, base, CONVERT_INT_TO_PLAYERINDEX, {Native(c, base, GET_PLAYER_ID, {})});
-  // Never reuse a stale output-slot value if GET_PLAYER_CHAR cannot resolve
-  // the player during a world transition. Validate the returned handle before
-  // passing it to any character-bound native below.
+  // FindPlayerPed above already confirmed that a live player ped exists.
+  // GET_PLAYER_CHAR writes its handle to the output slot; do not gate trainer
+  // actions on DOES_CHAR_EXIST, which is not exposed by this runtime's native
+  // table on iOS and would permanently suppress spawn/weather/time commands.
   Wr32(base + kOut, 0);
   Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
-  const uint32_t playerCharHandle = Rd32(base + kOut);
-  const uint32_t playerChar =
-      playerCharHandle && (Native(c, base, DOES_CHAR_EXIST, {playerCharHandle}) & 0xFFu)
-          ? playerCharHandle
-          : 0u;
+  const uint32_t playerChar = Rd32(base + kOut);
   if (!playerChar) lastTrainerPed = 0;
 
   // Resolve overlapping traffic modes in one place. Traffic-off takes
