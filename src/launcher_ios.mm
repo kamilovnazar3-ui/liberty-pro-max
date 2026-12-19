@@ -13,6 +13,7 @@ void PresentIosModsManager(UIViewController* presenter);
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -25,6 +26,19 @@ void PresentIosModsManager(UIViewController* presenter);
 #if !TARGET_OS_TV
 #include "launcher_shader_preparation.h"
 #endif
+
+static std::atomic<int> g_ios_user_fps_limit{0};
+
+// Called by x86recomp once per presented frame. Respect the user's cap,
+// lowering it only when iOS reports serious thermal pressure.
+extern "C" int GTAIVDynamicFpsLimit() {
+  int limit = g_ios_user_fps_limit.load(std::memory_order_relaxed);
+  if (limit <= 0) return 0;  // Unlimited remains an explicit user choice.
+  const NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
+  if (thermal == NSProcessInfoThermalStateCritical) return std::min(limit, 24);
+  if (thermal == NSProcessInfoThermalStateSerious) return std::min(limit, 30);
+  return limit;
+}
 
 namespace {
 
@@ -859,6 +873,7 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
     // iOS suspends an app that is not in front), even if saved on before.
     setenv("GTAIV_RUN_IN_BACKGROUND", "0", 1);
     const int limit = FrameLimit([d integerForKey:kIosFrameLimitKey]);
+    g_ios_user_fps_limit.store(limit, std::memory_order_relaxed);
     if (limit) setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
     const auto& resolutions = Resolutions();
     const Resolution& r = resolutions[std::clamp<NSInteger>([d integerForKey:kIosResolutionKey], 0, NSInteger(resolutions.size()) - 1)];
