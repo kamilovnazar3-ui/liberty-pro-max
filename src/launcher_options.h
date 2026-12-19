@@ -233,7 +233,7 @@ const Fix kFixes[] = {
     {@"CenteredCarCamera", "GTAIV_CENTERED_CAR_CAMERA", @"Car camera centred behind the car", false},
     {@"CenteredFootCamera", "GTAIV_CENTERED_FOOT_CAMERA", @"On-foot camera centred behind the player", false},
     {@"BrakeLightsStopped", "GTAIV_BRAKE_LIGHTS_STOPPED", @"Brake lights stay on while your car stands", false},
-    {@"Bloom", "GTAIV_BLOOM", @"Keep bloom (glow around bright lights)", false},
+    {@"Bloom", "GTAIV_BLOOM", @"Keep bloom (glow around bright lights)", true},
     {@"DepthOfField", "GTAIV_DEPTH_OF_FIELD", @"Keep depth of field blur", false},
     {@"PadCameraDelay", "GTAIV_PAD_CAMERA_DELAY", @"On foot with a gamepad: camera waits 2 s before recentring", false},
     {@"CarCameraDelay", "GTAIV_CAR_CAMERA_DELAY", @"In vehicles: camera waits 2 s before recentring", false},
