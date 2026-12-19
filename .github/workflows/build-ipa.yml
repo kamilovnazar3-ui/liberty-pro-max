@@ -197,7 +197,7 @@ jobs:
           # are run when a complete GTAIV_GAME_DIR is supplied separately.
           python3 tools/fixes_table.py --readme
           # Timer precision tests are not deterministic on shared cloud VMs.
-          env -u GTAIV_GAME_DIR ctest --test-dir out/build/release --output-on-failure -E '^pacing
+          env -u GTAIV_GAME_DIR ctest --test-dir out/build/release --output-on-failure -E "^pacing$"
       - name: Build iOS dependencies
         shell: bash
         run: |
