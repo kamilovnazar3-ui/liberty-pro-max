@@ -163,11 +163,23 @@ new_setup = """      const bool reversed = ReversedDepth(scene_depth_.pixelForma
       tp.reset = CameraMotion(tp.m, reversed) ? 1 : 0;
       const char* simple079 = std::getenv("GTAIV_ENB_SIMPLE079");
       double ao_near = 0.0, ao_far = 0.0;
-      if (simple079 && std::strcmp(simple079, "1") == 0 && NearFar(vp_cur_, &ao_near, &ao_far)) {
-        tp.near_plane = float(ao_near);
-        tp.far_plane = float(ao_far);
-        tp.ao_strength = 1.8f;
-        tp.ao_radius = 6.0f;
+      static bool simple079_ao_active_logged = false;
+      static bool simple079_ao_unavailable_logged = false;
+      if (simple079 && std::strcmp(simple079, "1") == 0) {
+        if (NearFar(vp_cur_, &ao_near, &ao_far)) {
+          tp.near_plane = float(ao_near);
+          tp.far_plane = float(ao_far);
+          tp.ao_strength = 1.8f;
+          tp.ao_radius = 6.0f;
+          if (!simple079_ao_active_logged) {
+            std::fprintf(stderr, "gfx: Simple 0.79 SSAO active near=%.3f far=%.1f strength=%.1f radius=%.1f\n",
+                         ao_near, ao_far, double(tp.ao_strength), double(tp.ao_radius));
+            simple079_ao_active_logged = true;
+          }
+        } else if (!simple079_ao_unavailable_logged) {
+          std::fprintf(stderr, "gfx: Simple 0.79 SSAO disabled: camera near/far planes unavailable\n");
+          simple079_ao_unavailable_logged = true;
+        }
       }"""
 if old_setup in ms:
     ms = ms.replace(old_setup, new_setup, 1)

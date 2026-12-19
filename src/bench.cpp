@@ -28,6 +28,8 @@
 #include "runtime/log.h"
 #include "runtime/runtime.h"
 #include "script_natives.h"
+#include "trainer_vehicle_natives.h"
+#include "trainer_vehicles.h"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -36,6 +38,7 @@
 void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // PC touch overlay
 void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu);  // trainer overlay
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
+extern "C" int GtaivTrainerTakeVehicleCommand();  // touch_ios.mm
 extern "C" int GtaivTrainerLoadSetting(int key, int fallback);  // touch_ios.mm
 extern "C" void GtaivTrainerSaveSetting(int key, int value);  // touch_ios.mm
 #endif
@@ -179,6 +182,10 @@ void TrainerFrame(Ctx& c) {
   static uint32_t pendingVehicleModel = 0x39DA2754;
   static unsigned selectedVehicleIndex = 0;
   static bool trainerSettingsLoaded = false;
+  static trainer::VehicleSpawner vehicleSpawner;
+  static uint32_t vehicleFrame = 0;
+  static int deferredVehicleCommand = 0;
+  const uint32_t currentVehicleFrame = ++vehicleFrame;
   static bool applySavedInvincibility = false;
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
@@ -337,10 +344,15 @@ void TrainerFrame(Ctx& c) {
     applySavedInvincibility = true;
   }
   const int queuedCommand = ::GtaivTrainerTakeCommand();
+  // Vehicle requests are consumed by this reliable main-loop callback,
+  // not by GET_FRAME_TIME, which scripts need not call every frame.
+  if (!deferredVehicleCommand && !vehicleSpawner.Pending())
+    deferredVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
   const bool spawnSelectedVehicle = queuedCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
+  if (!command && !deferredVehicleCommand && !vehicleSpawner.Pending() && !sultanModelPending &&
+      !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
@@ -354,7 +366,21 @@ void TrainerFrame(Ctx& c) {
   Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
   const uint32_t playerChar = Rd32(base + kOut);
 
+  if (playerChar && deferredVehicleCommand) {
+    const int index = deferredVehicleCommand - trainer::kVehicleSpawnCommandBase;
+    if (index >= 0 && static_cast<size_t>(index) < trainer::kVehicleModelCount) {
+      const uint32_t model = trainer::kVehicleModels[index].model_hash;
+      if (!vehicleSpawner.Start(model, currentVehicleFrame))
+        WarnF("gtaiv: trainer: vehicle command %d rejected by spawner\n", deferredVehicleCommand);
+    } else {
+      WarnF("gtaiv: trainer: invalid vehicle command %d\n", deferredVehicleCommand);
+    }
+    deferredVehicleCommand = 0;
+  }
+
   if (playerChar) {
+    if (vehicleSpawner.Pending())
+      vehicleSpawner.Tick(c, base, playerChar, currentVehicleFrame);
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;

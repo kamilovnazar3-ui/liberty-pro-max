@@ -15,7 +15,6 @@
 //     as 200.
 
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -28,12 +27,7 @@
 #include "option.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
-#include "trainer_natives.h"
-#include "trainer_vehicle_natives.h"
-#include "trainer_vehicles.h"
 
-extern "C" int GtaivTrainerTakeCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
-extern "C" int GtaivTrainerTakeVehicleCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
 
 namespace recomp::gen {
 
@@ -115,8 +109,6 @@ enum : uint32_t {
   PRINT_HELP = 0x71076BBA,
 };
 
-void ApplyTrainer(Ctx& c);
-
 }  // namespace
 
 // --- The climb onto the helicopter in the last mission (Out of
@@ -147,7 +139,6 @@ void f_00B51C70(Ctx& c) {
   }
   f_00B51C70_lifted(c);
   if (qte && out) WrF32(out, std::max(RdF32(out), 0.06f));
-  ApplyTrainer(c);
 }
 
 // --- Phone cheats (the ones that need nothing outside the game's data).
@@ -228,62 +219,6 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
     }
   }
   c.esp = esp;
-}
-
-// Apply optional player cheats once per game frame, from the script VM's
-// GET_FRAME_TIME native. This keeps every guest call on the game's own
-// script thread; the iOS/UI threads never touch guest state.
-void ApplyTrainer(Ctx& c) {
-  // One-time trace distinguishes an inactive script-native hook from a
-  // command accepted by UIKit but never consumed on the VM thread.
-  static bool hook_trace_written = false;
-  if (!hook_trace_written) {
-    std::fprintf(stderr, "gtaiv: trainer: ApplyTrainer script hook reached\n");
-    hook_trace_written = true;
-  }
-  // Vehicle requests use their own SPSC queue. The legacy TrainerFrame
-  // remains the sole consumer of ordinary trainer commands, preserving all
-  // existing cheats while this handler owns only script-thread vehicle work.
-  static trainer::VehicleSpawner vehicle_spawner;
-
-  // GET_FRAME_TIME can be requested by several scripts in one frame.
-  static std::atomic<uint32_t> last_frame{~0u};
-  constexpr uint32_t kFrameCounter = 0x010FCC30;
-  const uint32_t frame = Rd32(kFrameCounter);
-  if (last_frame.exchange(frame, std::memory_order_relaxed) == frame) return;
-
-  while (GtaivTrainerTakeVehicleCommand) {
-    const int command = GtaivTrainerTakeVehicleCommand();
-    if (!command) break;
-    if (command >= trainer::kVehicleSpawnCommandBase &&
-        command < trainer::kVehicleSpawnCommandBase +
-                      static_cast<int>(trainer::kVehicleModelCount)) {
-      const size_t index = static_cast<size_t>(
-          command - trainer::kVehicleSpawnCommandBase);
-      const uint32_t model = trainer::kVehicleModels[index].model_hash;
-      const bool started = vehicle_spawner.Start(model, frame);
-      std::fprintf(stderr,
-                   "gtaiv: trainer: vehicle command=%d model=%08X start=%s frame=%u\n",
-                   command, model, started ? "ok" : "rejected", frame);
-    } else {
-      std::fprintf(stderr, "gtaiv: trainer: unknown vehicle command=%d\n", command);
-    }
-  }
-  if (!vehicle_spawner.Pending()) return;
-
-  const uint32_t saved_esp = c.esp;
-  c.esp -= natives::kSize;
-  {
-    KeepRegs keep(c);
-    trainer::Player player(c, c.esp);
-    uint32_t ped = 0;
-    if (player.GetPed(0, &ped)) {
-      vehicle_spawner.Tick(c, c.esp, ped, frame);
-    } else if ((frame % 120u) == 0) {
-      std::fprintf(stderr, "gtaiv: trainer: spawn waiting for player ped frame=%u\n", frame);
-    }
-  }
-  c.esp = saved_esp;
 }
 
 }  // namespace
