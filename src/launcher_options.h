@@ -478,11 +478,13 @@ void ApplyOptions(NSUserDefaults* d) {
   const NSInteger aa = std::clamp<NSInteger>([d integerForKey:kAntiAliasingKey], 0, 4);
   if (aa == 2 || aa == 4) {
     // Internal render scale before MetalFX; lower scales save GPU time and power.
-    static const char* const scales[] = {"1.0", "0.85", "0.70", "0.60"};
+    static const char* const scales[] = {"1.0", "0.67", "0.58", "0.50"};
     const NSInteger scale = std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3);
     setenv("RECOMP_RENDER_SCALE", scales[scale], 1);
+    setenv("RECOMP_SHARPNESS", SharpnessFor([d integerForKey:kTaaSharpeningKey]), 1);
   } else {
     unsetenv("RECOMP_RENDER_SCALE");
+    unsetenv("RECOMP_SHARPNESS");
   }
   setenv("RECOMP_OUTPUT_CURVE", "simple079", 1);
   if (const char* filter = ColourFilterFor([d integerForKey:kColourFilterKey]))
