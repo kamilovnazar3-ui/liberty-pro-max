@@ -162,6 +162,16 @@ constexpr bool IsValidVehicleHeading(float heading) {
   return heading >= 0.0f && heading < 360.0f;
 }
 
+// Validate the full player-relative spawn transform before passing coordinates
+// into GTA's streaming and vehicle-creation natives. Comparisons also reject
+// NaN and infinities without depending on platform-specific math helpers.
+constexpr bool IsValidVehicleSpawnTransform(float x, float y, float z, float heading) {
+  return x >= -10000.0f && x <= 10000.0f &&
+         y >= -10000.0f && y <= 10000.0f &&
+         z >= -10000.0f && z <= 10000.0f &&
+         IsValidVehicleHeading(heading);
+}
+
 // Reject a surface result that is technically finite but implausibly far from
 // the streamed probe altitude (for example, stale or unrelated world data).
 constexpr bool IsPlausibleVehicleSurfaceHeight(float surface_height, float probe_z) {
