@@ -17,6 +17,7 @@ on:
       - 'src/launcher_ios.mm'
       - 'src/mod_manager_ios.mm'
       - 'src/launcher_options.h'
+      - 'tools/apply_enb_simple079.py'
       - 'CMakeLists.txt'
       - 'tools/ios_bundle.sh'
       - 'port/ios/Info.plist'
@@ -179,6 +180,12 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           print("Patched MetalFX reactive texture usage for the installed SDK.")
           PY
+
+      - name: Apply Simple 0.79 Metal colour grading
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/apply_enb_simple079.py
 
       - name: Build host-side lifter
         shell: bash
