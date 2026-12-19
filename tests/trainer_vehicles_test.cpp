@@ -40,7 +40,7 @@ int main() {
       return 1;
     }
     if (!labels.insert(vehicle.label).second) {
-      std::fprintf(stderr, "duplicate vehicle label: %s\\n", vehicle.label);
+      std::fprintf(stderr, "duplicate vehicle label: %s\n", vehicle.label);
       return 1;
     }
     if (vehicle.model_hash == 0) {
