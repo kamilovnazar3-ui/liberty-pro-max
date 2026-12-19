@@ -965,10 +965,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
           [item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]]) {
         UILabel* label = (UILabel*)item.subviews[0];
-        UISwitch* toggleSwitch = (UISwitch*)item.subviews[1];
-        const CGFloat switchW = 51;
+        GtaivGlassSwitch* toggleSwitch = (GtaivGlassSwitch*)item.subviews[1];
+        const CGFloat switchW = 58;
         label.frame = CGRectMake(13, 0, std::max<CGFloat>(40, cellW - switchW - 28), 46);
-        toggleSwitch.frame = CGRectMake(cellW - switchW - 10, 7.5, switchW, 31);
+        toggleSwitch.frame = CGRectMake(cellW - switchW - 7, 5, switchW, 36);
       }
     }
     const NSUInteger rows = page.subviews.count;
