@@ -298,16 +298,17 @@ void TrainerFrame(Ctx& c) {
     // Character-bound trainer effects must be reapplied after death/respawn
     // or a protagonist change. Their logical state survives the ped handle.
     if (playerChar != lastTrainerPed) {
-      if (invincible)
-        Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, 1u});
-      if (invisible) {
-        Native(c, base, SET_CHAR_VISIBLE, {playerChar, 0u});
-        Native(c, base, SET_PLAYER_INVISIBLE_TO_AI, {1u});
-      }
-      if (playerProofs)
-        Native(c, base, SET_CHAR_PROOFS, {playerChar, 1u, 1u, 1u, 1u, 1u});
-      if (lowGravity)
-        Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(0.35f)});
+      Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
+      Native(c, base, SET_CHAR_VISIBLE, {playerChar, invisible ? 0u : 1u});
+      Native(c, base, SET_PLAYER_INVISIBLE_TO_AI, {invisible ? 1u : 0u});
+      Native(c, base, SET_CHAR_PROOFS,
+             {playerChar, playerProofs ? 1u : 0u, playerProofs ? 1u : 0u,
+              playerProofs ? 1u : 0u, playerProofs ? 1u : 0u, playerProofs ? 1u : 0u});
+      Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(lowGravity ? 0.35f : 1.0f)});
+      Native(c, base, SET_PLAYER_NEVER_GETS_TIRED, {playerIndex, infiniteStamina ? 1u : 0u});
+      Native(c, base, SET_POLICE_IGNORE_PLAYER, {playerIndex, policeIgnore ? 1u : 0u});
+      Native(c, base, SET_EVERYONE_IGNORE_PLAYER, {playerIndex, policeIgnore ? 1u : 0u});
+      Native(c, base, SET_PLAYER_FAST_RELOAD, {playerIndex, fastReload ? 1u : 0u});
       if (fastRun) {
         savedFastRunBlendRatio = Float(Native(c, base, GET_CHAR_MAX_MOVE_BLEND_RATIO, {playerChar}));
         Native(c, base, GET_CHAR_MOVE_ANIM_SPEED_MULTIPLIER, {playerChar, base + kOut});
