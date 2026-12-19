@@ -259,18 +259,16 @@ void TrainerFrame(Ctx& c) {
   // not by GET_FRAME_TIME, which scripts need not call every frame.
   if (!deferredVehicleCommand && !sultanModelPending)
     deferredVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
+  const bool queuedVehicleCommand = trainer::IsVehicleSpawnCommand(queuedCommand);
+  const bool deferredVehicleSpawnCommand =
+      trainer::IsVehicleSpawnCommand(deferredVehicleCommand);
   const bool spawnFromDeferredVehicleQueue =
-      deferredVehicleCommand >= trainer::kVehicleSpawnCommandBase &&
-      (queuedCommand == 0 || queuedCommand == 15);
-  const bool spawnSelectedVehicle =
-      queuedCommand >= trainer::kVehicleSpawnCommandBase || spawnFromDeferredVehicleQueue;
+      deferredVehicleSpawnCommand && (queuedCommand == 0 || queuedCommand == 15);
+  const bool spawnSelectedVehicle = queuedVehicleCommand || spawnFromDeferredVehicleQueue;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
-  const unsigned requestedVehicleIndex =
-      queuedCommand >= trainer::kVehicleSpawnCommandBase
-          ? unsigned(queuedCommand - trainer::kVehicleSpawnCommandBase)
-          : deferredVehicleCommand >= trainer::kVehicleSpawnCommandBase
-                ? unsigned(deferredVehicleCommand - trainer::kVehicleSpawnCommandBase)
-                : 0u;
+  const unsigned requestedVehicleIndex = static_cast<unsigned>(
+      queuedVehicleCommand ? trainer::DecodeVehicleSpawnCommand(queuedCommand)
+                           : trainer::DecodeVehicleSpawnCommand(deferredVehicleCommand));
   if (!command && !deferredVehicleCommand && !sultanModelPending &&
       !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
