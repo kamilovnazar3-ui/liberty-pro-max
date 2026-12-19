@@ -1,27 +1,6 @@
 name: Build Liberty Pro Max iOS IPA
 
 on:
-  push:
-    branches: [main, pc-native-touch, trainer-on-55, sharp-image]
-    paths:
-      - '.github/workflows/build-ipa.yml'
-      - 'src/touch_ios.mm'
-      - 'src/bench.cpp'
-      - 'src/main.cpp'
-      - 'src/gameplay_misc2.cpp'
-      - 'src/trainer_vehicle_natives.h'
-      - 'src/trainer_natives.h'
-      - 'src/chaos_mode.cpp'
-      - 'src/chaos_mode.h'
-      - 'src/touch_pc_ios.mm'
-      - 'src/launcher_ios.mm'
-      - 'src/mod_manager_ios.mm'
-      - 'src/launcher_options.h'
-      - 'src/community_fixes.cpp'
-      - 'tools/apply_enb_simple079.py'
-      - 'CMakeLists.txt'
-      - 'tools/ios_bundle.sh'
-      - 'port/ios/Info.plist'
   workflow_dispatch:
     inputs:
       control_variant:
@@ -200,6 +179,14 @@ jobs:
         run: |
           set -euo pipefail
           tools/lift.sh
+
+      - name: Build and run native regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --preset release -DGTAIV_TESTS=ON
+          cmake --build --preset release --parallel 4
+          ctest --test-dir out/build/release --output-on-failure
 
       - name: Build iOS dependencies
         shell: bash
