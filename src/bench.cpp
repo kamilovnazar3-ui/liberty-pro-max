@@ -280,7 +280,9 @@ void TrainerFrame(Ctx& c) {
       trainer::ResolveVehicleSpawnIndex(queuedCommand, deferredVehicleCommand,
                                         selectedVehicleIndex));
   if (!command && !deferredVehicleCommand && !sultanModelPending &&
-      !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
+      !teleportPending && !applySavedInvincibility && !invincible &&
+      !infiniteStamina && !policeIgnore && !invisible && !playerProofs &&
+      !fastRun && !lowGravity && !fastReload && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
   bool startedVehicleGroundProbeThisFrame = false;
 
