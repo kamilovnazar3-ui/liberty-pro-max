@@ -153,15 +153,17 @@ elif "The resolve operates in YCoCg: attenuate luminance only" not in ms:
     raise SystemExit("Simple 0.79 SSAO: TAA resolve point changed; refusing an unsafe patch.")
 
 old_history_ao = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z)));
-      const float moved = length(mv * float2(size));"""
-new_history_ao = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z)));
       // Apply this frame's AO to reprojected history too; otherwise the
       // unoccluded history progressively washes out the current-frame AO.
       h.x *= ao_half;
       const float moved = length(mv * float2(size));"""
+new_history_ao = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z)));
+      // History already contains the prior frame's AO. Do not multiply it
+      // again: that would compound occlusion on every temporal accumulation.
+      const float moved = length(mv * float2(size));"""
 if old_history_ao in ms:
     ms = ms.replace(old_history_ao, new_history_ao, 1)
-elif "unoccluded history progressively washes out" not in ms:
+elif "History already contains the prior frame's AO" not in ms:
     raise SystemExit("Simple 0.79 SSAO: temporal history insertion point changed; refusing an unsafe patch.")
 
 old_tp = """        uint32_t reset, direct, reversed, pad;
