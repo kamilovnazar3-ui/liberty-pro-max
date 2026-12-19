@@ -124,7 +124,10 @@ void TestSharpening() {
       unsetenv("RECOMP_SHARPNESS");
       ApplyOptions(d);
       const char* got = std::getenv("RECOMP_SHARPNESS");
-      EXPECT(got && std::strcmp(got, want[level]) == 0);
+      if (aa >= 2)
+        EXPECT(got && std::strcmp(got, want[level]) == 0);
+      else
+        EXPECT(got == nullptr);
     }
   EXPECT(std::strcmp(SharpnessFor(-1), "0") == 0);
   EXPECT(std::strcmp(SharpnessFor(9), "0.9") == 0);
@@ -136,9 +139,8 @@ void TestSharpening() {
   [d removePersistentDomainForName:@"launcher_options_test.sharpening"];
 }
 
-// The console gamma: off by default (the variable unset), the Xbox 360's
-// curve (sRGB decoded, BT.709 encoded) or the PS3's (a power of 1.2) in
-// RECOMP_OUTPUT_CURVE whatever the anti-aliasing; out of range clamped.
+// The Simple 0.79 grade is the default output curve; choosing a console
+// gamma replaces it with BT.709 or power 1.2, whatever the anti-aliasing.
 void TestMetalFXScale() {
   EXPECT(std::strcmp(MetalFXScaleFor(0), "1.0") == 0);
   EXPECT(std::strcmp(MetalFXScaleFor(1), "0.75") == 0);
@@ -165,7 +167,7 @@ void TestConsoleGamma() {
   RegisterDefaults(d);
   EXPECT([kConsoleGammaKey isEqualToString:@"ConsoleGamma"]);
   EXPECT([d integerForKey:kConsoleGammaKey] == 0);
-  const char* want[] = {nullptr, "bt709", "1.2"};
+  const char* want[] = {"simple079", "bt709", "1.2"};
   for (NSInteger aa : {0, 1, 2, 3, 4})
     for (NSInteger mode = 0; mode < 3; mode++) {
       [d setInteger:aa forKey:kAntiAliasingKey];

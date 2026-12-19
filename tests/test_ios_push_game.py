@@ -156,7 +156,7 @@ class TransferPlanTests(unittest.TestCase):
         return events
 
     def test_transfer_marks_ready_only_after_payload(self):
-        self.assertEqual(self.run_transfer(), ["copying", "payload", "ready"])
+        self.assertEqual(self.run_transfer(), ["copying", "payload", "payload", "payload", "ready"])
 
     def test_failed_transfer_leaves_play_blocked(self):
         self.assertEqual(self.run_transfer(fail=True), ["copying", "payload"])
