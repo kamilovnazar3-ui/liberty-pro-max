@@ -90,6 +90,8 @@ enum : uint32_t {
   IS_THIS_MODEL_A_BOAT = 0x43CC0913,
   IS_THIS_MODEL_A_HELI = 0x62EA75E0,
   SET_HELI_BLADES_FULL_SPEED = 0x557C3641,
+  REQUEST_COLLISION_FOR_MODEL = 0x66E93537,
+  HAS_COLLISION_FOR_MODEL_LOADED = 0x7C3939E7,
   HAS_MODEL_LOADED = 0x4E61480A,
   MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
   CREATE_CAR = 0x2F1D6843,
@@ -333,6 +335,7 @@ void TrainerFrame(Ctx& c) {
           // Keep the request in the same live game-thread context as model validation.
           // The previous one-frame deferred path crashed inside the game's streaming handler.
           Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+          Native(c, base, REQUEST_COLLISION_FOR_MODEL, {pendingVehicleModel});
           sultanModelPending = true;
           sultanLoadFrames = 0;
           requestedModelThisFrame = true;
@@ -774,6 +777,7 @@ void TrainerFrame(Ctx& c) {
     // Keep the streaming request alive until GTA IV reports the model loaded;
     // this is the same per-frame request pattern used by the desktop trainer.
     Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+    Native(c, base, REQUEST_COLLISION_FOR_MODEL, {pendingVehicleModel});
     if (!playerChar) {
       if (++sultanLoadFrames > 600) {
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
@@ -782,7 +786,8 @@ void TrainerFrame(Ctx& c) {
         WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable (%08X)\n",
               pendingVehicleModel);
       }
-    } else if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) {
+    } else if ((Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) &&
+               (Native(c, base, HAS_COLLISION_FOR_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu)) {
       // Spawn in front of Niko rather than at his exact coordinates. This avoids
       // overlapping the player capsule and lets the engine settle the car onto
       // the streamed road surface.
