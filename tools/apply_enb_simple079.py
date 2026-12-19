@@ -174,6 +174,16 @@ if old_setup in ms:
 elif "tp.ao_strength = 1.8f;" not in ms:
     raise SystemExit("Simple 0.79 SSAO: TAA parameter setup changed; refusing an unsafe patch.")
 
+old_log = """      else if (output_curve_.kind == OutputCurve::kPower)
+        std::fprintf(stderr, "gfx: output curve: power %.2f\\n", output_curve_.exponent);"""
+new_log = old_log + """
+      else if (output_curve_.kind == OutputCurve::kSimple079)
+        std::fprintf(stderr, "gfx: Simple 0.79 Metal colour grade and LumaSharpen active\\n");"""
+if old_log in ms:
+    ms = ms.replace(old_log, new_log, 1)
+elif "Simple 0.79 Metal colour grade and LumaSharpen active" not in ms:
+    raise SystemExit("Simple 0.79: renderer diagnostics anchor changed; refusing an unsafe patch.")
+
 metal.write_text(ms)
 
 print("Applied Simple 0.79 colour grading, LumaSharpen and TAA depth-based SSAO to x86recomp Metal output.")
