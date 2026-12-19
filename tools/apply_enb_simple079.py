@@ -172,12 +172,12 @@ new_setup = """      const bool reversed = ReversedDepth(scene_depth_.pixelForma
           tp.ao_strength = 1.8f;
           tp.ao_radius = 6.0f;
           if (!simple079_ao_active_logged) {
-            std::fprintf(stderr, "gfx: Simple 0.79 SSAO active near=%.3f far=%.1f strength=%.1f radius=%.1f\n",
+            std::fprintf(stderr, "gfx: Simple 0.79 SSAO active near=%.3f far=%.1f strength=%.1f radius=%.1f\\n",
                          ao_near, ao_far, double(tp.ao_strength), double(tp.ao_radius));
             simple079_ao_active_logged = true;
           }
         } else if (!simple079_ao_unavailable_logged) {
-          std::fprintf(stderr, "gfx: Simple 0.79 SSAO disabled: camera near/far planes unavailable\n");
+          std::fprintf(stderr, "gfx: Simple 0.79 SSAO disabled: camera near/far planes unavailable\\n");
           simple079_ao_unavailable_logged = true;
         }
       }"""
