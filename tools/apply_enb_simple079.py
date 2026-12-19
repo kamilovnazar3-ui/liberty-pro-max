@@ -339,7 +339,8 @@ print("Applied Simple 0.79 colour grading, LumaSharpen, TAA SSAO and the MetalFX
 present_path = Path("vendor/x86recomp/src/runtime/hle/present.cpp")
 present_source = present_path.read_text()
 include_anchor = '#include "runtime/watchdog.h"'
-declaration = """#if defined(__APPLE__) && (TARGET_OS_IOS || TARGET_OS_TV)
+declaration = """#include <TargetConditionals.h>
+#if defined(__APPLE__) && (TARGET_OS_IOS || TARGET_OS_TV)
 extern "C" int GTAIVDynamicFpsLimit() __attribute__((weak_import));
 #endif"""
 if declaration not in present_source:
