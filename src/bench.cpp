@@ -902,6 +902,7 @@ void TrainerFrame(Ctx& c) {
       sultanLoadFrames = 0;
     } else if (trainer::VehicleGroundProbeTimedOut(++pendingVehicleGroundFrames)) {
       WarnF("gtaiv: trainer: vehicle spawn cancelled; %s surface unavailable at %.1f,%.1f\n",
+            pendingVehicleIsBoat ? "water" : "ground",
             pendingVehicleSpawnX, pendingVehicleSpawnY);
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       pendingVehicleGroundProbe = false;
