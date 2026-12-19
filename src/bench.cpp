@@ -815,10 +815,10 @@ void TrainerFrame(Ctx& c) {
           if (waterFound && std::isfinite(waterZ) &&
               waterZ > -500.0f && waterZ < 2000.0f) {
             Wr32(zOut, Bits(waterZ));
-            WarnF("gtaiv: trainer: boat water surface found at %.2f\\n", waterZ);
+            WarnF("gtaiv: trainer: boat water surface found at %.2f\n", waterZ);
           } else {
             spawnAllowed = false;
-            WarnF("gtaiv: trainer: boat spawn cancelled; no valid water surface at %.1f,%.1f\\n",
+            WarnF("gtaiv: trainer: boat spawn cancelled; no valid water surface at %.1f,%.1f\n",
                   px, py);
           }
         }
@@ -834,10 +834,10 @@ void TrainerFrame(Ctx& c) {
             Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
             if (!pendingVehicleIsBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
             if (pendingVehicleIsHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
-            WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\\n",
+            WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
                   pendingVehicleModel, vehicle);
           } else {
-            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent handle=%08X for %08X\\n",
+            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent handle=%08X for %08X\n",
                   vehicle, pendingVehicleModel);
           }
         }
