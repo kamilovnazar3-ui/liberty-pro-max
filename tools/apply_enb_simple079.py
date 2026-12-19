@@ -140,7 +140,7 @@ new_cur = """  // Keep the temporal clipping statistics in the unoccluded colour
   half3 res = cur;"""
 if old_cur in ms:
     ms = ms.replace(old_cur, new_cur, 1)
-elif "mean *= ao_half;" not in ms:
+elif "Only the current-frame sample is darkened" not in ms:
     raise SystemExit("Simple 0.79 SSAO: TAA resolve point changed; refusing an unsafe patch.")
 
 old_tp = """        uint32_t reset, direct, reversed, pad;
@@ -176,4 +176,4 @@ elif "tp.ao_strength = 1.8f;" not in ms:
 
 metal.write_text(ms)
 
-print("Applied Simple 0.79 colour grading and LumaSharpen to x86recomp Metal output.")
+print("Applied Simple 0.79 colour grading, LumaSharpen and TAA depth-based SSAO to x86recomp Metal output.")
