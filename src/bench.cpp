@@ -282,7 +282,8 @@ void TrainerFrame(Ctx& c) {
   if (!command && !deferredVehicleCommand && !sultanModelPending &&
       !teleportPending && !applySavedInvincibility && !invincible &&
       !infiniteStamina && !policeIgnore && !invisible && !playerProofs &&
-      !fastRun && !lowGravity && !fastReload && !infiniteAmmo && !noReload) return;
+      !vehicleProofs && !fastRun && !lowGravity && !fastReload &&
+      !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
   bool startedVehicleGroundProbeThisFrame = false;
 
@@ -808,6 +809,33 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_MAX_AMMO_IN_CLIP, {playerChar, currentWeapon, base + kOut + 4});
       const uint32_t clipCapacity = Rd32(base + kOut + 4);
       if (clipCapacity) Native(c, base, SET_AMMO_IN_CLIP, {playerChar, currentWeapon, clipCapacity});
+    }
+  }
+
+  // Vehicle damage protection follows the vehicle currently occupied.
+  // GTA IV may replace vehicle handles during entry, respawn, or vehicle changes.
+  if (playerChar && vehicleProofs) {
+    uint32_t currentVehicle = 0;
+    if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      currentVehicle = Rd32(base + kOut);
+      if (currentVehicle &&
+          !(Native(c, base, DOES_VEHICLE_EXIST, {currentVehicle}) & 0xFFu))
+        currentVehicle = 0;
+    }
+    if (currentVehicle != protectedVehicle) {
+      if (protectedVehicle &&
+          (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu)) {
+        Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 0u, 0u, 0u, 0u, 0u});
+        Native(c, base, SET_CAR_CAN_BE_DAMAGED, {protectedVehicle, 1u});
+        Native(c, base, SET_CAR_CAN_BE_VISIBLY_DAMAGED, {protectedVehicle, 1u});
+      }
+      protectedVehicle = currentVehicle;
+      if (protectedVehicle) {
+        Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 1u, 1u, 1u, 1u, 1u});
+        Native(c, base, SET_CAR_CAN_BE_DAMAGED, {protectedVehicle, 0u});
+        Native(c, base, SET_CAR_CAN_BE_VISIBLY_DAMAGED, {protectedVehicle, 0u});
+      }
     }
   }
 
