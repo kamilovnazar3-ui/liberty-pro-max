@@ -143,7 +143,7 @@ old_cur = """  const half3 cur = half3(filtered / wsum);
   half3 res = cur;"""
 new_cur = """  // The resolve operates in YCoCg: attenuate luminance only, preserving
   // Co/Cg chroma so AO does not desaturate the scene.
-  // Keep the temporal clipping statistics in the unoccluded colour space.
+  // Keep temporal clipping statistics in the unoccluded colour space.
   half3 cur = half3(filtered / wsum);
   cur.x *= ao_half;
   half3 res = cur;"""
@@ -151,6 +151,18 @@ if old_cur in ms:
     ms = ms.replace(old_cur, new_cur, 1)
 elif "The resolve operates in YCoCg: attenuate luminance only" not in ms:
     raise SystemExit("Simple 0.79 SSAO: TAA resolve point changed; refusing an unsafe patch.")
+
+old_history_ao = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z)));
+      const float moved = length(mv * float2(size));"""
+new_history_ao = """      h = mean + off / max(1.0h, max(ext.x, max(ext.y, ext.z)));
+      // Apply this frame's AO to reprojected history too; otherwise the
+      // unoccluded history progressively washes out the current-frame AO.
+      h.x *= ao_half;
+      const float moved = length(mv * float2(size));"""
+if old_history_ao in ms:
+    ms = ms.replace(old_history_ao, new_history_ao, 1)
+elif "unoccluded history progressively washes out" not in ms:
+    raise SystemExit("Simple 0.79 SSAO: temporal history insertion point changed; refusing an unsafe patch.")
 
 old_tp = """        uint32_t reset, direct, reversed, pad;
       } tp = {};
