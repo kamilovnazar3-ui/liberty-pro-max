@@ -946,7 +946,7 @@ void TrainerFrame(Ctx& c) {
       sultanModelPending = false;
       sultanLoadFrames = 0;
     } else {
-    Native(c, base, LOAD_SCENE,
+      Native(c, base, LOAD_SCENE,
              {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
       Native(c, base, REQUEST_COLLISION_AT_POSN,
              {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
