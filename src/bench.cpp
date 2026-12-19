@@ -56,7 +56,7 @@ enum : uint32_t {
   GET_PLAYER_ID = 0x62E319C6,
   CONVERT_INT_TO_PLAYERINDEX = 0x5996315E,
   GET_PLAYER_CHAR = 0x511454A9,
-  DOES_CHAR_EXIST = 0x46531797,
+  DOES_CHAR_EXIST = 0xBBD7272C,
   GET_CHAR_COORDINATES = 0x2B5C06E6,
   GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
   GET_BLIP_COORDS = 0x4C1E75DB,
@@ -947,61 +947,61 @@ void TrainerFrame(Ctx& c) {
       sultanLoadFrames = 0;
     } else {
     Native(c, base, LOAD_SCENE,
-           {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
-    Native(c, base, REQUEST_COLLISION_AT_POSN,
-           {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
-    const uint32_t surfaceOut = base + kOut;
-    // Use a NaN sentinel: a native that reports success without writing its
-    // output pointer must never be mistaken for a valid sea-level surface.
-    Wr32(surfaceOut, 0x7FC00000u);
-    const bool surfaceFound = pendingVehicleIsBoat
-        ? (Native(c, base, GET_WATER_HEIGHT_NO_WAVES,
-                  {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
-                   Bits(pendingVehicleProbeZ), surfaceOut}) & 0xFFu) != 0
-        : (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                  {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
-                   Bits(pendingVehicleProbeZ), surfaceOut}) & 0xFFu) != 0;
-    const float surfaceZ = Float(Rd32(surfaceOut));
-    if (surfaceFound &&
-        trainer::IsPlausibleVehicleSurfaceHeight(surfaceZ, pendingVehicleProbeZ)) {
-      const uint32_t vehicleOut = surfaceOut + 4;
-      Wr32(vehicleOut, 0);
-      const float spawnZ = pendingVehicleIsBoat ? surfaceZ : surfaceZ + 0.5f;
-      Native(c, base, CREATE_CAR,
-             {pendingVehicleModel, Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
-              Bits(spawnZ), vehicleOut, 1u});
-      const uint32_t vehicle = Rd32(vehicleOut);
-      const bool vehicleExists =
-          vehicle != 0u && vehicle != 0xFFFFFFFFu &&
-          (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
-      if (vehicleExists) {
-        Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
-        Native(c, base, SET_LOAD_COLLISION_FOR_CAR_FLAG, {vehicle, 1u});
-        Native(c, base, SET_CAR_HEADING, {vehicle, Bits(pendingVehicleHeading)});
-        if (!pendingVehicleIsBoat)
-          Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
-        if (pendingVehicleIsHeli)
-          Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
-        WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X after %s stream\n",
-              pendingVehicleModel, vehicle, pendingVehicleIsBoat ? "water" : "ground");
-      } else {
-        WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle=%08X for %08X\n",
-              vehicle, pendingVehicleModel);
-      }
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-      pendingVehicleGroundProbe = false;
-      pendingVehicleGroundFrames = 0;
-      sultanModelPending = false;
-      sultanLoadFrames = 0;
-    } else if (trainer::VehicleGroundProbeTimedOut(++pendingVehicleGroundFrames)) {
-      WarnF("gtaiv: trainer: vehicle spawn cancelled; %s surface unavailable at %.1f,%.1f\n",
-            pendingVehicleIsBoat ? "water" : "ground",
-            pendingVehicleSpawnX, pendingVehicleSpawnY);
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-      pendingVehicleGroundProbe = false;
-      pendingVehicleGroundFrames = 0;
-      sultanModelPending = false;
-      sultanLoadFrames = 0;
+             {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
+      Native(c, base, REQUEST_COLLISION_AT_POSN,
+             {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
+      const uint32_t surfaceOut = base + kOut;
+      // Use a NaN sentinel: a native that reports success without writing its
+      // output pointer must never be mistaken for a valid sea-level surface.
+      Wr32(surfaceOut, 0x7FC00000u);
+      const bool surfaceFound = pendingVehicleIsBoat
+          ? (Native(c, base, GET_WATER_HEIGHT_NO_WAVES,
+                    {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
+                     Bits(pendingVehicleProbeZ), surfaceOut}) & 0xFFu) != 0
+          : (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                    {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
+                     Bits(pendingVehicleProbeZ), surfaceOut}) & 0xFFu) != 0;
+      const float surfaceZ = Float(Rd32(surfaceOut));
+      if (surfaceFound &&
+          trainer::IsPlausibleVehicleSurfaceHeight(surfaceZ, pendingVehicleProbeZ)) {
+        const uint32_t vehicleOut = surfaceOut + 4;
+        Wr32(vehicleOut, 0);
+        const float spawnZ = pendingVehicleIsBoat ? surfaceZ : surfaceZ + 0.5f;
+        Native(c, base, CREATE_CAR,
+               {pendingVehicleModel, Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
+                Bits(spawnZ), vehicleOut, 1u});
+        const uint32_t vehicle = Rd32(vehicleOut);
+        const bool vehicleExists =
+            vehicle != 0u && vehicle != 0xFFFFFFFFu &&
+            (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
+        if (vehicleExists) {
+          Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
+          Native(c, base, SET_LOAD_COLLISION_FOR_CAR_FLAG, {vehicle, 1u});
+          Native(c, base, SET_CAR_HEADING, {vehicle, Bits(pendingVehicleHeading)});
+          if (!pendingVehicleIsBoat)
+            Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+          if (pendingVehicleIsHeli)
+            Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
+          WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X after %s stream\n",
+                pendingVehicleModel, vehicle, pendingVehicleIsBoat ? "water" : "ground");
+        } else {
+          WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle=%08X for %08X\n",
+                vehicle, pendingVehicleModel);
+        }
+        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+        pendingVehicleGroundProbe = false;
+        pendingVehicleGroundFrames = 0;
+        sultanModelPending = false;
+        sultanLoadFrames = 0;
+      } else if (trainer::VehicleGroundProbeTimedOut(++pendingVehicleGroundFrames)) {
+        WarnF("gtaiv: trainer: vehicle spawn cancelled; %s surface unavailable at %.1f,%.1f\n",
+              pendingVehicleIsBoat ? "water" : "ground",
+              pendingVehicleSpawnX, pendingVehicleSpawnY);
+        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+        pendingVehicleGroundProbe = false;
+        pendingVehicleGroundFrames = 0;
+        sultanModelPending = false;
+        sultanLoadFrames = 0;
     }
     }
   }
