@@ -23,6 +23,7 @@ void PresentIosModsManager(UIViewController* presenter);
 
 #include "achievements.h"
 #include "launcher_options.h"
+#include "ios_fps_policy.h"
 #if !TARGET_OS_TV
 #include "launcher_shader_preparation.h"
 #endif
@@ -32,12 +33,10 @@ static std::atomic<int> g_ios_user_fps_limit{0};
 // Called by x86recomp once per presented frame. Respect the user's cap,
 // lowering it only when iOS reports serious thermal pressure.
 extern "C" int GTAIVDynamicFpsLimit() {
-  int limit = g_ios_user_fps_limit.load(std::memory_order_relaxed);
-  if (limit <= 0) return 0;  // Unlimited remains an explicit user choice.
+  const int limit = g_ios_user_fps_limit.load(std::memory_order_relaxed);
   const NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
-  if (thermal == NSProcessInfoThermalStateCritical) return std::min(limit, 24);
-  if (thermal == NSProcessInfoThermalStateSerious) return std::min(limit, 30);
-  return limit;
+  return recomp::ios::EffectiveFpsLimit(
+      limit, static_cast<recomp::ios::ThermalPressure>(static_cast<int>(thermal)));
 }
 
 namespace {
