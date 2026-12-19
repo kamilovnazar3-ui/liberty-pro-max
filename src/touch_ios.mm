@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -187,10 +188,14 @@ extern "C" bool GtaivTrainerQueueCommand(int command) {
   const unsigned next = (head + 1) & (kTrainerQueueCapacity - 1);
   if (next == tail_ref.load(std::memory_order_acquire)) {
     // Queue full: reject the newest tap rather than corrupting older commands.
+    if (vehicle_command)
+      std::fprintf(stderr, "gtaiv: trainer: vehicle UI queue command=%d accepted=0 (full)\\n", command);
     return false;
   }
   commands[head] = command;
   head_ref.store(next, std::memory_order_release);
+  if (vehicle_command)
+    std::fprintf(stderr, "gtaiv: trainer: vehicle UI queue command=%d accepted=1\\n", command);
   return true;
 }
 
