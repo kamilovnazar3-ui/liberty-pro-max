@@ -779,15 +779,16 @@ void TrainerFrame(Ctx& c) {
     Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
     Native(c, base, REQUEST_COLLISION_FOR_MODEL, {pendingVehicleModel});
     if (!playerChar) {
-      if (++sultanLoadFrames > 600) {
+      if (trainer::VehicleStreamingTimedOut(++sultanLoadFrames)) {
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
         sultanModelPending = false;
         sultanLoadFrames = 0;
         WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable (%08X)\n",
               pendingVehicleModel);
       }
-    } else if ((Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) &&
-               (Native(c, base, HAS_COLLISION_FOR_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu)) {
+    } else if (trainer::VehicleStreamingReady(
+                   (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) != 0,
+                   (Native(c, base, HAS_COLLISION_FOR_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) != 0)) {
       // Spawn in front of Niko rather than at his exact coordinates. This avoids
       // overlapping the player capsule and lets the engine settle the car onto
       // the streamed road surface.
