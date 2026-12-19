@@ -38,6 +38,12 @@ int main() {
                    vehicle.model_hash, vehicle.label);
       return 1;
     }
+    const int command = EncodeVehicleSpawnCommand(i);
+    if (!IsVehicleSpawnCommand(command) || DecodeVehicleSpawnCommand(command) != i) {
+      std::fprintf(stderr, "vehicle command round-trip failed for %s (index %zu)\n",
+                   vehicle.label, i);
+      return 1;
+    }
   }
   return 0;
 }
