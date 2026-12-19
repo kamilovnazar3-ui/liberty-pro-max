@@ -112,7 +112,9 @@ class VehicleSpawner {
 
     std::fprintf(stderr,
                  "gtaiv: trainer: CREATE_CAR call model=%08X pos=%.2f,%.2f,%.2f\n",
-                 model_hash_, static_cast<double>(TrainerReadFloat(x_out)),\n                 static_cast<double>(TrainerReadFloat(y_out)),\n                 static_cast<double>(TrainerReadFloat(z_out)));
+                 model_hash_, static_cast<double>(TrainerReadFloat(x_out)),
+                 static_cast<double>(TrainerReadFloat(y_out)),
+                 static_cast<double>(TrainerReadFloat(z_out)));
     natives::Call(context, scratch, create_car_,
                   {model_hash_, Rd32(x_out), Rd32(y_out), Rd32(z_out), vehicle_out, 0u});
     const uint32_t vehicle = Rd32(vehicle_out);
