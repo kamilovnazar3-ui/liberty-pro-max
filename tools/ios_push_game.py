@@ -36,12 +36,35 @@ def unreadable(error):
     raise error
 
 
+def safe_walk(path):
+    """Walk directory symlinks without revisiting the same directory inode."""
+    seen = set()
+    for root, dirs, files in os.walk(path, topdown=True, onerror=unreadable, followlinks=True):
+        st = os.stat(root)
+        identity = (st.st_dev, st.st_ino)
+        if identity in seen:
+            dirs[:] = []
+            continue
+        seen.add(identity)
+        # Prune links back to an ancestor (or duplicate directory aliases)
+        # before os.walk schedules them. Permission/stat failures stay fatal.
+        keep = []
+        for name in dirs:
+            child = os.path.join(root, name)
+            st = os.stat(child)
+            child_identity = (st.st_dev, st.st_ino)
+            if child_identity not in seen:
+                keep.append(name)
+        dirs[:] = keep
+        yield root, dirs, files
+
+
 def size_of(path):
     """The bytes of the files below path; a folder that cannot be read raises."""
     if os.path.isfile(path):
         return os.path.getsize(path)
     total = 0
-    for root, _, files in os.walk(path, onerror=unreadable, followlinks=True):
+    for root, _, files in safe_walk(path):
         for name in files:
             total += os.path.getsize(os.path.join(root, name))
     return total
@@ -49,15 +72,20 @@ def size_of(path):
 
 def has_files(path):
     """Whether any file is below path; a folder that cannot be read raises."""
-    return any(files for _, _, files in os.walk(path, onerror=unreadable, followlinks=True))
+    return any(files for _, _, files in safe_walk(path))
 
 
-def plan(src, rel):
+def plan(src, rel, ancestors=frozenset()):
     """Yield (relative path, bytes) items to send, folders under CHUNK whole."""
     full = os.path.join(src, rel)
     if not os.path.isdir(full):
         yield rel, os.path.getsize(full)
         return
+    st = os.stat(full)
+    identity = (st.st_dev, st.st_ino)
+    if identity in ancestors:
+        return
+    ancestors = ancestors | {identity}
     size = size_of(full)
     # devicectl cannot copy a directory with no files. Preserve zero-byte
     # files, but leave empty directory trees out of the transfer plan.
@@ -67,7 +95,7 @@ def plan(src, rel):
         yield rel, size
         return
     for name in sorted(os.listdir(full)):
-        yield from plan(src, os.path.join(rel, name))
+        yield from plan(src, os.path.join(rel, name), ancestors)
 
 
 def validate_game_install(src):
