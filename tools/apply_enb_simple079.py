@@ -64,8 +64,9 @@ new_pass = """fragment float4 quad_curve_fs(QuadOut in [[stage_in]], texture2d<f
     const float3 se = tex.sample(s, in.uv - px / 3.0, level(r[2].x)).rgb;
     const float3 blur = (nw + se) * 0.5;
     const float3 sharp = c.rgb - blur;
-    const float delta = clamp(dot(sharp, float3(0.2126, 0.7152, 0.0722)) * (1.30 * 1.5),
-                              -0.080, 0.080);
+    // Apply the high-pass correction per channel. A scalar luma delta would
+    // inject the same offset into R, G and B and shift neutral colours.
+    const float3 delta = clamp(sharp * (1.30 * 1.5), float3(-0.080), float3(0.080));
     return float4(output_curve(c.rgb + delta, r[2].y, r[2].z), c.a);
   }
   return float4(output_curve(c.rgb, r[2].y, r[2].z), c.a);
