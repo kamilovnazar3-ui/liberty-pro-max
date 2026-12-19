@@ -812,9 +812,12 @@ void TrainerFrame(Ctx& c) {
       const float px = Float(Rd32(xOut));
       const float py = Float(Rd32(yOut));
       const float pz = Float(Rd32(zOut));
+      const float heading = Float(Rd32(headingOut));
       if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
-          std::fabs(px) > 10000.0f || std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
-        WarnF("gtaiv: trainer: invalid spawn coordinates; cancelling vehicle (%08X)\n",
+          !std::isfinite(heading) || std::fabs(px) > 10000.0f ||
+          std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f ||
+          heading < 0.0f || heading >= 360.0f) {
+        WarnF("gtaiv: trainer: invalid spawn transform; cancelling vehicle (%08X)\n",
               pendingVehicleModel);
       } else {
         bool spawnAllowed = true;
@@ -824,7 +827,7 @@ void TrainerFrame(Ctx& c) {
           pendingVehicleSpawnX = px;
           pendingVehicleSpawnY = py;
           pendingVehicleProbeZ = pz + (pendingVehicleIsBoat ? 0.0f : 50.0f);
-          pendingVehicleHeading = Float(Rd32(headingOut));
+          pendingVehicleHeading = heading;
           pendingVehicleGroundFrames = 0;
           pendingVehicleGroundProbe = true;
           startedVehicleGroundProbeThisFrame = true;
