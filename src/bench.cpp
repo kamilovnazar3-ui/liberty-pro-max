@@ -193,6 +193,10 @@ void TrainerFrame(Ctx& c) {
   static unsigned selectedVehicleIndex = 0;
   static bool trainerSettingsLoaded = false;
   static int deferredVehicleCommand = 0;
+  // Do not discard ordinary trainer actions during death, respawn, or a
+  // world transition. The queue item stays pending until a live player ped
+  // exists and the command has actually been dispatched.
+  static int deferredTrainerCommand = 0;
   static bool applySavedInvincibility = false;
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
@@ -243,7 +247,9 @@ void TrainerFrame(Ctx& c) {
     trainerSettingsLoaded = true;
     applySavedInvincibility = true;
   }
-  const int queuedCommand = ::GtaivTrainerTakeCommand();
+  if (!deferredTrainerCommand)
+    deferredTrainerCommand = ::GtaivTrainerTakeCommand();
+  const int queuedCommand = deferredTrainerCommand;
   // Vehicle requests are consumed by this reliable main-loop callback,
   // not by GET_FRAME_TIME, which scripts need not call every frame.
   if (!deferredVehicleCommand && !sultanModelPending)
@@ -721,6 +727,10 @@ void TrainerFrame(Ctx& c) {
       }
     }
   }
+  // The command is consumed only after entering the live-ped dispatch block.
+  // If the ped was unavailable, keep it for the next game frame.
+  if (playerChar && queuedCommand)
+    deferredTrainerCommand = 0;
 
   if (playerChar && infiniteAmmo && ++ammoRefillFrames >= 30) {
     ammoRefillFrames = 0;
