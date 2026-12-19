@@ -830,10 +830,29 @@ void TrainerFrame(Ctx& c) {
           }
         }
         if (spawnAllowed) {
-          // The spawn point is close to the player, but explicitly request
-          // its world collision before creating the vehicle there.
+          // Request world streaming at the target. For land vehicles, require
+          // an actual ground hit before creation instead of trusting player Z.
+          Native(c, base, LOAD_SCENE, {Bits(px), Bits(py), Bits(pz)});
           Native(c, base, REQUEST_COLLISION_AT_POSN,
                  {Rd32(xOut), Rd32(yOut), Rd32(zOut)});
+          if (!pendingVehicleIsBoat) {
+            const uint32_t groundOut = vehicleOut + 4;
+            Wr32(groundOut, 0);
+            const bool groundFound =
+                (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                        {Rd32(xOut), Rd32(yOut), Bits(pz + 50.0f), groundOut}) & 0xFFu) != 0;
+            const float groundZ = Float(Rd32(groundOut));
+            if (groundFound && std::isfinite(groundZ) &&
+                groundZ > -500.0f && groundZ < 2000.0f) {
+              Wr32(zOut, Bits(groundZ + 0.5f));
+            } else {
+              spawnAllowed = false;
+              WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\\n",
+                    px, py);
+            }
+          }
+        }
+        if (spawnAllowed) {
           Native(c, base, CREATE_CAR,
                  {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 1u});
           const uint32_t vehicle = Rd32(vehicleOut);
