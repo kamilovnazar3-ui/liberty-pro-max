@@ -51,7 +51,7 @@ static_assert(ResolveVehicleSpawnIndex(1, 0, 17) == kVehicleModelCount);
 
 int main() {
   if (IsValidVehicleGroundHeight(std::numeric_limits<float>::quiet_NaN())) {
-    std::fprintf(stderr, "NaN ground height was accepted\\n");
+    std::fprintf(stderr, "NaN ground height was accepted\n");
     return 1;
   }
   std::unordered_set<unsigned> hashes;
