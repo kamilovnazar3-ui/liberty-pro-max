@@ -32,6 +32,15 @@ set(RECOMP_LTO ON CACHE BOOL "ThinLTO of lifted code")
 set(RECOMP_SSE_HOST ON CACHE BOOL "Host SSE arithmetic in lifted code")
 add_subdirectory("${X86RECOMP_DIR}" x86recomp)
 
+# The shared iOS runtime calls this once per presented frame. Keep the
+# thermal-aware policy in the same dylib so ld64 can resolve it while
+# linking recomp_runtime, rather than relying on an executable export.
+if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS)$")
+  target_sources(recomp_runtime PRIVATE src/ios_fps_limit.mm)
+  set_source_files_properties(src/ios_fps_limit.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(recomp_runtime PRIVATE "-framework Foundation")
+endif()
+
 # The game: runtime + HLE + lifted code (generated/, produced by
 # recomp_lift from the user's own install; see README.md).
 recomp_add_lifted(gtaiv_lifted "${CMAKE_CURRENT_SOURCE_DIR}/generated")
