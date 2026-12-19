@@ -232,9 +232,7 @@ int main(int argc, char** argv) {
 #endif
   setenv("GTAIV_SKIP_INTRO", "1", 0);
   setenv("GTAIV_FPS_REPORT", "10", 0);
-  // Temporary diagnostic build: collect main/render/job wait timings in Documents/log.txt.
-  // Remove after the iPhone profiling pass; this is not a shipping default.
-  setenv("PERF", "1", 1);
+  // Detailed timing diagnostics remain opt-in through the PERF environment variable.
 #if TARGET_OS_TV
   // The shared vertex and index buffer heap is resident whole (the GPU maps
   // it): 192 MB was never full in play, the runtime's default of 256 would
