@@ -53,7 +53,7 @@ int main() {
     if (value != expected_item) {
       producer_failed.store(true, std::memory_order_relaxed);
       producer.join();
-      std::fprintf(stderr, "Concurrent FIFO mismatch: expected %d, got %d\\n",
+      std::fprintf(stderr, "Concurrent FIFO mismatch: expected %d, got %d\n",
                    expected_item, value);
       return 12;
     }
