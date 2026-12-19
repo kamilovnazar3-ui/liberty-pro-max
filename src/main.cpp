@@ -161,18 +161,18 @@ bool ValidateGameInstall(const std::string& game_dir) {
   const auto exe = root / "GTAIV.exe";
   std::error_code ec;
   if (!std::filesystem::is_regular_file(exe, ec) || ec) {
-    std::fprintf(stderr, "gtaiv: game executable is missing or not a regular file: %s\\n", exe.c_str());
+    std::fprintf(stderr, "gtaiv: game executable is missing or not a regular file: %s\n", exe.c_str());
     return false;
   }
   const auto bytes = std::filesystem::file_size(exe, ec);
   if (ec || bytes == 0) {
-    std::fprintf(stderr, "gtaiv: game executable is empty or unreadable: %s\\n", exe.c_str());
+    std::fprintf(stderr, "gtaiv: game executable is empty or unreadable: %s\n", exe.c_str());
     return false;
   }
   for (const char* name : {"common", "pc"}) {
     std::string reason;
     if (!HasRegularGameFiles(root / name, &reason)) {
-      std::fprintf(stderr, "gtaiv: required game data %s is unavailable: %s\\n", name, reason.c_str());
+      std::fprintf(stderr, "gtaiv: required game data %s is unavailable: %s\n", name, reason.c_str());
       return false;
     }
   }
