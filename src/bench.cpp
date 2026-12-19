@@ -237,8 +237,9 @@ void TrainerFrame(Ctx& c) {
   // not by GET_FRAME_TIME, which scripts need not call every frame.
   if (!deferredVehicleCommand && !sultanModelPending)
     deferredVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
-  const bool spawnSelectedVehicle = queuedCommand >= trainer::kVehicleSpawnCommandBase ||
-                                    deferredVehicleCommand >= trainer::kVehicleSpawnCommandBase;
+  const bool spawnSelectedVehicle =
+      queuedCommand >= trainer::kVehicleSpawnCommandBase ||
+      (queuedCommand == 0 && deferredVehicleCommand >= trainer::kVehicleSpawnCommandBase);
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex =
       queuedCommand >= trainer::kVehicleSpawnCommandBase
@@ -285,6 +286,7 @@ void TrainerFrame(Ctx& c) {
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
     } else if (command == 15 && !sultanModelPending) {
+      if (queuedCommand == 0) deferredVehicleCommand = 0;  // consume the vehicle-only queue entry
       constexpr unsigned vehicleCount = unsigned(trainer::kVehicleModelCount);
       if (requestedVehicleIndex >= vehicleCount) {
         WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
