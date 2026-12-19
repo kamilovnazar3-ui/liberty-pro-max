@@ -17,6 +17,7 @@ on:
       - 'src/launcher_ios.mm'
       - 'src/mod_manager_ios.mm'
       - 'src/launcher_options.h'
+      - 'src/community_fixes.cpp'
       - 'tools/apply_enb_simple079.py'
       - 'CMakeLists.txt'
       - 'tools/ios_bundle.sh'
