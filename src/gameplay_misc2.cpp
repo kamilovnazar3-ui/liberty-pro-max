@@ -238,7 +238,7 @@ void ApplyTrainer(Ctx& c) {
   // command accepted by UIKit but never consumed on the VM thread.
   static bool hook_trace_written = false;
   if (!hook_trace_written) {
-    std::fprintf(stderr, "gtaiv: trainer: ApplyTrainer script hook reached\\n");
+    std::fprintf(stderr, "gtaiv: trainer: ApplyTrainer script hook reached\n");
     hook_trace_written = true;
   }
   // Vehicle requests use their own SPSC queue. The legacy TrainerFrame
