@@ -89,6 +89,10 @@ enum : uint32_t {
   HAS_MODEL_LOADED = 0x4E61480A,
   MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
   CREATE_CAR = 0x2F1D6843,
+  GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS = 0x737F24F9,
+  SET_CAR_HEADING = 0x75E40528,
+  SET_CAR_ON_GROUND_PROPERLY = 0x0E717E98,
+  SET_CAR_AS_MISSION_CAR = 0x210A33B2,
   WARP_CHAR_INTO_CAR = 0x73D3504A,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
@@ -746,43 +750,64 @@ void TrainerFrame(Ctx& c) {
   }
 
   // Model streaming is polled once per game frame; never stall the render loop.
-  if (sultanModelPending && playerChar && !requestedModelThisFrame)
-    if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
-      WarnF("gtaiv: trainer: model %08X loaded; reading player coordinates\n", pendingVehicleModel);
-      Native(c, base, GET_CHAR_COORDINATES,
-             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
-      const float px = Float(Rd32(base + kOut));
-      const float py = Float(Rd32(base + kOut + 4));
-      const float pz = Float(Rd32(base + kOut + 8));
+  // Keep the timeout active even while the player ped is temporarily unavailable
+  // (death, respawn, or a world transition), otherwise the queue can remain blocked.
+  if (sultanModelPending && !requestedModelThisFrame) {
+    if (!playerChar) {
+      if (++sultanLoadFrames > 600) {
+        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+        sultanModelPending = false;
+        sultanLoadFrames = 0;
+        WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable (%08X)\\n",
+              pendingVehicleModel);
+      }
+    } else if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) {
+      // Spawn in front of Niko rather than at his exact coordinates. This avoids
+      // overlapping the player capsule and lets the engine settle the car onto
+      // the streamed road surface.
+      const uint32_t xOut = base + kOut;
+      const uint32_t yOut = xOut + 4;
+      const uint32_t zOut = xOut + 8;
+      const uint32_t headingOut = xOut + 12;
+      const uint32_t vehicleOut = xOut + 16;
+      Wr32(xOut, 0); Wr32(yOut, 0); Wr32(zOut, 0);
+      Wr32(headingOut, 0); Wr32(vehicleOut, 0);
+      Native(c, base, GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS,
+             {playerChar, Bits(0.0f), Bits(8.0f), Bits(2.0f), xOut, yOut, zOut});
+      Native(c, base, GET_CHAR_HEADING, {playerChar, headingOut});
+      const float px = Float(Rd32(xOut));
+      const float py = Float(Rd32(yOut));
+      const float pz = Float(Rd32(zOut));
       if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
           std::fabs(px) > 10000.0f || std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
-        WarnF("gtaiv: trainer: invalid player coordinates; cancelling vehicle spawn\n");
-        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-        sultanModelPending = false;
-        sultanLoadFrames = 0;
+        WarnF("gtaiv: trainer: invalid spawn coordinates; cancelling vehicle (%08X)\\n",
+              pendingVehicleModel);
       } else {
-        WarnF("gtaiv: trainer: creating vehicle %08X at %.1f,%.1f,%.1f\n",
-              pendingVehicleModel, px, py, pz);
         Native(c, base, CREATE_CAR,
-               {pendingVehicleModel, Bits(px), Bits(py), Bits(pz + 0.75f), base + kOut, 0u});
-        const uint32_t vehicle = Rd32(base + kOut);
-        WarnF("gtaiv: trainer: CREATE_CAR returned handle %08X\n", vehicle);
-        if (!vehicle) {
-          WarnF("gtaiv: trainer: CREATE_CAR did not return a vehicle handle\n");
+               {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 0u});
+        const uint32_t vehicle = Rd32(vehicleOut);
+        if (vehicle && vehicle != 0xFFFFFFFFu) {
+          Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
+          Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
+          Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+          WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\\n",
+                pendingVehicleModel, vehicle);
         } else {
-          WarnF("gtaiv: trainer: vehicle created; player remains on foot\n");
+          WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle for %08X\\n",
+                pendingVehicleModel);
         }
-        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-        sultanModelPending = false;
-        sultanLoadFrames = 0;
       }
-    } else if (++sultanLoadFrames > 600) {
-      // Cancel the pending request after ~10 seconds at 60 fps.
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
-      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n", pendingVehicleModel);
+    } else if (++sultanLoadFrames > 600) {
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\\n",
+            pendingVehicleModel);
     }
+  }
 
   c.eax = eax; c.ebx = ebx; c.ecx = ecx; c.edx = edx;
   c.esi = esi; c.edi = edi; c.ebp = ebp; c.esp = esp;
