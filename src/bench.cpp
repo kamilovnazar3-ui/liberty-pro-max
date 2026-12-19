@@ -931,7 +931,9 @@ void TrainerFrame(Ctx& c) {
     Native(c, base, REQUEST_COLLISION_AT_POSN,
            {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
     const uint32_t surfaceOut = base + kOut;
-    Wr32(surfaceOut, 0);
+    // Use a NaN sentinel: a native that reports success without writing its
+    // output pointer must never be mistaken for a valid sea-level surface.
+    Wr32(surfaceOut, 0x7FC00000u);
     const bool surfaceFound = pendingVehicleIsBoat
         ? (Native(c, base, GET_WATER_HEIGHT_NO_WAVES,
                   {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
