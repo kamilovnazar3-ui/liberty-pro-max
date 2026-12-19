@@ -773,6 +773,9 @@ void TrainerFrame(Ctx& c) {
   // Keep the timeout active even while the player ped is temporarily unavailable
   // (death, respawn, or a world transition), otherwise the queue can remain blocked.
   if (sultanModelPending && !requestedModelThisFrame) {
+    // Keep the streaming request alive until GTA IV reports the model loaded;
+    // this is the same per-frame request pattern used by the desktop trainer.
+    Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
     if (!playerChar) {
       if (++sultanLoadFrames > 600) {
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
