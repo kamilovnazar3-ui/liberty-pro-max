@@ -291,6 +291,73 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 @end
 
+@interface GtaivGlassSwitch : UIControl
+@property(nonatomic, getter=isOn) BOOL on;
+- (void)setOn:(BOOL)on animated:(BOOL)animated;
+@end
+
+@implementation GtaivGlassSwitch {
+  UIView* _track;
+  UIView* _thumb;
+  UILabel* _state;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+  if ((self=[super initWithFrame:frame])) {
+    self.backgroundColor=UIColor.clearColor;
+    self.accessibilityTraits=UIAccessibilityTraitButton;
+    _track=[UIView new];
+    _track.userInteractionEnabled=NO;
+    _track.layer.cornerRadius=15;
+    _track.layer.borderWidth=1;
+    [self addSubview:_track];
+    _thumb=[UIView new];
+    _thumb.userInteractionEnabled=NO;
+    _thumb.layer.cornerRadius=11;
+    _thumb.layer.shadowColor=UIColor.blackColor.CGColor;
+    _thumb.layer.shadowOpacity=0.28;
+    _thumb.layer.shadowRadius=4;
+    _thumb.layer.shadowOffset=CGSizeMake(0,2);
+    [self addSubview:_thumb];
+    _state=[UILabel new];
+    _state.font=[UIFont systemFontOfSize:8 weight:UIFontWeightHeavy];
+    _state.textAlignment=NSTextAlignmentCenter;
+    _state.userInteractionEnabled=NO;
+    [self addSubview:_state];
+    [self addTarget:self action:@selector(toggleValue) forControlEvents:UIControlEventTouchUpInside];
+    [self setOn:NO animated:NO];
+  }
+  return self;
+}
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  const CGFloat h=30, w=54, x=(CGRectGetWidth(self.bounds)-w)*0.5, y=(CGRectGetHeight(self.bounds)-h)*0.5;
+  _track.frame=CGRectMake(x,y,w,h);
+  _thumb.bounds=CGRectMake(0,0,22,22);
+  _thumb.center=CGPointMake(self.isOn ? x+w-15 : x+15,y+h*0.5);
+  _state.frame=CGRectMake(x+3,y+1,w-6,h-2);
+  _state.text=self.isOn ? @"ON" : @"OFF";
+  _state.textColor=self.isOn ? [UIColor colorWithWhite:1 alpha:0.92] : [UIColor colorWithWhite:0.86 alpha:0.72];
+  _state.textAlignment=self.isOn ? NSTextAlignmentLeft : NSTextAlignmentRight;
+  _state.alpha=0.9;
+  _thumb.backgroundColor=self.isOn ? UIColor.whiteColor : [UIColor colorWithWhite:0.82 alpha:1];
+}
+- (void)setOn:(BOOL)on { [self setOn:on animated:NO]; }
+- (void)setOn:(BOOL)on animated:(BOOL)animated {
+  _on=on;
+  _track.backgroundColor=on ? [UIColor colorWithRed:0.03 green:0.42 blue:0.95 alpha:0.72] : [UIColor colorWithWhite:1 alpha:0.10];
+  _track.layer.borderColor=on ? [UIColor colorWithRed:0.30 green:0.72 blue:1 alpha:0.95].CGColor : [UIColor colorWithWhite:1 alpha:0.34].CGColor;
+  _track.layer.shadowColor=[UIColor colorWithRed:0.12 green:0.55 blue:1 alpha:1].CGColor;
+  _track.layer.shadowOpacity=on ? 0.75 : 0.0;
+  _track.layer.shadowRadius=on ? 9 : 0;
+  _track.layer.shadowOffset=CGSizeZero;
+  [self setNeedsLayout];
+  if (animated) [UIView animateWithDuration:0.18 animations:^{ [self layoutIfNeeded]; }];
+  else [self layoutIfNeeded];
+  self.accessibilityLabel=on ? @"Включено" : @"Выключено";
+}
+- (void)toggleValue { [self setOn:!self.isOn animated:YES]; [self sendActionsForControlEvents:UIControlEventValueChanged]; }
+@end
+
 @interface GtaivTouchView : UIView
 - (void)suspendForRealController;
 - (void)fadeTrainerButton;
@@ -713,12 +780,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           label.minimumScaleFactor = 0.78;
           label.numberOfLines = 1;
           [row addSubview:label];
-          UISwitch* toggleSwitch = [UISwitch new];
+          GtaivGlassSwitch* toggleSwitch = [[GtaivGlassSwitch alloc] initWithFrame:CGRectMake(0,0,58,36)];
           toggleSwitch.tag = command;
-          toggleSwitch.onTintColor = [UIColor colorWithRed:0.12 green:0.52 blue:1 alpha:1];
-          toggleSwitch.tintColor = [UIColor colorWithWhite:1 alpha:0.55];
           NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
-          toggleSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:stateKey];
+          [toggleSwitch setOn:[[NSUserDefaults standardUserDefaults] boolForKey:stateKey] animated:NO];
           // Reapply saved enabled state to the game-thread runtime at startup.
           if (toggleSwitch.on) GtaivTrainerQueueCommand((int)command);
           [toggleSwitch addTarget:self action:@selector(handleTrainerToggle:) forControlEvents:UIControlEventValueChanged];
@@ -898,7 +963,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       item.frame = cell;
       if ([item isKindOfClass:[UIView class]] && item.subviews.count == 2 &&
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
-          [item.subviews[1] isKindOfClass:[UISwitch class]]) {
+          [item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]]) {
         UILabel* label = (UILabel*)item.subviews[0];
         UISwitch* toggleSwitch = (UISwitch*)item.subviews[1];
         const CGFloat switchW = 51;
@@ -1027,11 +1092,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   [self showTrainerDetail:selected command:-999 enabled:NO];
 }
 
-- (void)handleTrainerToggle:(UISwitch*)sender {
+- (void)handleTrainerToggle:(GtaivGlassSwitch*)sender {
   const NSInteger command = sender.tag;
   const BOOL accepted = GtaivTrainerQueueCommand((int)command);
   if (!accepted) {
-    sender.on = !sender.on;
+    [sender setOn:!sender.isOn animated:YES];
     _trainerStatusLabel.text = @"Очередь заполнена — повторите";
     _trainerStatusLabel.textColor = UIColor.systemRedColor;
     return;
