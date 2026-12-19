@@ -868,8 +868,8 @@ void TrainerFrame(Ctx& c) {
                   {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
                    Bits(pendingVehicleProbeZ), surfaceOut}) & 0xFFu) != 0;
     const float surfaceZ = Float(Rd32(surfaceOut));
-    if (surfaceFound && std::isfinite(surfaceZ) &&
-        trainer::IsValidVehicleGroundHeight(surfaceZ)) {
+    if (surfaceFound &&
+        trainer::IsPlausibleVehicleSurfaceHeight(surfaceZ, pendingVehicleProbeZ)) {
       const uint32_t vehicleOut = surfaceOut + 4;
       Wr32(vehicleOut, 0);
       const float spawnZ = pendingVehicleIsBoat ? surfaceZ : surfaceZ + 0.5f;
