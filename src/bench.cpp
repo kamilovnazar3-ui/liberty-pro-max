@@ -157,6 +157,9 @@ float Float(uint32_t u) {
 }
 
 // Calls native `hash` with 4-byte arguments; returns its first result.
+// Resolve immediately before each call: FindNative places this hash in ESI,
+// and native handlers may depend on that register. Do not cache handler
+// addresses without restoring the matching hash in ESI before every call.
 uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint32_t> args) {
   const gaddr fn = natives::Find(c, hash);
   if (!fn) {
