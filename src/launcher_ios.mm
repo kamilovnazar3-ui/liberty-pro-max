@@ -131,7 +131,7 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Graphics": @"Graphics", @"Resolution": @"Resolution",
     @"Anti-aliasing": @"Anti-aliasing", @"MetalFX internal resolution": @"MetalFX internal resolution",
     @"Frame limit": @"Frame limit", @"Sharpening": @"Sharpening",
-    @"Native": @"Native", @"Quality": @"Quality (67%)", @"Balanced": @"Balanced (58%)",
+    @"Native": @"Native", @"Quality": @"Quality (75%)", @"Balanced": @"Balanced (58%)",
     @"Performance": @"Performance (50%)", @"Low": @"Low", @"Medium": @"Medium", @"High": @"High",
     @"Off": @"Off", @"Unlimited": @"Unlimited", @"Play": @"Play"
   };
@@ -141,7 +141,7 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Graphics": @"Graphismes", @"Resolution": @"Résolution",
     @"Anti-aliasing": @"Anticrénelage", @"MetalFX internal resolution": @"Résolution interne MetalFX",
     @"Frame limit": @"Limite d’images/s", @"Sharpening": @"Netteté",
-    @"Native": @"Native", @"Quality": @"Qualité (67%)", @"Balanced": @"Équilibré (58%)",
+    @"Native": @"Native", @"Quality": @"Qualité (75%)", @"Balanced": @"Équilibré (58%)",
     @"Performance": @"Performance (50%)", @"Low": @"Faible", @"Medium": @"Moyenne", @"High": @"Élevée",
     @"Off": @"Désactivé", @"Unlimited": @"Illimité", @"Play": @"Jouer"
   };
@@ -151,7 +151,7 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Graphics": @"Grafik", @"Resolution": @"Auflösung",
     @"Anti-aliasing": @"Kantenglättung", @"MetalFX internal resolution": @"MetalFX-interne Auflösung",
     @"Frame limit": @"FPS-Limit", @"Sharpening": @"Schärfe",
-    @"Native": @"Nativ", @"Quality": @"Qualität (67%)", @"Balanced": @"Ausgewogen (58%)",
+    @"Native": @"Nativ", @"Quality": @"Qualität (75%)", @"Balanced": @"Ausgewogen (58%)",
     @"Performance": @"Leistung (50%)", @"Low": @"Niedrig", @"Medium": @"Mittel", @"High": @"Hoch",
     @"Off": @"Aus", @"Unlimited": @"Unbegrenzt", @"Play": @"Spielen"
   };
@@ -161,7 +161,7 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Graphics": @"Grafica", @"Resolution": @"Risoluzione",
     @"Anti-aliasing": @"Antialiasing", @"MetalFX internal resolution": @"Risoluzione interna MetalFX",
     @"Frame limit": @"Limite FPS", @"Sharpening": @"Nitidezza",
-    @"Native": @"Nativa", @"Quality": @"Qualità (67%)", @"Balanced": @"Bilanciata (58%)",
+    @"Native": @"Nativa", @"Quality": @"Qualità (75%)", @"Balanced": @"Bilanciata (58%)",
     @"Performance": @"Prestazioni (50%)", @"Low": @"Bassa", @"Medium": @"Media", @"High": @"Alta",
     @"Off": @"Disattivato", @"Unlimited": @"Illimitato", @"Play": @"Gioca"
   };
@@ -171,7 +171,7 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Graphics": @"Gráficos", @"Resolution": @"Resolución",
     @"Anti-aliasing": @"Antialiasing", @"MetalFX internal resolution": @"Resolución interna MetalFX",
     @"Frame limit": @"Límite de FPS", @"Sharpening": @"Nitidez",
-    @"Native": @"Nativa", @"Quality": @"Calidad (67%)", @"Balanced": @"Equilibrado (58%)",
+    @"Native": @"Nativa", @"Quality": @"Calidad (75%)", @"Balanced": @"Equilibrado (58%)",
     @"Performance": @"Rendimiento (50%)", @"Low": @"Baja", @"Medium": @"Media", @"High": @"Alta",
     @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
   };
@@ -181,7 +181,7 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Graphics": @"Графика", @"Resolution": @"Разрешение",
     @"Anti-aliasing": @"Сглаживание", @"MetalFX internal resolution": @"Внутреннее разрешение MetalFX",
     @"Frame limit": @"Ограничение FPS", @"Sharpening": @"Резкость",
-    @"Native": @"Исходное", @"Quality": @"Качество (67%)", @"Balanced": @"Баланс (58%)",
+    @"Native": @"Исходное", @"Quality": @"Качество (75%)", @"Balanced": @"Баланс (58%)",
     @"Performance": @"Производительность (50%)", @"Low": @"Низкая", @"Medium": @"Средняя", @"High": @"Высокая",
     @"Off": @"Выкл.", @"Unlimited": @"Без ограничений", @"Play": @"Играть"
   };
