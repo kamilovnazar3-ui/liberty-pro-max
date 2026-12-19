@@ -332,9 +332,4 @@ elif "void Simple079AOOver()" not in ms:
     raise SystemExit("Simple 0.79 AO method anchor missing.")
 
 metal.write_text(ms)
-print("Applied Simple 0.79 colour grading, LumaSharpen, TAA SSAO and a separate composite AO pass for MetalFX.")
-
-
-metal.write_text(ms)
-
-print("Applied Simple 0.79 colour grading, LumaSharpen and TAA and MetalFX depth-based SSAO to x86recomp Metal output.")
+print("Applied Simple 0.79 colour grading, LumaSharpen, TAA SSAO and the MetalFX composite AO pass to x86recomp Metal output.")
