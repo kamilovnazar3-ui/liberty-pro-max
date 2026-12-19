@@ -257,13 +257,11 @@ void TrainerFrame(Ctx& c) {
   const int queuedCommand = deferredTrainerCommand;
   // Vehicle requests are consumed by this reliable main-loop callback,
   // not by GET_FRAME_TIME, which scripts need not call every frame.
-  if (!deferredVehicleCommand && !sultanModelPending)
+  if (trainer::CanTakeVehicleSpawnCommand(deferredVehicleCommand, sultanModelPending))
     deferredVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
   const bool queuedVehicleCommand = trainer::IsVehicleSpawnCommand(queuedCommand);
-  const bool deferredVehicleSpawnCommand =
-      trainer::IsVehicleSpawnCommand(deferredVehicleCommand);
   const bool spawnFromDeferredVehicleQueue =
-      deferredVehicleSpawnCommand && (queuedCommand == 0 || queuedCommand == 15);
+      trainer::ShouldDispatchDeferredVehicleSpawn(queuedCommand, deferredVehicleCommand);
   const bool spawnSelectedVehicle = queuedVehicleCommand || spawnFromDeferredVehicleQueue;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = static_cast<unsigned>(
