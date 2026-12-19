@@ -191,7 +191,9 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
+  static bool pendingModelRelease = false;
   static unsigned sultanLoadFrames = 0;
+  static bool waitingForPlayerPed = false;
   static bool pendingVehicleGroundProbe = false;
   static unsigned pendingVehicleGroundFrames = 0;
   static float pendingVehicleSpawnX = 0.0f;
@@ -289,10 +291,52 @@ void TrainerFrame(Ctx& c) {
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
+
+  // This callback runs from the render/game main loop, including during
+  // startup, death and world transitions. FindPlayerPed is safe before the
+  // script-native table is ready; do not resolve or call script natives until
+  // a live player ped exists. Keep pending work and its timeouts advancing.
+  if (!CallGuest(c, kFindPlayerPed, {})) {
+    waitingForPlayerPed = true;
+    lastTrainerPed = 0;
+    if (sultanModelPending && !pendingVehicleGroundProbe &&
+        trainer::VehicleStreamingTimedOut(++sultanLoadFrames)) {
+      pendingModelRelease = true;
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+      WarnF("gtaiv: trainer: vehicle spawn timed out while waiting for player ped\\n");
+    }
+    if (pendingVehicleGroundProbe &&
+        trainer::VehicleGroundProbeTimedOut(++pendingVehicleGroundFrames)) {
+      pendingModelRelease = true;
+      pendingVehicleGroundProbe = false;
+      pendingVehicleGroundFrames = 0;
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+      WarnF("gtaiv: trainer: vehicle ground probe timed out while waiting for player ped\\n");
+    }
+    if (teleportPending && ++teleportProbeFrames >= 180) {
+      teleportPending = false;
+      teleportProbeFrames = 0;
+      WarnF("gtaiv: trainer: waypoint teleport timed out while waiting for player ped\\n");
+    }
+    c.eax = eax; c.ebx = ebx; c.ecx = ecx; c.edx = edx;
+    c.esi = esi; c.edi = edi; c.ebp = ebp; c.esp = esp;
+    return;
+  }
+  if (waitingForPlayerPed) {
+    waitingForPlayerPed = false;
+    WarnF("gtaiv: trainer: player ped ready; script-native calls enabled\\n");
+  }
+
   c.esp -= kSize;
   const uint32_t base = uint32_t(c.esp) & ~0xFu;
   c.esp = base;
 
+  if (pendingModelRelease) {
+    Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+    pendingModelRelease = false;
+  }
   const uint32_t playerIndex =
       Native(c, base, CONVERT_INT_TO_PLAYERINDEX, {Native(c, base, GET_PLAYER_ID, {})});
   // Never reuse a stale output-slot value if GET_PLAYER_CHAR cannot resolve
