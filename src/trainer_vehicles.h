@@ -158,6 +158,14 @@ constexpr bool IsValidVehicleGroundHeight(float height) {
   return height > -500.0f && height < 2000.0f;
 }
 
+// Reject a surface result that is technically finite but implausibly far from
+// the streamed probe altitude (for example, stale or unrelated world data).
+constexpr bool IsPlausibleVehicleSurfaceHeight(float surface_height, float probe_z) {
+  return IsValidVehicleGroundHeight(surface_height) &&
+         probe_z > -500.0f && probe_z < 2000.0f &&
+         surface_height > probe_z - 100.0f && surface_height < probe_z + 100.0f;
+}
+
 // Keep the UI, queue validation, and game-thread decoder on one command
 // encoding. Invalid indices never become commands.
 constexpr int EncodeVehicleSpawnCommand(std::size_t index) {
