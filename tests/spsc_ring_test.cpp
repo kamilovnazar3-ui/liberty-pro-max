@@ -1,6 +1,8 @@
 #include "spsc_ring.h"
 
+#include <atomic>
 #include <cstdio>
+#include <thread>
 
 int main() {
   recomp::SpscRing<int, 4> queue;
@@ -29,5 +31,34 @@ int main() {
     }
   }
   if (queue.TryPop(value)) return 10;
+
+  // Exercise the actual single-producer/single-consumer contract concurrently.
+  recomp::SpscRing<int, 1024> concurrent_queue;
+  constexpr int item_count = 250000;
+  std::atomic<bool> producer_failed{false};
+  std::thread producer([&] {
+    for (int item = 1; item <= item_count; ++item) {
+      while (!concurrent_queue.TryPush(item)) {
+        if (producer_failed.load(std::memory_order_relaxed)) return;
+      }
+    }
+  });
+  for (int expected_item = 1; expected_item <= item_count; ++expected_item) {
+    while (!concurrent_queue.TryPop(value)) {
+      if (producer_failed.load(std::memory_order_relaxed)) {
+        producer.join();
+        return 11;
+      }
+    }
+    if (value != expected_item) {
+      producer_failed.store(true, std::memory_order_relaxed);
+      producer.join();
+      std::fprintf(stderr, "Concurrent FIFO mismatch: expected %d, got %d\\n",
+                   expected_item, value);
+      return 12;
+    }
+  }
+  producer.join();
+  if (concurrent_queue.TryPop(value)) return 13;
   return 0;
 }
