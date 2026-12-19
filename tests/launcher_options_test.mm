@@ -347,8 +347,9 @@ void TestEpisodesNote() {
 }
 
 void TestBloomOwnership() {
-  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.bloom"];
-  [d removePersistentDomainForName:@"launcher_options_test.bloom"];
+  NSString* suite = [@"launcher_options_test.bloom." stringByAppendingString:[[NSUUID UUID] UUIDString]];
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  [d removePersistentDomainForName:suite];
   RegisterDefaults(d);
   EXPECT(BloomSelection(d) == 1);
   [d setVolatileDomain:@{kBloomKey:@NO, kBloomInGameKey:@YES} forName:NSArgumentDomain];
