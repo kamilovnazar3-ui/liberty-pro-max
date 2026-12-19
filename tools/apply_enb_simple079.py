@@ -269,7 +269,9 @@ method_add = """  // Depth-based Simple 0.79 AO for MetalFX temporal composite.
   void Simple079AOOver() {
     const char* enabled = std::getenv("GTAIV_ENB_SIMPLE079");
     if (!enabled || std::strcmp(enabled, "1") != 0 || upscaler_ != Upscaler::MetalFX ||
-        simple079_ao_failed_ || !scene_depth_ ||
+        simple079_ao_failed_ || !scene_depth_ || !backbuffer_ ||
+        scene_depth_.textureType != MTLTextureType2D || scene_depth_.sampleCount != 1 ||
+        scene_depth_.width == 0 || scene_depth_.height == 0 ||
         !(scene_depth_.usage & MTLTextureUsageShaderRead) || !HaveCamera())
       return;
     double near_plane = 0.0, far_plane = 0.0;
