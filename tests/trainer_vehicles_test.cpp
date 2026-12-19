@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_set>
+#include <string>
 
 using recomp::gen::trainer::kVehicleModelCount;
 using recomp::gen::trainer::kVehicleModels;
@@ -31,10 +32,15 @@ static_assert(!ShouldDispatchDeferredVehicleSpawn(0, kVehicleSpawnCommandBase + 
 
 int main() {
   std::unordered_set<unsigned> hashes;
+  std::unordered_set<std::string> labels;
   for (std::size_t i = 0; i < kVehicleModelCount; ++i) {
     const auto& vehicle = kVehicleModels[i];
     if (!vehicle.label || vehicle.label[0] == '\0') {
       std::fprintf(stderr, "vehicle %zu has an empty label\n", i);
+      return 1;
+    }
+    if (!labels.insert(vehicle.label).second) {
+      std::fprintf(stderr, "duplicate vehicle label: %s\\n", vehicle.label);
       return 1;
     }
     if (vehicle.model_hash == 0) {
