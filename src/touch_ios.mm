@@ -1042,7 +1042,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
 - (void)queueSpawnSelectedVehicle {
   if (!_hasVehicleSelection) return;
-  const int command = 1000 + (int)_selectedVehicleIndex;
+  const int command = recomp::gen::trainer::EncodeVehicleSpawnCommand(
+      static_cast<std::size_t>(_selectedVehicleIndex));
   [self queueTrainerCommand:command button:_spawnSelectedVehicleButton
                     message:@"Создание выбранного транспорта: команда в очереди"];
 }
