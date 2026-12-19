@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "script_natives.h"
@@ -40,6 +41,8 @@ class VehicleSpawner {
     started_frame_ = frame;
     model_requested_ = false;
     pending_ = true;
+    std::fprintf(stderr, "gtaiv: trainer: spawner started model=%08X frame=%u\n",
+                 model_hash_, frame);
     return true;
   }
 
@@ -50,12 +53,16 @@ class VehicleSpawner {
     if (!pending_ || !scratch) return;
     constexpr uint32_t kModelLoadTimeoutFrames = 900;
     if (frame - started_frame_ > kModelLoadTimeoutFrames) {
+      std::fprintf(stderr, "gtaiv: trainer: model load timeout model=%08X frame=%u\n",
+                   model_hash_, frame);
       ReleaseModel(context, scratch);
       pending_ = false;
       return;
     }
     if (!ped) return;
     if (!Resolve(context)) {
+      std::fprintf(stderr, "gtaiv: trainer: native resolution failed model=%08X\n",
+                   model_hash_);
       pending_ = false;
       return;
     }
@@ -65,8 +72,17 @@ class VehicleSpawner {
     if (!model_requested_) {
       natives::Call(context, scratch, request_model_, {model_hash_});
       model_requested_ = true;
+      std::fprintf(stderr, "gtaiv: trainer: REQUEST_MODEL issued model=%08X\n",
+                   model_hash_);
     }
-    if (!natives::Call(context, scratch, has_model_loaded_, {model_hash_})) return;
+    if (!natives::Call(context, scratch, has_model_loaded_, {model_hash_})) {
+      if ((frame % 120u) == 0)
+        std::fprintf(stderr, "gtaiv: trainer: HAS_MODEL_LOADED still false model=%08X frame=%u\n",
+                     model_hash_, frame);
+      return;
+    }
+    std::fprintf(stderr, "gtaiv: trainer: model loaded model=%08X frame=%u\n",
+                 model_hash_, frame);
 
     const uint32_t out = scratch + natives::kOut;
     const uint32_t x_out = out;
@@ -87,9 +103,13 @@ class VehicleSpawner {
                    TrainerFloatBits(2.0f), x_out, y_out, z_out});
     natives::Call(context, scratch, get_heading_, {ped, heading_out});
 
+    std::fprintf(stderr,
+                 "gtaiv: trainer: CREATE_CAR call model=%08X pos=%.2f,%.2f,%.2f\n",
+                 model_hash_, RdF32(x_out), RdF32(y_out), RdF32(z_out));
     natives::Call(context, scratch, create_car_,
                   {model_hash_, Rd32(x_out), Rd32(y_out), Rd32(z_out), vehicle_out, 0u});
     const uint32_t vehicle = Rd32(vehicle_out);
+    std::fprintf(stderr, "gtaiv: trainer: CREATE_CAR result handle=%08X\n", vehicle);
     if (vehicle && vehicle != 0xFFFFFFFFu) {
       natives::Call(context, scratch, set_car_mission_, {vehicle});
       natives::Call(context, scratch, set_car_heading_, {vehicle, Rd32(heading_out)});
@@ -115,6 +135,11 @@ class VehicleSpawner {
     set_car_heading_ = natives::Find(context, vehicle_ids::kSetCarHeading);
     set_car_ground_ = natives::Find(context, vehicle_ids::kSetCarOnGroundProperly);
     set_car_mission_ = natives::Find(context, vehicle_ids::kSetCarAsMissionCar);
+    std::fprintf(stderr,
+                 "gtaiv: trainer: native addresses REQUEST=%08X HAS=%08X RELEASE=%08X OFFSET=%08X HEADING=%08X CREATE=%08X SETHEADING=%08X GROUND=%08X MISSION=%08X\n",
+                 request_model_, has_model_loaded_, mark_model_, get_offset_,
+                 get_heading_, create_car_, set_car_heading_, set_car_ground_,
+                 set_car_mission_);
     return request_model_ && has_model_loaded_ && mark_model_ && get_offset_ &&
            get_heading_ && create_car_ && set_car_heading_ && set_car_ground_ &&
            set_car_mission_;
