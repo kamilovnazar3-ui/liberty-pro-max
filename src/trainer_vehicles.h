@@ -141,6 +141,7 @@ inline constexpr VehicleModel kVehicleModels[] = {
 inline constexpr size_t kVehicleModelCount = sizeof(kVehicleModels) / sizeof(kVehicleModels[0]);
 inline constexpr int kVehicleSpawnCommandBase = 1000;
 inline constexpr unsigned kVehicleStreamingTimeoutFrames = 600;
+inline constexpr unsigned kVehicleGroundProbeTimeoutFrames = 180;
 
 // A vehicle is safe to create only after both geometry and collision data
 // have finished streaming. Keep the timeout policy deterministic and testable.
@@ -149,6 +150,9 @@ constexpr bool VehicleStreamingReady(bool model_loaded, bool collision_loaded) {
 }
 constexpr bool VehicleStreamingTimedOut(unsigned elapsed_frames) {
   return elapsed_frames > kVehicleStreamingTimeoutFrames;
+}
+constexpr bool VehicleGroundProbeTimedOut(unsigned elapsed_frames) {
+  return elapsed_frames >= kVehicleGroundProbeTimeoutFrames;
 }
 constexpr bool IsValidVehicleGroundHeight(float height) {
   return height > -500.0f && height < 2000.0f;
