@@ -460,24 +460,13 @@ void ApplyOptions(NSUserDefaults* d) {
   // The Metal renderer (its anti-aliasing, upscalers and fixes): without
   // GTAIV_GFX the runtime takes its generic SDL GPU path, much slower.
   setenv("GTAIV_GFX", "metal", 0);
-  switch ([d integerForKey:kAntiAliasingKey]) {
-    case 1: setenv("RECOMP_UPSCALER", "smaa", 1); break;
-    case 2:
-    case 4: {
-      // MetalFX upscales: the scene drawn at this share of the screen.
-      static const char* const kScales[] = {"1.0", "0.67", "0.58", "0.5"};
-      setenv("RECOMP_UPSCALER", [d integerForKey:kAntiAliasingKey] == 4 ? "metalfx-spatial" : "metalfx", 1);
-      setenv("RECOMP_RENDER_SCALE", kScales[std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3)], 1);
-      break;
-    }
-    case 3: setenv("RECOMP_UPSCALER", "taa", 1); break;
-    default: unsetenv("RECOMP_UPSCALER"); break;
-  }
-  setenv("RECOMP_SHARPNESS", SharpnessFor([d integerForKey:kTaaSharpeningKey]), 1);
-  if (const char* curve = OutputCurveFor([d integerForKey:kConsoleGammaKey]))
-    setenv("RECOMP_OUTPUT_CURVE", curve, 1);
-  else
-    unsetenv("RECOMP_OUTPUT_CURVE");
+  // Simple 0.79's supplied SweetFX preset explicitly uses SMAA. The
+  // Metal output curve below applies its enabled Defog/Exposure,
+  // Lift-Gamma-Gain and Curves settings; Windows D3D9 injectors are not used.
+  setenv("GTAIV_ENB_SIMPLE079", "1", 1);
+  setenv("RECOMP_UPSCALER", "smaa", 1);
+  unsetenv("RECOMP_RENDER_SCALE");
+  setenv("RECOMP_OUTPUT_CURVE", "simple079", 1);
   if (const char* filter = ColourFilterFor([d integerForKey:kColourFilterKey]))
     setenv("GTAIV_COLOUR_FILTER", filter, 1);
   else
