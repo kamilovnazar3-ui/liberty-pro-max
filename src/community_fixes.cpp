@@ -637,9 +637,8 @@ void hook_00A3B995(Ctx& c) {
     return e && std::strcmp(e, "1") == 0;
   }();
   if (simple079 && c.eax >= 9) {
-    const int hour = int(Rd8(0x01151694)) % 24;
     const float ambient_scale = 1.55f;
-    const float direct_scale = (hour >= 6 && hour < 19) ? 1.80f : 1.55f;
+    const float direct_scale = 1.80f;
     for (uint32_t k = 3; k < 9; ++k) {
       const float scale = k < 6 ? ambient_scale : direct_scale;
       const float value = RdF32(column(k));
