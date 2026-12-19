@@ -50,6 +50,15 @@ class TransferPlanTests(unittest.TestCase):
         (self.root / "link").symlink_to(self.root / "target", target_is_directory=True)
         self.assertEqual(self.plan("link"), [("link", 0)])
 
+    def test_symlink_directory_cycle_does_not_loop(self):
+        (self.root / "game").mkdir()
+        (self.root / "game/data").write_bytes(b"game")
+        (self.root / "game/loop").symlink_to(self.root / "game", target_is_directory=True)
+        self.assertTrue(upload.has_files(self.root / "game"))
+        self.assertEqual(upload.size_of(self.root / "game"), 4)
+        with patch.object(upload, "CHUNK", 1):
+            self.assertEqual(self.plan("game"), [("game/data", 4)])
+
     @unittest.skipIf(os.geteuid() == 0, "root reads any directory")
     def test_unreadable_directory_is_an_error_not_empty(self):
         locked = self.root / "data/locked"
