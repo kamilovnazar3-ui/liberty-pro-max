@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "trainer_vehicles.h"
+#include "spsc_ring.h"
 
 namespace {
 
@@ -163,19 +164,9 @@ bool RealPad() {
 
 namespace {
 // UIKit is the single producer and GTA IV's frame loop is the single consumer.
-// A bounded SPSC ring preserves rapid taps instead of overwriting pending commands.
-constexpr unsigned kTrainerQueueCapacity = 32;
-static_assert((kTrainerQueueCapacity & (kTrainerQueueCapacity - 1)) == 0,
-              "trainer queue capacity must be a power of two");
-std::array<int, kTrainerQueueCapacity> g_trainer_commands{};
-std::atomic<unsigned> g_trainer_head{0};
-std::atomic<unsigned> g_trainer_tail{0};
-// Vehicle requests have a separate SPSC queue. TrainerFrame consumes both
-// queues on GTA IV's game thread, but keeps them separate so a long model
-// streaming operation cannot overwrite or reorder ordinary trainer actions.
-std::array<int, kTrainerQueueCapacity> g_trainer_vehicle_commands{};
-std::atomic<unsigned> g_trainer_vehicle_head{0};
-std::atomic<unsigned> g_trainer_vehicle_tail{0};
+// Separate bounded queues keep vehicle streaming from blocking ordinary actions.
+recomp::SpscRing<int, 32> g_trainer_commands;
+recomp::SpscRing<int, 32> g_trainer_vehicle_commands;
 }
 
 extern "C" bool GtaivTrainerQueueCommand(int command) {
@@ -187,19 +178,12 @@ extern "C" bool GtaivTrainerQueueCommand(int command) {
     std::fprintf(stderr, "gtaiv: trainer: rejected out-of-range vehicle command=%d\\n", command);
     return false;
   }
-  auto& commands = vehicle_command ? g_trainer_vehicle_commands : g_trainer_commands;
-  auto& head_ref = vehicle_command ? g_trainer_vehicle_head : g_trainer_head;
-  auto& tail_ref = vehicle_command ? g_trainer_vehicle_tail : g_trainer_tail;
-  const unsigned head = head_ref.load(std::memory_order_relaxed);
-  const unsigned next = (head + 1) & (kTrainerQueueCapacity - 1);
-  if (next == tail_ref.load(std::memory_order_acquire)) {
-    // Queue full: reject the newest tap rather than corrupting older commands.
+  auto& queue = vehicle_command ? g_trainer_vehicle_commands : g_trainer_commands;
+  if (!queue.TryPush(command)) {
     if (vehicle_command)
       std::fprintf(stderr, "gtaiv: trainer: vehicle UI queue command=%d accepted=0 (full)\n", command);
     return false;
   }
-  commands[head] = command;
-  head_ref.store(next, std::memory_order_release);
   if (vehicle_command)
     std::fprintf(stderr, "gtaiv: trainer: vehicle UI queue command=%d accepted=1\n", command);
   return true;
@@ -218,21 +202,13 @@ extern "C" void GtaivTrainerSaveSetting(int key, int value) {
 }
 
 extern "C" int GtaivTrainerTakeCommand() {
-  const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
-  if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
-  const int command = g_trainer_commands[tail];
-  g_trainer_tail.store((tail + 1) & (kTrainerQueueCapacity - 1),
-                       std::memory_order_release);
-  return command;
+  int command = 0;
+  return g_trainer_commands.TryPop(command) ? command : 0;
 }
 
 extern "C" int GtaivTrainerTakeVehicleCommand() {
-  const unsigned tail = g_trainer_vehicle_tail.load(std::memory_order_relaxed);
-  if (tail == g_trainer_vehicle_head.load(std::memory_order_acquire)) return 0;
-  const int command = g_trainer_vehicle_commands[tail];
-  g_trainer_vehicle_tail.store((tail + 1) & (kTrainerQueueCapacity - 1),
-                               std::memory_order_release);
-  return command;
+  int command = 0;
+  return g_trainer_vehicle_commands.TryPop(command) ? command : 0;
 }
 
 @interface GtaivPadControlPicker : UITableViewController <UISearchResultsUpdating>
