@@ -196,7 +196,7 @@ if old_log in ms:
 elif "Simple 0.79 Metal colour grade and LumaSharpen active" not in ms:
     raise SystemExit("Simple 0.79: renderer diagnostics anchor changed; refusing an unsafe patch.")
 
-# Add a separate depth-AO pass to MetalFX/spatial/SMAA composites.
+# Add a separate depth-AO pass to the MetalFX temporal composite.
 # TAA already applies AO inside taa_cs and is excluded to avoid double darkening.
 shader_anchor = """
 }
@@ -259,16 +259,16 @@ elif "simple079_ao_pipe_ = nil" not in ms:
 
 call_anchor = "    FogOver();\n    BindTarget();  // the back buffer itself now"
 if call_anchor in ms:
-    ms = ms.replace(call_anchor, "    Simple079AOOver();  // after TAA/MetalFX composite, before fog and HUD\n" + call_anchor, 1)
+    ms = ms.replace(call_anchor, "    Simple079AOOver();  // after MetalFX temporal composite, before fog and HUD\n" + call_anchor, 1)
 elif "Simple079AOOver();" not in ms:
     raise SystemExit("Simple 0.79 AO composite anchor missing.")
 
 method_anchor = "  // The volumetric fog (RtFog) over the finished scene in the back buffer,"
-method_add = """  // Depth-based Simple 0.79 AO for composite paths other than TAA.
+method_add = """  // Depth-based Simple 0.79 AO for MetalFX temporal composite.
   // Multiply the finished scene in place; no full-resolution colour copy is needed.
   void Simple079AOOver() {
     const char* enabled = std::getenv("GTAIV_ENB_SIMPLE079");
-    if (!enabled || std::strcmp(enabled, "1") != 0 || upscaler_ == Upscaler::Taa ||
+    if (!enabled || std::strcmp(enabled, "1") != 0 || upscaler_ != Upscaler::MetalFX ||
         simple079_ao_failed_ || !scene_depth_ ||
         !(scene_depth_.usage & MTLTextureUsageShaderRead) || !HaveCamera())
       return;
