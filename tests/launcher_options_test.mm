@@ -139,6 +139,26 @@ void TestSharpening() {
 // The console gamma: off by default (the variable unset), the Xbox 360's
 // curve (sRGB decoded, BT.709 encoded) or the PS3's (a power of 1.2) in
 // RECOMP_OUTPUT_CURVE whatever the anti-aliasing; out of range clamped.
+void TestMetalFXScale() {
+  EXPECT(std::strcmp(MetalFXScaleFor(0), "1.0") == 0);
+  EXPECT(std::strcmp(MetalFXScaleFor(1), "0.75") == 0);
+  EXPECT(std::strcmp(MetalFXScaleFor(2), "0.58") == 0);
+  EXPECT(std::strcmp(MetalFXScaleFor(3), "0.50") == 0);
+  EXPECT(std::strcmp(MetalFXScaleFor(-1), "1.0") == 0);
+  EXPECT(std::strcmp(MetalFXScaleFor(9), "0.50") == 0);
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.metalfx"];
+  RegisterDefaults(d);
+  [d setInteger:1 forKey:kAntiAliasingKey];
+  [d setInteger:1 forKey:kMetalFXScaleKey];
+  ApplyOptions(d);
+  EXPECT(std::getenv("RECOMP_RENDER_SCALE") == nullptr);  // SMAA does not use MetalFX scaling.
+  [d setInteger:2 forKey:kAntiAliasingKey];
+  ApplyOptions(d);
+  EXPECT(std::getenv("RECOMP_RENDER_SCALE") &&
+         std::strcmp(std::getenv("RECOMP_RENDER_SCALE"), "0.75") == 0);
+  [d removePersistentDomainForName:@"launcher_options_test.metalfx"];
+}
+
 void TestConsoleGamma() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.gamma"];
   [d removePersistentDomainForName:@"launcher_options_test.gamma"];
@@ -361,6 +381,7 @@ int main() {
     TestDefaults();
     TestClearedOnce();
     TestSharpening();
+    TestMetalFXScale();
     TestConsoleGamma();
     TestBloomOwnership();
     TestColourFilter();
