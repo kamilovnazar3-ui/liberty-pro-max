@@ -924,6 +924,34 @@ void TrainerFrame(Ctx& c) {
     }
   }
  
+  // Keep vehicle damage protection attached to the vehicle currently
+  // occupied by the player. Handles change on vehicle swaps and can become
+  // invalid when the game deletes a vehicle during a transition.
+  if (vehicleProofs && playerChar) {
+    uint32_t currentVehicle = 0;
+    if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      currentVehicle = Rd32(base + kOut);
+      if (currentVehicle &&
+          !(Native(c, base, DOES_VEHICLE_EXIST, {currentVehicle}) & 0xFFu))
+        currentVehicle = 0;
+    }
+    if (currentVehicle != protectedVehicle) {
+      if (protectedVehicle &&
+          (Native(c, base, DOES_VEHICLE_EXIST, {protectedVehicle}) & 0xFFu)) {
+        Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 0u, 0u, 0u, 0u, 0u});
+        Native(c, base, SET_CAR_CAN_BE_DAMAGED, {protectedVehicle, 1u});
+        Native(c, base, SET_CAR_CAN_BE_VISIBLY_DAMAGED, {protectedVehicle, 1u});
+      }
+      protectedVehicle = currentVehicle;
+      if (protectedVehicle) {
+        Native(c, base, SET_CAR_PROOFS, {protectedVehicle, 1u, 1u, 1u, 1u, 1u});
+        Native(c, base, SET_CAR_CAN_BE_DAMAGED, {protectedVehicle, 0u});
+        Native(c, base, SET_CAR_CAN_BE_VISIBLY_DAMAGED, {protectedVehicle, 0u});
+      }
+    }
+  }
+
   // Keep requesting destination collision and probe the required surface
   // over multiple frames; the first call immediately after LOAD_SCENE is too early.
   if (pendingVehicleGroundProbe && !startedVehicleGroundProbeThisFrame) {
