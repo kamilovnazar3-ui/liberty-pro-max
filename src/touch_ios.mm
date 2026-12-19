@@ -677,8 +677,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           // Invincibility is restored directly by the game thread from
           // GtaivTrainerSetting_1; queueing command 1 here would toggle it
           // a second time and immediately turn the saved state back off.
-          if (command == 1) {
-            toggleSwitch.on = GtaivTrainerLoadSetting(1, 0) != 0;
+          if (command == 1 || command == 20) {
+            toggleSwitch.on = GtaivTrainerLoadSetting((int)command, 0) != 0;
           } else {
             NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
             toggleSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:stateKey];
@@ -931,9 +931,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerStatusLabel.textColor = UIColor.systemRedColor;
     return;
   }
-  if (command == 1) {
-    // Keep the switch, native trainer setting and startup restoration in sync.
-    GtaivTrainerSaveSetting(1, sender.isOn ? 1 : 0);
+  if (command == 1 || command == 20) {
+    // These player effects are restored idempotently by the game thread.
+    GtaivTrainerSaveSetting((int)command, sender.isOn ? 1 : 0);
   } else {
     NSString* stateKey = [NSString stringWithFormat:@"GtaivTrainerToggle_%ld", (long)command];
     [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:stateKey];
