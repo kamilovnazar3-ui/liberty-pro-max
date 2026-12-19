@@ -166,6 +166,10 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
     WarnF("gtaiv: bench: no native %08X\n", hash);
     return 0;
   }
+  // FindNative itself is a guest call and may clobber ESI on return.
+  // The generic native dispatcher (00B19260) selects the concrete handler
+  // from ESI, so restore the requested hash immediately before entering it.
+  c.esi = hash;
   return natives::Call(c, base, fn, args);
 }
 
