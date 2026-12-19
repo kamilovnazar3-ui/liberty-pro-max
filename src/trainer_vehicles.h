@@ -150,6 +150,9 @@ constexpr bool VehicleStreamingReady(bool model_loaded, bool collision_loaded) {
 constexpr bool VehicleStreamingTimedOut(unsigned elapsed_frames) {
   return elapsed_frames > kVehicleStreamingTimeoutFrames;
 }
+constexpr bool IsValidVehicleGroundHeight(float height) {
+  return height > -500.0f && height < 2000.0f;
+}
 
 // Keep the UI, queue validation, and game-thread decoder on one command
 // encoding. Invalid indices never become commands.
