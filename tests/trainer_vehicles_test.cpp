@@ -8,6 +8,13 @@
 using recomp::gen::trainer::kVehicleModelCount;
 using recomp::gen::trainer::kVehicleModels;
 
+static_assert(VehicleStreamingReady(true, true));
+static_assert(!VehicleStreamingReady(true, false));
+static_assert(!VehicleStreamingReady(false, true));
+static_assert(!VehicleStreamingReady(false, false));
+static_assert(!VehicleStreamingTimedOut(kVehicleStreamingTimeoutFrames));
+static_assert(VehicleStreamingTimedOut(kVehicleStreamingTimeoutFrames + 1));
+
 static_assert(kVehicleModelCount == 124, "The in-game vehicle catalog changed; review it deliberately.");
 static_assert(EncodeVehicleSpawnCommand(0) == kVehicleSpawnCommandBase);
 static_assert(EncodeVehicleSpawnCommand(kVehicleModelCount - 1) ==
