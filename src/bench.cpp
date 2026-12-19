@@ -193,6 +193,8 @@ void TrainerFrame(Ctx& c) {
   static float teleportProbeZ = 800.0f;
   static unsigned teleportProbeFrames = 0;
   static uint32_t pendingVehicleModel = 0x39DA2754;
+  static bool pendingVehicleIsBoat = false;
+  static bool pendingVehicleIsHeli = false;
   static unsigned selectedVehicleIndex = 0;
   static bool trainerSettingsLoaded = false;
   static int deferredVehicleCommand = 0;
@@ -326,6 +328,8 @@ void TrainerFrame(Ctx& c) {
                 pendingVehicleModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u,
                 isBoat ? 1u : 0u, isHeli ? 1u : 0u);
         } else {
+          pendingVehicleIsBoat = isBoat;
+          pendingVehicleIsHeli = isHeli;
           WarnF("gtaiv: trainer: validated vehicle %u model %08X; requesting model on the same game frame\n",
                 selectedVehicleIndex, pendingVehicleModel);
           // Keep the request in the same live game-thread context as model validation.
@@ -789,7 +793,7 @@ void TrainerFrame(Ctx& c) {
       Wr32(xOut, 0); Wr32(yOut, 0); Wr32(zOut, 0);
       Wr32(headingOut, 0); Wr32(vehicleOut, 0);
       Native(c, base, GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS,
-             {playerChar, Bits(0.0f), Bits(isHeli ? 9.0f : 8.0f), Bits(isBoat ? 0.0f : 2.0f), xOut, yOut, zOut});
+             {playerChar, Bits(0.0f), Bits(pendingVehicleIsHeli ? 9.0f : 8.0f), Bits(pendingVehicleIsBoat ? 0.0f : 2.0f), xOut, yOut, zOut});
       Native(c, base, GET_CHAR_HEADING, {playerChar, headingOut});
       const float px = Float(Rd32(xOut));
       const float py = Float(Rd32(yOut));
@@ -808,8 +812,8 @@ void TrainerFrame(Ctx& c) {
         if (vehicleExists) {
           Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
           Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
-          if (!isBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
-          if (isHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
+          if (!pendingVehicleIsBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+          if (pendingVehicleIsHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
           WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
                 pendingVehicleModel, vehicle);
         } else {
