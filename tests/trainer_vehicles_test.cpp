@@ -8,6 +8,18 @@ using recomp::gen::trainer::kVehicleModelCount;
 using recomp::gen::trainer::kVehicleModels;
 
 static_assert(kVehicleModelCount == 124, "The in-game vehicle catalog changed; review it deliberately.");
+static_assert(EncodeVehicleSpawnCommand(0) == kVehicleSpawnCommandBase);
+static_assert(EncodeVehicleSpawnCommand(kVehicleModelCount - 1) ==
+              kVehicleSpawnCommandBase + 123);
+static_assert(EncodeVehicleSpawnCommand(kVehicleModelCount) == 0);
+static_assert(IsVehicleSpawnCommand(kVehicleSpawnCommandBase));
+static_assert(IsVehicleSpawnCommand(kVehicleSpawnCommandBase + 123));
+static_assert(!IsVehicleSpawnCommand(kVehicleSpawnCommandBase - 1));
+static_assert(!IsVehicleSpawnCommand(kVehicleSpawnCommandBase + 124));
+static_assert(DecodeVehicleSpawnCommand(kVehicleSpawnCommandBase) == 0);
+static_assert(DecodeVehicleSpawnCommand(kVehicleSpawnCommandBase + 123) == 123);
+static_assert(DecodeVehicleSpawnCommand(kVehicleSpawnCommandBase + 124) ==
+              kVehicleModelCount);
 
 int main() {
   std::unordered_set<unsigned> hashes;
