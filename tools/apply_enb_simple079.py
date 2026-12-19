@@ -329,16 +329,22 @@ method_add = """  // Depth-based Simple 0.79 AO for MetalFX temporal composite.
     } p = {float(near_plane), float(far_plane),
            ReversedDepth(scene_depth_.pixelFormat) ? 1u : 0u, 0u, 1.8f, 6.0f};
     static_assert(sizeof p == 24);
-    __unsafe_unretained id<MTLTexture> depth = scene_depth_;
-    __unsafe_unretained id<MTLRenderPipelineState> pipe = simple079_ao_pipe_;
+    // Rec stores the closure as raw bytes. Capture bridged raw pointers rather
+    // than ARC-managed Objective-C references, which make its closure non-trivial.
+    void* back_raw = (__bridge void*)back;
+    void* depth_raw = (__bridge void*)scene_depth_;
+    void* pipe_raw = (__bridge void*)simple079_ao_pipe_;
     Rec([=, this] {
+      id<MTLTexture> back_texture = (__bridge id<MTLTexture>)back_raw;
+      id<MTLTexture> depth_texture = (__bridge id<MTLTexture>)depth_raw;
+      id<MTLRenderPipelineState> pipeline = (__bridge id<MTLRenderPipelineState>)pipe_raw;
       MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
-      rp.colorAttachments[0].texture = back;
+      rp.colorAttachments[0].texture = back_texture;
       rp.colorAttachments[0].loadAction = MTLLoadActionLoad;
       rp.colorAttachments[0].storeAction = MTLStoreActionStore;
       id<MTLRenderCommandEncoder> e = TimedRender(cmd_, rp, "simple079 AO");
-      [e setRenderPipelineState:pipe];
-      [e setFragmentTexture:depth atIndex:0];
+      [e setRenderPipelineState:pipeline];
+      [e setFragmentTexture:depth_texture atIndex:0];
       [e setFragmentBytes:&p length:sizeof p atIndex:0];
       [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
       [e endEncoding];
