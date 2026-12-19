@@ -175,7 +175,7 @@ extern "C" bool GtaivTrainerQueueCommand(int command) {
   if (vehicle_command &&
       static_cast<unsigned>(command - recomp::gen::trainer::kVehicleSpawnCommandBase) >=
           static_cast<unsigned>(recomp::gen::trainer::kVehicleModelCount)) {
-    std::fprintf(stderr, "gtaiv: trainer: rejected out-of-range vehicle command=%d\\n", command);
+    std::fprintf(stderr, "gtaiv: trainer: rejected out-of-range vehicle command=%d\n", command);
     return false;
   }
   auto& queue = vehicle_command ? g_trainer_vehicle_commands : g_trainer_commands;
