@@ -142,7 +142,7 @@ new_cur = """  // The resolve operates in YCoCg: attenuate luminance only, prese
   half3 res = cur;"""
 if old_cur in ms:
     ms = ms.replace(old_cur, new_cur, 1)
-elif "Only the current-frame sample is darkened" not in ms:
+elif "The resolve operates in YCoCg: attenuate luminance only" not in ms:
     raise SystemExit("Simple 0.79 SSAO: TAA resolve point changed; refusing an unsafe patch.")
 
 old_tp = """        uint32_t reset, direct, reversed, pad;
