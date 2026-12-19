@@ -638,12 +638,12 @@ void TrainerFrame(Ctx& c) {
         if (colourCount > 0 && colourCount <= 64) {
           paintCombination = (paintCombination + 1) % colourCount;
           Native(c, base, SET_CAR_COLOUR_COMBINATION, {vehicle, paintCombination});
-          WarnF("gtaiv: trainer: vehicle paint combination %u/%u\\n", paintCombination + 1, colourCount);
+          WarnF("gtaiv: trainer: vehicle paint combination %u/%u\n", paintCombination + 1, colourCount);
         } else {
-          WarnF("gtaiv: trainer: vehicle has no valid colour combinations\\n");
+          WarnF("gtaiv: trainer: vehicle has no valid colour combinations\n");
         }
       } else {
-        WarnF("gtaiv: trainer: paint change requires current vehicle\\n");
+        WarnF("gtaiv: trainer: paint change requires current vehicle\n");
       }
     } else if (command == 62) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
@@ -652,16 +652,16 @@ void TrainerFrame(Ctx& c) {
         Native(c, base, SET_CAR_HEALTH, {vehicle, 1000u});
         Native(c, base, SET_ENGINE_HEALTH, {vehicle, Bits(1000.0f)});
         Native(c, base, FIX_CAR, {vehicle});
-        WarnF("gtaiv: trainer: engine and body restored\\n");
-      } else WarnF("gtaiv: trainer: engine restore requires current vehicle\\n");
+        WarnF("gtaiv: trainer: engine and body restored\n");
+      } else WarnF("gtaiv: trainer: engine restore requires current vehicle\n");
     } else if (command == 63 || command == 64) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
         const float traction = command == 63 ? 1.25f : 1.0f;
         Native(c, base, SET_CAR_TRACTION, {vehicle, Bits(traction)});
-        WarnF("gtaiv: trainer: vehicle traction set %.2f\\n", traction);
-      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\\n");
+        WarnF("gtaiv: trainer: vehicle traction set %.2f\n", traction);
+      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\n");
     } else if (command == 45) {
       chaosMode = !chaosMode;
       const float carDensity = chaosMode ? 1.5f : 1.0f;
