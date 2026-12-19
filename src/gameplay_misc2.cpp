@@ -234,6 +234,13 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
 // GET_FRAME_TIME native. This keeps every guest call on the game's own
 // script thread; the iOS/UI threads never touch guest state.
 void ApplyTrainer(Ctx& c) {
+  // One-time trace distinguishes an inactive script-native hook from a
+  // command accepted by UIKit but never consumed on the VM thread.
+  static bool hook_trace_written = false;
+  if (!hook_trace_written) {
+    std::fprintf(stderr, "gtaiv: trainer: ApplyTrainer script hook reached\\n");
+    hook_trace_written = true;
+  }
   // Vehicle requests use their own SPSC queue. The legacy TrainerFrame
   // remains the sole consumer of ordinary trainer commands, preserving all
   // existing cheats while this handler owns only script-thread vehicle work.
