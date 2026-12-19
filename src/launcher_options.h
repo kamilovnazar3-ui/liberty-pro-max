@@ -46,6 +46,12 @@ inline const char* OutputCurveFor(NSInteger mode) {
   static const char* const kCurves[] = {nullptr, "bt709", "1.2"};
   return kCurves[std::clamp<NSInteger>(mode, 0, 2)];
 }
+// The launcher's anti-aliasing choice (0 off, 1 SMAA, 2 MetalFX,
+// 3 TAA, 4 SMAA + MetalFX spatial) as RECOMP_UPSCALER.
+inline const char* UpscalerFor(NSInteger mode) {
+  static const char* const kUpscalers[] = {nullptr, "smaa", "metalfx", "taa", "metalfx-spatial"};
+  return kUpscalers[std::clamp<NSInteger>(mode, 0, 4)];
+}
 // The timecycle's colour filter (colour_filter.h): 0 unset (the game's own,
 // natural with ray tracing), 1 natural, 2 cool; GTAIV_COLOUR_FILTER for each
 // (nullptr: unset).
@@ -460,11 +466,15 @@ void ApplyOptions(NSUserDefaults* d) {
   // The Metal renderer (its anti-aliasing, upscalers and fixes): without
   // GTAIV_GFX the runtime takes its generic SDL GPU path, much slower.
   setenv("GTAIV_GFX", "metal", 0);
-  // Simple 0.79's supplied SweetFX preset explicitly uses SMAA. The
-  // Metal output curve below applies its enabled Defog/Exposure,
-  // Lift-Gamma-Gain and Curves settings; Windows D3D9 injectors are not used.
+  // Keep the supplied Simple 0.79 Metal colour grade and sharpening,
+  // but respect the player's anti-aliasing choice. The preset's SMAA is the
+  // iOS default, not a forced override; TAA remains available for temporal
+  // scene effects. Windows D3D9 injectors are not used.
   setenv("GTAIV_ENB_SIMPLE079", "1", 1);
-  setenv("RECOMP_UPSCALER", "smaa", 1);
+  if (const char* upscaler = UpscalerFor([d integerForKey:kAntiAliasingKey]))
+    setenv("RECOMP_UPSCALER", upscaler, 1);
+  else
+    unsetenv("RECOMP_UPSCALER");
   unsetenv("RECOMP_RENDER_SCALE");
   setenv("RECOMP_OUTPUT_CURVE", "simple079", 1);
   if (const char* filter = ColourFilterFor([d integerForKey:kColourFilterKey]))
