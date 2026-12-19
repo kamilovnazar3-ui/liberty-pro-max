@@ -775,14 +775,13 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
     setenv("GTAIV_VSYNC", "1", 1);
     *launcher_args = {"-width", "1920", "-height", "1080"};
 #else
-    // The defaults here: the second resolution (the iPad's 1792x1344, two
-    // thirds of an iPhone's screen) at 60, SMAA (TAA costs the GPU
-    // time a 60 fps frame lacks here), the rest as on the Mac.
+    // The default iPhone 13 Pro Max profile uses a 40 fps cap and MetalFX
+    // temporal scaling; other iOS devices keep the established SMAA/60 defaults.
     [d registerDefaults:@{kIosResolutionKey : @1,
                           kIosFrameLimitKey : @(IsIphone13ProMax() ? 1 : 0),
                           kMetalFXScaleKey : @1}];
     if (![d objectForKey:@"IosDefaultsV1"]) {
-      [d setInteger:IsIphone13ProMax() ? 2 : 1 forKey:kAntiAliasingKey];
+      [d setInteger:(IsIphone13ProMax() ? 2 : 1) forKey:kAntiAliasingKey];
       [d setBool:NO forKey:kHudKey];
       [d setBool:YES forKey:@"IosDefaultsV1"];
     }
