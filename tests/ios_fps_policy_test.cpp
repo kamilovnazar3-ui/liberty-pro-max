@@ -9,8 +9,10 @@ int main() {
   struct Case { int user; ThermalPressure thermal; int expected; };
   constexpr Case cases[] = {
       {0, ThermalPressure::Nominal, 0},
-      {0, ThermalPressure::Critical, 0},
-      {-1, ThermalPressure::Serious, 0},
+      {0, ThermalPressure::Fair, 0},
+      {0, ThermalPressure::Serious, 30},
+      {0, ThermalPressure::Critical, 24},
+      {-1, ThermalPressure::Serious, 30},
       {60, ThermalPressure::Nominal, 60},
       {60, ThermalPressure::Fair, 60},
       {60, ThermalPressure::Serious, 30},
