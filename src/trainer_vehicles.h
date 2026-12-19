@@ -128,6 +128,14 @@ inline constexpr VehicleModel kVehicleModels[] = {
     {"Reefer", 0x68E27CB6u},
     {"Squalo", 0x17DF5EC2u},
     {"Tropic", 0x1149422Fu},
+    {"Airport Feroci", 0x3D285C4Au},
+    {"NOOSE Stockade", 0x71EF6313u},
+    {"Airport Perennial", 0xA1363020u},
+    {"Phantom", 0x809AA4CBu},
+    {"Mr. Tasty", 0x22C16A2Fu},
+    {"Ripley", 0xCD935EF9u},
+    {"Tour Maverick", 0x78D70477u},
+    {"Tuga", 0x3F724E66u},
 };
 inline constexpr size_t kVehicleModelCount = sizeof(kVehicleModels) / sizeof(kVehicleModels[0]);
 inline constexpr int kVehicleSpawnCommandBase = 1000;
