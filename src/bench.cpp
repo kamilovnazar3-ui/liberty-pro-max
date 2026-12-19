@@ -249,6 +249,7 @@ void TrainerFrame(Ctx& c) {
   // Vehicle IDs and display names share one catalog with the iOS trainer UI.
   if (!trainerSettingsLoaded) {
     invincible = ::GtaivTrainerLoadSetting(1, 0) != 0;
+    infiniteStamina = ::GtaivTrainerLoadSetting(20, 0) != 0;
     weatherIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(2, 0), 0, 9));
     timePresetIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(3, 0), 0, 3));
     selectedWeaponIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(4, 0), 0, 6));
