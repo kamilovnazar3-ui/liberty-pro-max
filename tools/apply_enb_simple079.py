@@ -333,3 +333,42 @@ elif "void Simple079AOOver()" not in ms:
 
 metal.write_text(ms)
 print("Applied Simple 0.79 colour grading, LumaSharpen, TAA SSAO and the MetalFX composite AO pass to x86recomp Metal output.")
+
+
+# Keep the iOS frame cap responsive to thermal pressure without changing the player's saved choice.
+present_path = Path("vendor/x86recomp/src/runtime/hle/present.cpp")
+present_source = present_path.read_text()
+include_anchor = '#include "runtime/watchdog.h"'
+declaration = """#if defined(__APPLE__) && (TARGET_OS_IOS || TARGET_OS_TV)
+extern "C" int GTAIVDynamicFpsLimit() __attribute__((weak_import));
+#endif"""
+if declaration not in present_source:
+    if include_anchor not in present_source:
+        raise SystemExit("Thermal FPS: present.cpp include anchor changed; refusing an unsafe patch.")
+    present_source = present_source.replace(include_anchor, include_anchor + "\\n\\n" + declaration, 1)
+old_limit = """  static const double limit_ns = [] {
+    const char* e = Env("FPS_LIMIT");
+    const double n = e ? std::atof(e) : 0.0;
+    return n > 0 ? 1e9 / n : 0.0;
+  }();
+  if (limit_ns > 0) {"""
+new_limit = """  static const double configured_limit_ns = [] {
+    const char* e = Env("FPS_LIMIT");
+    const double n = e ? std::atof(e) : 0.0;
+    return n > 0 ? 1e9 / n : 0.0;
+  }();
+  double limit_ns = configured_limit_ns;
+#if defined(__APPLE__) && (TARGET_OS_IOS || TARGET_OS_TV)
+  // iOS thermal headroom is checked every presented frame, not just at launch.
+  if (GTAIVDynamicFpsLimit) {
+    const int dynamic_limit = GTAIVDynamicFpsLimit();
+    limit_ns = dynamic_limit > 0 ? 1e9 / double(dynamic_limit) : 0.0;
+  }
+#endif
+  if (limit_ns > 0) {"""
+if old_limit in present_source:
+    present_source = present_source.replace(old_limit, new_limit, 1)
+elif "const int dynamic_limit = GTAIVDynamicFpsLimit();" not in present_source:
+    raise SystemExit("Thermal FPS: present.cpp limiter changed; refusing an unsafe patch.")
+present_path.write_text(present_source)
+print("Applied live iOS thermal FPS pacing to x86recomp.")
