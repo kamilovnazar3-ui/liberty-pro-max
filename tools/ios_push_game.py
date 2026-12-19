@@ -70,9 +70,36 @@ def plan(src, rel):
         yield from plan(src, os.path.join(rel, name))
 
 
+def validate_game_install(src):
+    """Reject an incomplete source tree before marking any device transfer ready."""
+    exe = os.path.join(src, "GTAIV.exe")
+    if not os.path.isfile(exe) or os.path.getsize(exe) == 0:
+        raise ValueError("GTAIV.exe is missing, is not a regular file, or is empty")
+    for name in ("common", "pc"):
+        path = os.path.join(src, name)
+        if not os.path.isdir(path):
+            raise ValueError(f"required game directory is missing: {name}/")
+        if not has_files(path):
+            raise ValueError(f"required game directory contains no files: {name}/")
+
+
 def main():
+    if len(sys.argv) != 4:
+        print("usage: ios_push_game.py GAME_DIR DEVICE BUNDLE_ID", file=sys.stderr)
+        sys.exit(2)
     src, device = os.path.realpath(sys.argv[1]), sys.argv[2]
     app = sys.argv[3]
+    if not os.path.isdir(src):
+        print(f"STOP: game source directory does not exist: {src}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        validate_game_install(src)
+    except OSError as e:
+        print(f"STOP: cannot validate game source: {e}", file=sys.stderr)
+        sys.exit(1)
+    except ValueError as e:
+        print(f"STOP: incomplete GTA IV installation: {e}", file=sys.stderr)
+        sys.exit(1)
     state = os.environ.get("STATE", os.path.join(os.getcwd(), "ios_push_game.state"))
     dest = os.environ.get("DEST", "Documents/game")
     # PARALLEL=n copies at once: devicectl sends one file at a time through
