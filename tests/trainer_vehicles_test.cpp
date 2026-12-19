@@ -9,6 +9,8 @@
 using recomp::gen::trainer::kVehicleModelCount;
 using recomp::gen::trainer::kVehicleModels;
 
+static_assert(VehicleGroundProbeTimedOut(180));
+static_assert(!VehicleGroundProbeTimedOut(179));
 static_assert(IsValidVehicleGroundHeight(0.0f));
 static_assert(IsValidVehicleGroundHeight(-499.0f));
 static_assert(IsValidVehicleGroundHeight(1999.0f));
