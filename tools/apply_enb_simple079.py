@@ -272,10 +272,14 @@ fragment float4 simple079_ao_fs(TriOut in [[stage_in]], depth2d<float> depth [[t
 )";
 
 constexpr uint32_t kClearVs"""
-if shader_anchor in ms:
+# The workflow intentionally runs this patcher twice. The anchor text is
+# present more than once in some upstream shader bundles, so checking only the
+# anchor would insert a second copy on the second pass. Treat the shader symbol
+# as the idempotence guard and only insert when it is completely absent.
+if "fragment float4 simple079_ao_fs" not in ms:
+    if shader_anchor not in ms:
+        raise SystemExit("Simple 0.79 AO shader anchor missing; refusing unsafe patch.")
     ms = ms.replace(shader_anchor, shader_add, 1)
-elif "fragment float4 simple079_ao_fs" not in ms:
-    raise SystemExit("Simple 0.79 AO shader anchor missing; refusing unsafe patch.")
 
 member_anchor = "  id<MTLRenderPipelineState> fog_over_pipe_ = nil;  // FogOver"
 member_add = member_anchor + """
