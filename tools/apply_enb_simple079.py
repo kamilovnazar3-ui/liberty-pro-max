@@ -75,4 +75,104 @@ if old_pass in ms:
 elif "SweetFX LumaSharpen Pattern 1" not in ms:
     raise SystemExit("Simple 0.79: Metal quad output shader changed; refusing an unsafe patch.")
 metal.write_text(ms)
+
+# A depth-based SSAO approximation for the TAA scene composite. This is
+# deliberately gated by GTAIV_ENB_SIMPLE079 and runs before the HUD.
+metal = root / "metal_device.mm"
+ms = metal.read_text()
+
+old_taa = """  uint reversed;   // depth stored as 1 - d (m takes it so): the nearest is the largest
+};"""
+new_taa = """  uint reversed;   // depth stored as 1 - d (m takes it so): the nearest is the largest
+  float near_plane, far_plane, ao_strength, ao_radius;
+};"""
+if old_taa in ms:
+    ms = ms.replace(old_taa, new_taa, 1)
+elif "float near_plane, far_plane, ao_strength, ao_radius;" not in ms:
+    raise SystemExit("Simple 0.79 SSAO: TaaParams declaration changed; refusing an unsafe patch.")
+
+old_kernel = """  const int2 last = int2(size) - 1;
+  half3 mean = 0.0h, sq = 0.0h;"""
+new_kernel = """  const int2 last = int2(size) - 1;
+  // Simple 0.79 SSAO: eight depth taps around the current scene pixel.
+  // Linearise the stored D3D depth, accounting for the renderer's reversed Z.
+  float ao = 1.0;
+  if (p.ao_strength > 0.0 && p.near_plane > 0.0 && p.far_plane > p.near_plane) {
+    const float raw = depth.read(gid);
+    const float z01 = p.reversed != 0 ? 1.0 - raw : raw;
+    const float denom = max(p.far_plane - z01 * (p.far_plane - p.near_plane), 1.0e-5);
+    const float z = (p.near_plane * p.far_plane) / denom;
+    if (z < p.far_plane * 0.999) {
+      constexpr int2 dirs[8] = {
+        int2(-1, -1), int2(0, -1), int2(1, -1), int2(1, 0),
+        int2(1, 1), int2(0, 1), int2(-1, 1), int2(-1, 0)
+      };
+      float occlusion = 0.0;
+      for (uint i = 0; i < 8; i++) {
+        const int radius = int(max(1.0, p.ao_radius + ((i & 1u) != 0u ? 1.0 : -1.0)));
+        const int2 q = clamp(int2(gid) + dirs[i] * radius, 0, last);
+        const float nr = depth.read(uint2(q));
+        const float nd = p.reversed != 0 ? 1.0 - nr : nr;
+        const float nz = (p.near_plane * p.far_plane) /
+          max(p.far_plane - nd * (p.far_plane - p.near_plane), 1.0e-5);
+        const float delta = z - nz;
+        const float bias = max(0.015, z * 0.002);
+        const float horizon = saturate((delta - bias) / (z * 0.10 + 0.15));
+        const float attenuation = saturate(1.0 - max(delta, 0.0) / (z * 0.45 + 0.5));
+        occlusion += horizon * attenuation;
+      }
+      ao = 1.0 - saturate(occlusion * (0.045 * p.ao_strength));
+    }
+  }
+  const half ao_half = half(ao);
+  half3 mean = 0.0h, sq = 0.0h;"""
+if old_kernel in ms:
+    ms = ms.replace(old_kernel, new_kernel, 1)
+elif "Simple 0.79 SSAO: eight depth taps" not in ms:
+    raise SystemExit("Simple 0.79 SSAO: TAA kernel insertion point changed; refusing an unsafe patch.")
+
+old_cur = """  const half3 cur = half3(filtered / wsum);
+  half3 res = cur;"""
+new_cur = """  const half3 cur = half3(filtered / wsum) * ao_half;
+  mean *= ao_half;
+  sq *= ao_half * ao_half;
+  half3 res = cur;"""
+if old_cur in ms:
+    ms = ms.replace(old_cur, new_cur, 1)
+elif "mean *= ao_half;" not in ms:
+    raise SystemExit("Simple 0.79 SSAO: TAA resolve point changed; refusing an unsafe patch.")
+
+old_tp = """        uint32_t reset, direct, reversed, pad;
+      } tp = {};
+      static_assert(sizeof tp == 112);"""
+new_tp = """        uint32_t reset, direct, reversed, pad;
+        float near_plane, far_plane, ao_strength, ao_radius;
+      } tp = {};
+      static_assert(sizeof tp == 128);"""
+if old_tp in ms:
+    ms = ms.replace(old_tp, new_tp, 1)
+elif "static_assert(sizeof tp == 128);" not in ms:
+    raise SystemExit("Simple 0.79 SSAO: CPU TaaParams layout changed; refusing an unsafe patch.")
+
+old_setup = """      const bool reversed = ReversedDepth(scene_depth_.pixelFormat);
+      tp.reversed = reversed ? 1 : 0;
+      tp.reset = CameraMotion(tp.m, reversed) ? 1 : 0;"""
+new_setup = """      const bool reversed = ReversedDepth(scene_depth_.pixelFormat);
+      tp.reversed = reversed ? 1 : 0;
+      tp.reset = CameraMotion(tp.m, reversed) ? 1 : 0;
+      const char* simple079 = std::getenv("GTAIV_ENB_SIMPLE079");
+      double ao_near = 0.0, ao_far = 0.0;
+      if (simple079 && std::strcmp(simple079, "1") == 0 && NearFar(vp_cur_, &ao_near, &ao_far)) {
+        tp.near_plane = float(ao_near);
+        tp.far_plane = float(ao_far);
+        tp.ao_strength = 1.8f;
+        tp.ao_radius = 6.0f;
+      }"""
+if old_setup in ms:
+    ms = ms.replace(old_setup, new_setup, 1)
+elif "tp.ao_strength = 1.8f;" not in ms:
+    raise SystemExit("Simple 0.79 SSAO: TAA parameter setup changed; refusing an unsafe patch.")
+
+metal.write_text(ms)
+
 print("Applied Simple 0.79 colour grading and LumaSharpen to x86recomp Metal output.")
