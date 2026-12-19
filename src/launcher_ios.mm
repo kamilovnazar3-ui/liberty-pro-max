@@ -377,7 +377,8 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 }
 
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
-  if (s == kGame) return GameRows(_d).count;
+  // The final Game row is the shader-preparation action handled by cellForRowAtIndexPath:.
+  if (s == kGame) return GameRows(_d).count + 1;
   if (s == kGraphics) return GraphicsRows(_d).count;
   if (s == kTrainerSection) return 2;
   if (s == kModsSection) return 1;
