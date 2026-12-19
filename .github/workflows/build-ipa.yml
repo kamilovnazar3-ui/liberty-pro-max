@@ -1,6 +1,9 @@
 name: Build Liberty Pro Max iOS IPA
 
 on:
+  push:
+    branches:
+      - sharp-image
   workflow_dispatch:
     inputs:
       control_variant:
@@ -233,7 +236,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Liberty-Pro-Max-${{ inputs.control_variant || (github.ref == 'refs/heads/pc-native-touch' && 'pc-touch' || 'gamepad') }}-iOS-IPA
+          name: Liberty-Pro-Max-${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image') && 'pc-touch' || 'gamepad') }}-iOS-IPA
           path: LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
