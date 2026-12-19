@@ -128,6 +128,10 @@ enum : uint32_t {
   FREEZE_CHAR_POSITION = 0x20266A86,
   SET_CAR_HEALTH = 0x49B6525C,
   SET_CAR_CAN_BE_DAMAGED = 0x394E733E,
+  SET_CAR_COLOUR_COMBINATION = 0x0B823C8D,
+  GET_NUM_CAR_COLOURS = 0x5AA025C2,
+  SET_ENGINE_HEALTH = 0x3F413561,
+  SET_CAR_TRACTION = 0x278F2D0A,
   SET_PLAYER_FAST_RELOAD = 0x29B53DFF,
   ALTER_WANTED_LEVEL_NO_DROP = 0x5F3B6079,
   APPLY_WANTED_LEVEL_CHANGE_NOW = 0x705A6ED9,
@@ -205,6 +209,7 @@ void TrainerFrame(Ctx& c) {
   static unsigned timeScaleMode = 0;
   static unsigned wantedPreset = 0;
   static unsigned ammoRefillFrames = 0;
+  static unsigned paintCombination = 0;
   static float savedX = 0.0f, savedY = 0.0f, savedZ = 0.0f;
   static bool savedPositionValid = false;
   static bool savedOutfitValid = false;
@@ -624,6 +629,39 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 44) {
       Native(c, base, TASK_COMBAT_HATED_TARGETS_AROUND_CHAR,
              {playerChar, Bits(35.0f)});
+    } else if (command == 61) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        Native(c, base, GET_NUM_CAR_COLOURS, {vehicle, base + kOut + 4});
+        const uint32_t colourCount = Rd32(base + kOut + 4);
+        if (colourCount > 0 && colourCount <= 64) {
+          paintCombination = (paintCombination + 1) % colourCount;
+          Native(c, base, SET_CAR_COLOUR_COMBINATION, {vehicle, paintCombination});
+          WarnF("gtaiv: trainer: vehicle paint combination %u/%u\\n", paintCombination + 1, colourCount);
+        } else {
+          WarnF("gtaiv: trainer: vehicle has no valid colour combinations\\n");
+        }
+      } else {
+        WarnF("gtaiv: trainer: paint change requires current vehicle\\n");
+      }
+    } else if (command == 62) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        Native(c, base, SET_CAR_HEALTH, {vehicle, 1000u});
+        Native(c, base, SET_ENGINE_HEALTH, {vehicle, Bits(1000.0f)});
+        Native(c, base, FIX_CAR, {vehicle});
+        WarnF("gtaiv: trainer: engine and body restored\\n");
+      } else WarnF("gtaiv: trainer: engine restore requires current vehicle\\n");
+    } else if (command == 63 || command == 64) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        const float traction = command == 63 ? 1.25f : 1.0f;
+        Native(c, base, SET_CAR_TRACTION, {vehicle, Bits(traction)});
+        WarnF("gtaiv: trainer: vehicle traction set %.2f\\n", traction);
+      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\\n");
     } else if (command == 45) {
       chaosMode = !chaosMode;
       const float carDensity = chaosMode ? 1.5f : 1.0f;
