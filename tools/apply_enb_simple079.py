@@ -84,12 +84,19 @@ ms = metal.read_text()
 
 old_taa = """  uint reversed;   // depth stored as 1 - d (m takes it so): the nearest is the largest
 };"""
+legacy_taa = """  uint reversed;   // depth stored as 1 - d (m takes it so): the nearest is the largest
+  float near_plane, far_plane, ao_strength, ao_radius;
+};"""
 new_taa = """  uint reversed;   // depth stored as 1 - d (m takes it so): the nearest is the largest
+  uint pad;        // keep the CPU and Metal parameter layouts 16-byte aligned
   float near_plane, far_plane, ao_strength, ao_radius;
 };"""
 if old_taa in ms:
     ms = ms.replace(old_taa, new_taa, 1)
-elif "float near_plane, far_plane, ao_strength, ao_radius;" not in ms:
+elif legacy_taa in ms:
+    # Repair the first revision of this patch, which omitted the CPU-side pad.
+    ms = ms.replace(legacy_taa, new_taa, 1)
+elif new_taa not in ms:
     raise SystemExit("Simple 0.79 SSAO: TaaParams declaration changed; refusing an unsafe patch.")
 
 old_kernel = """  const int2 last = int2(size) - 1;
