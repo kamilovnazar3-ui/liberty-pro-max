@@ -32,6 +32,7 @@
 #include "trainer_vehicles.h"
 
 extern "C" int GtaivTrainerTakeCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
+extern "C" int GtaivTrainerTakeVehicleCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
 
 namespace recomp::gen {
 
@@ -232,11 +233,9 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
 // GET_FRAME_TIME native. This keeps every guest call on the game's own
 // script thread; the iOS/UI threads never touch guest state.
 void ApplyTrainer(Ctx& c) {
-  // UIKit only enqueues integer commands. Consume them here, on the game's
-  // script thread, and keep persistent effects in this runtime state.
-  static bool godmode = OptionOn("GTAIV_TRAINER_GODMODE", false);
-  static bool auto_heal = OptionOn("GTAIV_TRAINER_AUTO_HEAL", false);
-  static bool clear_godmode_pending = false;
+  // Vehicle requests use their own SPSC queue. The legacy TrainerFrame
+  // remains the sole consumer of ordinary trainer commands, preserving all
+  // existing cheats while this handler owns only script-thread vehicle work.
   static trainer::VehicleSpawner vehicle_spawner;
 
   // GET_FRAME_TIME can be requested by several scripts in one frame.
@@ -245,39 +244,19 @@ void ApplyTrainer(Ctx& c) {
   const uint32_t frame = Rd32(kFrameCounter);
   if (last_frame.exchange(frame, std::memory_order_relaxed) == frame) return;
 
-  // The queue is single-producer (UIKit) / single-consumer (this game tick).
-  while (GtaivTrainerTakeCommand) {
-    const int command = GtaivTrainerTakeCommand();
+  while (GtaivTrainerTakeVehicleCommand) {
+    const int command = GtaivTrainerTakeVehicleCommand();
     if (!command) break;
-    switch (command) {
-      case 1: godmode = !godmode; clear_godmode_pending = !godmode; break;
-      case 20: auto_heal = !auto_heal; break;
-      case 2: {
-        const uint32_t saved_esp = c.esp;
-        c.esp -= natives::kSize;
-        {
-          KeepRegs keep(c);
-          trainer::Player player(c, c.esp);
-          player.Restore(0, 250);
-        }
-        c.esp = saved_esp;
-        break;
-      }
-      default:
-        if (command >= trainer::kVehicleSpawnCommandBase &&
-            command < trainer::kVehicleSpawnCommandBase +
-                          static_cast<int>(trainer::kVehicleModelCount)) {
-          const size_t index = static_cast<size_t>(
-              command - trainer::kVehicleSpawnCommandBase);
-          vehicle_spawner.Start(trainer::kVehicleModels[index].model_hash, frame);
-        }
-        // Other commands stay inert until their native sequences are wired;
-        // never pretend a queued UI tap has already changed the game.
-        break;
+    if (command >= trainer::kVehicleSpawnCommandBase &&
+        command < trainer::kVehicleSpawnCommandBase +
+                      static_cast<int>(trainer::kVehicleModelCount)) {
+      const size_t index = static_cast<size_t>(
+          command - trainer::kVehicleSpawnCommandBase);
+      if (!vehicle_spawner.Start(trainer::kVehicleModels[index].model_hash, frame))
+        WarnF("gtaiv: trainer: vehicle request %zu rejected (spawner busy)\\n", index);
     }
   }
-  if (!godmode && !auto_heal && !clear_godmode_pending &&
-      !vehicle_spawner.Pending()) return;
+  if (!vehicle_spawner.Pending()) return;
 
   const uint32_t saved_esp = c.esp;
   c.esp -= natives::kSize;
@@ -286,24 +265,8 @@ void ApplyTrainer(Ctx& c) {
     trainer::Player player(c, c.esp);
     uint32_t ped = 0;
     if (player.GetPed(0, &ped)) {
-      if (godmode) {
-        player.SetInvincible(ped, true);
-        player.SetProofs(ped, true, true, true, true, true);
-      } else if (clear_godmode_pending) {
-        // Clear only on the off transition; do not overwrite unrelated
-        // protection state on every frame while another cheat is active.
-        player.SetInvincible(ped, false);
-        player.SetProofs(ped, false, false, false, false, false);
-        clear_godmode_pending = false;
-      }
-      if (auto_heal) {
-        int32_t health = 0;
-        if (player.GetHealth(ped, &health) && health < 250)
-          player.SetHealth(ped, 250);
-      }
-    }
-    if (vehicle_spawner.Pending())
       vehicle_spawner.Tick(c, c.esp, ped, frame);
+    }
   }
   c.esp = saved_esp;
 }
