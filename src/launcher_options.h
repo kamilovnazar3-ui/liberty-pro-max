@@ -475,7 +475,15 @@ void ApplyOptions(NSUserDefaults* d) {
     setenv("RECOMP_UPSCALER", upscaler, 1);
   else
     unsetenv("RECOMP_UPSCALER");
-  unsetenv("RECOMP_RENDER_SCALE");
+  const NSInteger aa = std::clamp<NSInteger>([d integerForKey:kAntiAliasingKey], 0, 4);
+  if (aa == 2 || aa == 4) {
+    // Internal render scale before MetalFX; lower scales save GPU time and power.
+    static const char* const scales[] = {"1.0", "0.85", "0.70", "0.60"};
+    const NSInteger scale = std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3);
+    setenv("RECOMP_RENDER_SCALE", scales[scale], 1);
+  } else {
+    unsetenv("RECOMP_RENDER_SCALE");
+  }
   setenv("RECOMP_OUTPUT_CURVE", "simple079", 1);
   if (const char* filter = ColourFilterFor([d integerForKey:kColourFilterKey]))
     setenv("GTAIV_COLOUR_FILTER", filter, 1);
