@@ -29,6 +29,12 @@ static_assert(ShouldDispatchDeferredVehicleSpawn(15, kVehicleSpawnCommandBase + 
 static_assert(!ShouldDispatchDeferredVehicleSpawn(1, kVehicleSpawnCommandBase));
 static_assert(!ShouldDispatchDeferredVehicleSpawn(0, 0));
 static_assert(!ShouldDispatchDeferredVehicleSpawn(0, kVehicleSpawnCommandBase + 124));
+static_assert(ResolveVehicleSpawnIndex(15, 0, 17) == 17);
+static_assert(ResolveVehicleSpawnIndex(0, kVehicleSpawnCommandBase + 123, 17) == 123);
+static_assert(ResolveVehicleSpawnIndex(kVehicleSpawnCommandBase + 4,
+                                       kVehicleSpawnCommandBase + 123, 17) == 4);
+static_assert(ResolveVehicleSpawnIndex(15, 0, kVehicleModelCount) == kVehicleModelCount);
+static_assert(ResolveVehicleSpawnIndex(1, 0, 17) == kVehicleModelCount);
 
 int main() {
   std::unordered_set<unsigned> hashes;
