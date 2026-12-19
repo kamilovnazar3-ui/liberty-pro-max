@@ -875,6 +875,7 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
     const int limit = FrameLimit([d integerForKey:kIosFrameLimitKey]);
     g_ios_user_fps_limit.store(limit, std::memory_order_relaxed);
     if (limit) setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
+    else unsetenv("GTAIV_FPS_LIMIT");
     const auto& resolutions = Resolutions();
     const Resolution& r = resolutions[std::clamp<NSInteger>([d integerForKey:kIosResolutionKey], 0, NSInteger(resolutions.size()) - 1)];
     *launcher_args = {"-width", std::to_string(r.w), "-height", std::to_string(r.h)};
