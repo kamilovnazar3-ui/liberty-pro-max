@@ -970,39 +970,62 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         std::clamp<CGFloat>(cx, 18, std::max<CGFloat>(18, width - 18)),
         std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
   }
-  const CGFloat panelWidth = std::max<CGFloat>(0, width - 28);
-  const CGFloat panelHeight = std::max<CGFloat>(240, self.bounds.size.height - 36);
-  _trainerPanel.frame = CGRectMake(14, 18, panelWidth, panelHeight);
+  // Compact floating trainer footprint tuned for iPhone 13 Pro Max landscape (926x428 pt).
+  // Keep the GTA IV scene visible around the interface instead of covering the display.
+  const CGFloat screenH = CGRectGetHeight(self.bounds);
+  const CGFloat panelWidth = std::min<CGFloat>(width * 0.91, width - 36);
+  const CGFloat panelHeight = std::min<CGFloat>(screenH * 0.76, screenH - 36);
+  const CGFloat panelX = (width - panelWidth) * 0.5;
+  const CGFloat panelY = (screenH - panelHeight) * 0.5;
+  _trainerPanel.frame = CGRectMake(panelX, panelY, panelWidth, panelHeight);
   const CGFloat panelW = CGRectGetWidth(_trainerPanel.bounds);
-  const CGFloat headerH = 58;
-  const CGFloat sidebarW = std::clamp<CGFloat>(panelW * 0.19, 132, 176);
-  const CGFloat detailW = std::clamp<CGFloat>(panelW * 0.34, 220, 360);
-  const CGFloat middleW = std::max<CGFloat>(180, panelW - sidebarW - detailW);
+  const CGFloat headerH = std::clamp<CGFloat>(panelHeight * 0.16, 42, 54);
+  const CGFloat contentH = panelHeight - headerH - 8;
+  const CGFloat sidebarW = panelW * 0.19;
+  const CGFloat detailW = panelW * 0.34;
+  const CGFloat columnGap = 8;
+  const CGFloat middleW = panelW - sidebarW - detailW - columnGap * 2;
   _trainerHeader.frame = CGRectMake(0, 0, panelW, headerH);
   [_trainerPanel sendSubviewToBack:_trainerHeader];
-  _trainerTitleLabel.frame = CGRectMake(20, 12, panelW - 40, 20);
-  _trainerStatusLabel.frame = CGRectMake(sidebarW + 22, 35, panelW - sidebarW - 44, 30);
-  _trainerCategoryScroll.frame = CGRectMake(0, headerH, sidebarW, panelHeight - headerH);
-  for (UIScrollView* page in _trainerCategoryPages.allValues)
-    page.frame = CGRectMake(sidebarW, headerH, middleW, panelHeight - headerH);
-  _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + 10, headerH + 10,
-      std::max<CGFloat>(180, detailW - 20), panelHeight - headerH - 20);
+  _trainerTitleLabel.frame = CGRectMake(16, 8, panelW * 0.48, headerH - 14);
+  _trainerStatusLabel.frame = CGRectMake(sidebarW + 12, headerH - 27,
+      std::max<CGFloat>(100, middleW - 24), 22);
+  _trainerCategoryScroll.frame = CGRectMake(0, headerH, sidebarW, contentH);
+  _trainerCategoryScroll.clipsToBounds = YES;
+  for (UIScrollView* page in _trainerCategoryPages.allValues) {
+    page.frame = CGRectMake(sidebarW + columnGap, headerH, middleW, contentH);
+    page.clipsToBounds = YES;
+    page.contentInset = UIEdgeInsetsMake(2, 0, 4, 0);
+    page.scrollIndicatorInsets = UIEdgeInsetsMake(2, 0, 2, 0);
+  }
+  _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + columnGap * 2,
+      headerH + 2, detailW, contentH - 4);
   const CGFloat detailPanelW = CGRectGetWidth(_trainerDetailPanel.bounds);
   const CGFloat detailPanelH = CGRectGetHeight(_trainerDetailPanel.bounds);
-  _trainerDetailIcon.frame = CGRectMake(18, 24, detailPanelW - 36, detailPanelH * 0.43);
-  _trainerDetailTitle.frame = CGRectMake(20, detailPanelH * 0.49, detailPanelW - 40, 54);
-  _trainerDetailText.frame = CGRectMake(20, detailPanelH * 0.66, detailPanelW - 40, detailPanelH * 0.20);
-  _trainerDetailHint.frame = CGRectMake(20, detailPanelH - 34, detailPanelW - 40, 18);
-  _vehiclePrevButton.frame = CGRectMake(18, detailPanelH - 83, 42, 34);
-  _vehicleIndexLabel.frame = CGRectMake(66, detailPanelH - 83, detailPanelW - 132, 34);
-  _vehicleNextButton.frame = CGRectMake(detailPanelW - 60, detailPanelH - 83, 42, 34);
-  _vehicleSpawnCardButton.frame = CGRectMake(16, detailPanelH - 43, detailPanelW - 32, 36);
-  const CGFloat catInset = 12;
-  const CGFloat catW = sidebarW - 24;
+  const CGFloat cardInset = 12;
+  const CGFloat cardBottom = detailPanelH - 48;
+  _trainerDetailIcon.frame = CGRectMake(cardInset, 12, detailPanelW - cardInset * 2,
+      std::max<CGFloat>(54, detailPanelH * 0.38));
+  _trainerDetailTitle.frame = CGRectMake(cardInset, detailPanelH * 0.43,
+      detailPanelW - cardInset * 2, 30);
+  _trainerDetailText.frame = CGRectMake(cardInset, detailPanelH * 0.56,
+      detailPanelW - cardInset * 2, std::max<CGFloat>(28, detailPanelH * 0.16));
+  _trainerDetailHint.frame = CGRectMake(cardInset, cardBottom - 2,
+      detailPanelW - cardInset * 2, 14);
+  _vehiclePrevButton.frame = CGRectMake(cardInset, cardBottom - 34, 34, 30);
+  _vehicleIndexLabel.frame = CGRectMake(cardInset + 38, cardBottom - 34,
+      detailPanelW - cardInset * 2 - 76, 30);
+  _vehicleNextButton.frame = CGRectMake(detailPanelW - cardInset - 34, cardBottom - 34, 34, 30);
+  _vehicleSpawnCardButton.frame = CGRectMake(cardInset, detailPanelH - 38,
+      detailPanelW - cardInset * 2, 32);
+  const CGFloat catInset = 8;
+  const CGFloat catW = sidebarW - 16;
+  const CGFloat catRowH = std::clamp<CGFloat>(contentH * 0.17, 34, 42);
+  const CGFloat catGap = std::clamp<CGFloat>(contentH * 0.025, 5, 8);
   for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i)
-    _trainerCategoryButtons[i].frame = CGRectMake(catInset, 10 + i * 50, catW, 42);
+    _trainerCategoryButtons[i].frame = CGRectMake(catInset, 8 + i * (catRowH + catGap), catW, catRowH);
   // Keep the category rail scrollable on shorter screens as well as landscape phones.
-  _trainerCategoryScroll.contentSize = CGSizeMake(sidebarW, 20 + _trainerCategoryButtons.count * 50);
+  _trainerCategoryScroll.contentSize = CGSizeMake(sidebarW, 16 + _trainerCategoryButtons.count * (catRowH + catGap));
   for (UIScrollView* page in _trainerCategoryPages.allValues) {
     const CGFloat pageW = CGRectGetWidth(page.bounds);
     const CGFloat gap = 10;
@@ -1010,7 +1033,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     for (NSUInteger i = 0; i < page.subviews.count; ++i) {
       UIView* item = page.subviews[i];
       const NSUInteger row = i;
-      const CGRect cell = CGRectMake(gap, 12 + row * 54, cellW, 46);
+      const CGFloat rowH = std::clamp<CGFloat>(contentH * 0.18, 38, 44);
+      const CGFloat rowGap = 6;
+      const CGRect cell = CGRectMake(gap, 8 + row * (rowH + rowGap), cellW, rowH);
       item.frame = cell;
       if ([item isKindOfClass:[UIView class]] && item.subviews.count == 2 &&
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
@@ -1018,12 +1043,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         UILabel* label = (UILabel*)item.subviews[0];
         GtaivGlassSwitch* toggleSwitch = (GtaivGlassSwitch*)item.subviews[1];
         const CGFloat switchW = 58;
-        label.frame = CGRectMake(13, 0, std::max<CGFloat>(40, cellW - switchW - 28), 46);
-        toggleSwitch.frame = CGRectMake(cellW - switchW - 7, 5, switchW, 36);
+        label.frame = CGRectMake(10, 0, std::max<CGFloat>(40, cellW - switchW - 24), rowH);
+        toggleSwitch.frame = CGRectMake(cellW - switchW - 7, (rowH - 32) * 0.5, switchW, 32);
       }
     }
     const NSUInteger rows = page.subviews.count;
-    page.contentSize = CGSizeMake(pageW, 24 + rows * 54);
+    const CGFloat rowH = std::clamp<CGFloat>(contentH * 0.18, 38, 44);
+    const CGFloat rowGap = 6;
+    page.contentSize = CGSizeMake(pageW, 16 + rows * (rowH + rowGap));
   }
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
