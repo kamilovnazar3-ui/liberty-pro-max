@@ -935,6 +935,17 @@ void TrainerFrame(Ctx& c) {
   // Keep requesting destination collision and probe the required surface
   // over multiple frames; the first call immediately after LOAD_SCENE is too early.
   if (pendingVehicleGroundProbe && !startedVehicleGroundProbeThisFrame) {
+    // The probe belongs to the player/world state that initiated it. Do not
+    // create a vehicle at stale coordinates after death or a world transition.
+    if (!playerChar) {
+      WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable during surface probe (%08X)\\n",
+            pendingVehicleModel);
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+      pendingVehicleGroundProbe = false;
+      pendingVehicleGroundFrames = 0;
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+    } else {
     Native(c, base, LOAD_SCENE,
            {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
     Native(c, base, REQUEST_COLLISION_AT_POSN,
@@ -991,6 +1002,7 @@ void TrainerFrame(Ctx& c) {
       pendingVehicleGroundFrames = 0;
       sultanModelPending = false;
       sultanLoadFrames = 0;
+    }
     }
   }
 
