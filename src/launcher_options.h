@@ -52,6 +52,13 @@ inline const char* UpscalerFor(NSInteger mode) {
   static const char* const kUpscalers[] = {nullptr, "smaa", "metalfx", "taa", "metalfx-spatial"};
   return kUpscalers[std::clamp<NSInteger>(mode, 0, 4)];
 }
+// Internal scene scale before MetalFX: native, quality, balanced, performance.
+// The A15 quality preset uses 0.75 rather than the more aggressive 0.67
+// scale, retaining more fine detail while still reducing work before upscale.
+inline const char* MetalFXScaleFor(NSInteger mode) {
+  static const char* const kScales[] = {"1.0", "0.75", "0.58", "0.50"};
+  return kScales[std::clamp<NSInteger>(mode, 0, 3)];
+}
 // The timecycle's colour filter (colour_filter.h): 0 unset (the game's own,
 // natural with ray tracing), 1 natural, 2 cool; GTAIV_COLOUR_FILTER for each
 // (nullptr: unset).
@@ -478,9 +485,7 @@ void ApplyOptions(NSUserDefaults* d) {
   const NSInteger aa = std::clamp<NSInteger>([d integerForKey:kAntiAliasingKey], 0, 4);
   if (aa == 2 || aa == 4) {
     // Internal render scale before MetalFX; lower scales save GPU time and power.
-    static const char* const scales[] = {"1.0", "0.67", "0.58", "0.50"};
-    const NSInteger scale = std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3);
-    setenv("RECOMP_RENDER_SCALE", scales[scale], 1);
+    setenv("RECOMP_RENDER_SCALE", MetalFXScaleFor([d integerForKey:kMetalFXScaleKey]), 1);
   } else {
     unsetenv("RECOMP_RENDER_SCALE");
   }
