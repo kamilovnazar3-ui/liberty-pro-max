@@ -847,7 +847,7 @@ void TrainerFrame(Ctx& c) {
               Wr32(zOut, Bits(groundZ + 0.5f));
             } else {
               spawnAllowed = false;
-              WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\\n",
+              WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\n",
                     px, py);
             }
           }
