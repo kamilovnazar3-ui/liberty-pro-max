@@ -17,10 +17,10 @@ elif new_enum not in source:
 
 old_parse = '  if (!std::strcmp(s, "bt709")) {\n    c.kind = OutputCurve::kBt709;\n    return c;\n  }'
 new_parse = old_parse + '\n  if (!std::strcmp(s, "simple079")) {\n    c.kind = OutputCurve::kSimple079;\n    return c;\n  }'
-if old_parse in source:
+if 'std::strcmp(s, "simple079")' not in source:
+    if old_parse not in source:
+        raise SystemExit("Simple 0.79: output curve parser changed; refusing an unsafe patch.")
     source = source.replace(old_parse, new_parse, 1)
-elif 'std::strcmp(s, "simple079")' not in source:
-    raise SystemExit("Simple 0.79: output curve parser changed; refusing an unsafe patch.")
 
 old_shader = """  if (mode == 2.0) return pow(c, exponent);
   return c;"""
@@ -38,10 +38,10 @@ new_shader = """  if (mode == 2.0) return pow(c, exponent);
     return saturate(mix(c, c + (curved - luma), 0.30));
   }
   return c;"""
-if old_shader in source:
+if "SweetFX settings from the supplied Simple 0.79 preset" not in source:
+    if old_shader not in source:
+        raise SystemExit("Simple 0.79: output curve shader changed; refusing an unsafe patch.")
     source = source.replace(old_shader, new_shader, 1)
-elif "SweetFX settings from the supplied Simple 0.79 preset" not in source:
-    raise SystemExit("Simple 0.79: output curve shader changed; refusing an unsafe patch.")
 path.write_text(source)
 
 # SweetFX LumaSharpen 1.3, Pattern 1, offset_bias=1.0, strength=1.30,
@@ -190,20 +190,20 @@ new_setup = """      const bool reversed = ReversedDepth(scene_depth_.pixelForma
           simple079_ao_unavailable_logged = true;
         }
       }"""
-if old_setup in ms:
+if "tp.ao_strength = 1.8f;" not in ms:
+    if old_setup not in ms:
+        raise SystemExit("Simple 0.79 SSAO: TAA parameter setup changed; refusing an unsafe patch.")
     ms = ms.replace(old_setup, new_setup, 1)
-elif "tp.ao_strength = 1.8f;" not in ms:
-    raise SystemExit("Simple 0.79 SSAO: TAA parameter setup changed; refusing an unsafe patch.")
 
 old_log = """      else if (output_curve_.kind == OutputCurve::kPower)
         std::fprintf(stderr, "gfx: output curve: power %.2f\\n", output_curve_.exponent);"""
 new_log = old_log + """
       else if (output_curve_.kind == OutputCurve::kSimple079)
         std::fprintf(stderr, "gfx: Simple 0.79 Metal colour grade and LumaSharpen active\\n");"""
-if old_log in ms:
+if "Simple 0.79 Metal colour grade and LumaSharpen active" not in ms:
+    if old_log not in ms:
+        raise SystemExit("Simple 0.79: renderer diagnostics anchor changed; refusing an unsafe patch.")
     ms = ms.replace(old_log, new_log, 1)
-elif "Simple 0.79 Metal colour grade and LumaSharpen active" not in ms:
-    raise SystemExit("Simple 0.79: renderer diagnostics anchor changed; refusing an unsafe patch.")
 
 # Add a separate depth-AO pass to the MetalFX temporal composite.
 # TAA already applies AO inside taa_cs and is excluded to avoid double darkening.
@@ -267,10 +267,10 @@ elif "simple079_ao_pipe_ = nil" not in ms:
     raise SystemExit("Simple 0.79 AO member anchor missing.")
 
 call_anchor = "    FogOver();\n    BindTarget();  // the back buffer itself now"
-if call_anchor in ms:
+if "Simple079AOOver();" not in ms:
+    if call_anchor not in ms:
+        raise SystemExit("Simple 0.79 AO composite anchor missing.")
     ms = ms.replace(call_anchor, "    Simple079AOOver();  // after MetalFX temporal composite, before fog and HUD\n" + call_anchor, 1)
-elif "Simple079AOOver();" not in ms:
-    raise SystemExit("Simple 0.79 AO composite anchor missing.")
 
 method_anchor = "  // The volumetric fog (RtFog) over the finished scene in the back buffer,"
 method_add = """  // Depth-based Simple 0.79 AO for MetalFX temporal composite.
