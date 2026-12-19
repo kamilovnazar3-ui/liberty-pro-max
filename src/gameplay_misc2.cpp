@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <string>
@@ -252,7 +253,13 @@ void ApplyTrainer(Ctx& c) {
                       static_cast<int>(trainer::kVehicleModelCount)) {
       const size_t index = static_cast<size_t>(
           command - trainer::kVehicleSpawnCommandBase);
-      vehicle_spawner.Start(trainer::kVehicleModels[index].model_hash, frame);
+      const uint32_t model = trainer::kVehicleModels[index].model_hash;
+      const bool started = vehicle_spawner.Start(model, frame);
+      std::fprintf(stderr,
+                   "gtaiv: trainer: vehicle command=%d model=%08X start=%s frame=%u\n",
+                   command, model, started ? "ok" : "rejected", frame);
+    } else {
+      std::fprintf(stderr, "gtaiv: trainer: unknown vehicle command=%d\n", command);
     }
   }
   if (!vehicle_spawner.Pending()) return;
@@ -265,6 +272,8 @@ void ApplyTrainer(Ctx& c) {
     uint32_t ped = 0;
     if (player.GetPed(0, &ped)) {
       vehicle_spawner.Tick(c, c.esp, ped, frame);
+    } else if ((frame % 120u) == 0) {
+      std::fprintf(stderr, "gtaiv: trainer: spawn waiting for player ped frame=%u\n", frame);
     }
   }
   c.esp = saved_esp;
