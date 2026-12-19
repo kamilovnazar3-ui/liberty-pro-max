@@ -269,7 +269,8 @@ method_add = """  // Depth-based Simple 0.79 AO for composite paths other than T
   void Simple079AOOver() {
     const char* enabled = std::getenv("GTAIV_ENB_SIMPLE079");
     if (!enabled || std::strcmp(enabled, "1") != 0 || upscaler_ == Upscaler::Taa ||
-        simple079_ao_failed_ || !scene_depth_ || !HaveCamera())
+        simple079_ao_failed_ || !scene_depth_ ||
+        !(scene_depth_.usage & MTLTextureUsageShaderRead) || !HaveCamera())
       return;
     double near_plane = 0.0, far_plane = 0.0;
     if (!NearFar(vp_cur_, &near_plane, &far_plane) || !(near_plane > 0.0) || !(far_plane > near_plane))
