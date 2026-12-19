@@ -168,7 +168,7 @@ constexpr bool IsValidVehicleHeading(float heading) {
 constexpr bool IsValidVehicleSpawnTransform(float x, float y, float z, float heading) {
   return x >= -10000.0f && x <= 10000.0f &&
          y >= -10000.0f && y <= 10000.0f &&
-         z >= -10000.0f && z <= 10000.0f &&
+         IsValidVehicleGroundHeight(z) &&
          IsValidVehicleHeading(heading);
 }
 
