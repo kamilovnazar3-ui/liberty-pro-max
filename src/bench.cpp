@@ -758,7 +758,7 @@ void TrainerFrame(Ctx& c) {
         Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
         sultanModelPending = false;
         sultanLoadFrames = 0;
-        WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable (%08X)\\n",
+        WarnF("gtaiv: trainer: vehicle spawn cancelled; player ped unavailable (%08X)\n",
               pendingVehicleModel);
       }
     } else if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFFu) {
@@ -780,7 +780,7 @@ void TrainerFrame(Ctx& c) {
       const float pz = Float(Rd32(zOut));
       if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
           std::fabs(px) > 10000.0f || std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
-        WarnF("gtaiv: trainer: invalid spawn coordinates; cancelling vehicle (%08X)\\n",
+        WarnF("gtaiv: trainer: invalid spawn coordinates; cancelling vehicle (%08X)\n",
               pendingVehicleModel);
       } else {
         Native(c, base, CREATE_CAR,
@@ -790,10 +790,10 @@ void TrainerFrame(Ctx& c) {
           Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
           Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
           Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
-          WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\\n",
+          WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
                 pendingVehicleModel, vehicle);
         } else {
-          WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle for %08X\\n",
+          WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle for %08X\n",
                 pendingVehicleModel);
         }
       }
@@ -804,7 +804,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
-      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\\n",
+      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n",
             pendingVehicleModel);
     }
   }
