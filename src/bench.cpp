@@ -192,6 +192,12 @@ void TrainerFrame(Ctx& c) {
   static bool invincible = false;
   static bool sultanModelPending = false;
   static unsigned sultanLoadFrames = 0;
+  static bool pendingVehicleGroundProbe = false;
+  static unsigned pendingVehicleGroundFrames = 0;
+  static float pendingVehicleSpawnX = 0.0f;
+  static float pendingVehicleSpawnY = 0.0f;
+  static float pendingVehicleProbeZ = 0.0f;
+  static float pendingVehicleHeading = 0.0f;
   static bool teleportPending = false;
   static float teleportX = 0.0f, teleportY = 0.0f;
   static float teleportProbeZ = 800.0f;
@@ -274,6 +280,7 @@ void TrainerFrame(Ctx& c) {
   if (!command && !deferredVehicleCommand && !sultanModelPending &&
       !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
+  bool startedVehicleGroundProbeThisFrame = false;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -773,7 +780,7 @@ void TrainerFrame(Ctx& c) {
   // Model streaming is polled once per game frame; never stall the render loop.
   // Keep the timeout active even while the player ped is temporarily unavailable
   // (death, respawn, or a world transition), otherwise the queue can remain blocked.
-  if (sultanModelPending && !requestedModelThisFrame) {
+  if (sultanModelPending && !requestedModelThisFrame && !pendingVehicleGroundProbe) {
     // Keep the streaming request alive until GTA IV reports the model loaded;
     // this is the same per-frame request pattern used by the desktop trainer.
     Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
@@ -829,30 +836,8 @@ void TrainerFrame(Ctx& c) {
                   px, py);
           }
         }
-        if (spawnAllowed) {
-          // Request world streaming at the target. For land vehicles, require
-          // an actual ground hit before creation instead of trusting player Z.
-          Native(c, base, LOAD_SCENE, {Bits(px), Bits(py), Bits(pz)});
-          Native(c, base, REQUEST_COLLISION_AT_POSN,
-                 {Rd32(xOut), Rd32(yOut), Rd32(zOut)});
-          if (!pendingVehicleIsBoat) {
-            const uint32_t groundOut = vehicleOut + 4;
-            Wr32(groundOut, 0);
-            const bool groundFound =
-                (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                        {Rd32(xOut), Rd32(yOut), Bits(pz + 50.0f), groundOut}) & 0xFFu) != 0;
-            const float groundZ = Float(Rd32(groundOut));
-            if (groundFound && std::isfinite(groundZ) &&
-                groundZ > -500.0f && groundZ < 2000.0f) {
-              Wr32(zOut, Bits(groundZ + 0.5f));
-            } else {
-              spawnAllowed = false;
-              WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\n",
-                    px, py);
-            }
-          }
-        }
-        if (spawnAllowed) {
+        if (spawnAllowed && pendingVehicleIsBoat) {
+          // Boats use the validated water height obtained above.
           Native(c, base, CREATE_CAR,
                  {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 1u});
           const uint32_t vehicle = Rd32(vehicleOut);
@@ -861,28 +846,98 @@ void TrainerFrame(Ctx& c) {
               (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
           if (vehicleExists) {
             Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
-            // Keep collision streaming active around the spawned vehicle.
             Native(c, base, SET_LOAD_COLLISION_FOR_CAR_FLAG, {vehicle, 1u});
             Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
-            if (!pendingVehicleIsBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
-            if (pendingVehicleIsHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
-            WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
+            WarnF("gtaiv: trainer: boat %08X spawned handle=%08X\\n",
                   pendingVehicleModel, vehicle);
           } else {
-            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent handle=%08X for %08X\n",
-                  vehicle, pendingVehicleModel);
+            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent boat handle=%08X\\n",
+                  vehicle);
           }
+        } else if (spawnAllowed) {
+          // Keep the model request alive while the world streams the spawn
+          // point. Ground probing and creation happen on later game frames.
+          pendingVehicleSpawnX = px;
+          pendingVehicleSpawnY = py;
+          pendingVehicleProbeZ = pz + 50.0f;
+          pendingVehicleHeading = Float(Rd32(headingOut));
+          pendingVehicleGroundFrames = 0;
+          pendingVehicleGroundProbe = true;
+          startedVehicleGroundProbeThisFrame = true;
+          Native(c, base, LOAD_SCENE,
+                 {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
+          Native(c, base, REQUEST_COLLISION_AT_POSN,
+                 {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
+          WarnF("gtaiv: trainer: vehicle ground streaming started at %.1f,%.1f\\n",
+                pendingVehicleSpawnX, pendingVehicleSpawnY);
         }
       }
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-      sultanModelPending = false;
-      sultanLoadFrames = 0;
+      if (!pendingVehicleGroundProbe) {
+        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+        sultanModelPending = false;
+        sultanLoadFrames = 0;
+      }
     } else if (trainer::VehicleStreamingTimedOut(++sultanLoadFrames)) {
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
       WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n",
             pendingVehicleModel);
+    }
+  }
+ 
+  // Keep requesting the destination collision and probe ground over multiple
+  // frames. A single native call immediately after LOAD_SCENE is too early.
+  if (pendingVehicleGroundProbe && !startedVehicleGroundProbeThisFrame) {
+    Native(c, base, LOAD_SCENE,
+           {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
+    Native(c, base, REQUEST_COLLISION_AT_POSN,
+           {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
+    const uint32_t groundOut = base + kOut;
+    Wr32(groundOut, 0);
+    const bool groundFound =
+        (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
+                 Bits(pendingVehicleProbeZ), groundOut}) & 0xFFu) != 0;
+    const float groundZ = Float(Rd32(groundOut));
+    if (groundFound && std::isfinite(groundZ) &&
+        trainer::IsValidVehicleGroundHeight(groundZ)) {
+      const uint32_t vehicleOut = groundOut + 4;
+      Wr32(vehicleOut, 0);
+      const float spawnZ = groundZ + 0.5f;
+      Native(c, base, CREATE_CAR,
+             {pendingVehicleModel, Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY),
+              Bits(spawnZ), vehicleOut, 1u});
+      const uint32_t vehicle = Rd32(vehicleOut);
+      const bool vehicleExists =
+          vehicle != 0u && vehicle != 0xFFFFFFFFu &&
+          (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
+      if (vehicleExists) {
+        Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
+        Native(c, base, SET_LOAD_COLLISION_FOR_CAR_FLAG, {vehicle, 1u});
+        Native(c, base, SET_CAR_HEADING, {vehicle, Bits(pendingVehicleHeading)});
+        Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+        if (pendingVehicleIsHeli)
+          Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
+        WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X after ground stream\\n",
+              pendingVehicleModel, vehicle);
+      } else {
+        WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle=%08X for %08X\\n",
+              vehicle, pendingVehicleModel);
+      }
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+      pendingVehicleGroundProbe = false;
+      pendingVehicleGroundFrames = 0;
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+    } else if (trainer::VehicleGroundProbeTimedOut(++pendingVehicleGroundFrames)) {
+      WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\\n",
+            pendingVehicleSpawnX, pendingVehicleSpawnY);
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+      pendingVehicleGroundProbe = false;
+      pendingVehicleGroundFrames = 0;
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
     }
   }
 
