@@ -15,7 +15,9 @@ void PresentIosModsManager(UIViewController* presenter);
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <string>
+#include <sys/sysctl.h>
 #include <vector>
 
 #include "achievements.h"
@@ -44,6 +46,15 @@ const std::array<Resolution, 4> kIpadResolutions = {{
 }};
 
 bool IsPhone() { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone; }
+
+// iPhone 13 Pro Max (A15 Bionic): use a 40 Hz game cap by default, which
+// divides the ProMotion display's 120 Hz refresh evenly.
+bool IsIphone13ProMax() {
+  char machine[64] = {};
+  size_t size = sizeof(machine);
+  return sysctlbyname("hw.machine", machine, &size, nullptr, 0) == 0 &&
+         std::strcmp(machine, "iPhone14,3") == 0;
+}
 
 // The resolutions the launcher offers. On an iPhone they are also the
 // display modes the game is given besides the usual ones (IosPhoneDisplay).
@@ -118,42 +129,54 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Same as the system": @"Same as the system", @"Game": @"Game", @"Trainer": @"Trainer", @"God mode": @"God mode", @"Auto-heal": @"Auto-heal", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Game language", @"Interface language": @"Interface language",
     @"Graphics": @"Graphics", @"Resolution": @"Resolution",
-    @"Anti-aliasing": @"Anti-aliasing", @"Frame limit": @"Frame limit",
+    @"Anti-aliasing": @"Anti-aliasing", @"MetalFX internal resolution": @"MetalFX internal resolution",
+    @"Frame limit": @"Frame limit", @"Native": @"Native", @"Quality": @"Quality",
+    @"Balanced": @"Balanced", @"Performance": @"Performance",
     @"Off": @"Off", @"Unlimited": @"Unlimited", @"Play": @"Play"
   };
   NSDictionary* fr = @{
     @"Same as the system": @"Comme le système", @"Game": @"Jeu", @"Trainer": @"Entraîneur", @"God mode": @"Invincibilité", @"Auto-heal": @"Soins automatiques", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Langue du jeu", @"Interface language": @"Langue de l’interface",
     @"Graphics": @"Graphismes", @"Resolution": @"Résolution",
-    @"Anti-aliasing": @"Anticrénelage", @"Frame limit": @"Limite d’images/s",
+    @"Anti-aliasing": @"Anticrénelage", @"MetalFX internal resolution": @"Résolution interne MetalFX",
+    @"Frame limit": @"Limite d’images/s", @"Native": @"Native", @"Quality": @"Qualité",
+    @"Balanced": @"Équilibré", @"Performance": @"Performance",
     @"Off": @"Désactivé", @"Unlimited": @"Illimité", @"Play": @"Jouer"
   };
   NSDictionary* de = @{
     @"Same as the system": @"Wie das System", @"Game": @"Spiel", @"Trainer": @"Trainer", @"God mode": @"Unverwundbarkeit", @"Auto-heal": @"Automatische Heilung", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Spielsprache", @"Interface language": @"Oberflächensprache",
     @"Graphics": @"Grafik", @"Resolution": @"Auflösung",
-    @"Anti-aliasing": @"Kantenglättung", @"Frame limit": @"FPS-Limit",
+    @"Anti-aliasing": @"Kantenglättung", @"MetalFX internal resolution": @"MetalFX-interne Auflösung",
+    @"Frame limit": @"FPS-Limit", @"Native": @"Nativ", @"Quality": @"Qualität",
+    @"Balanced": @"Ausgewogen", @"Performance": @"Leistung",
     @"Off": @"Aus", @"Unlimited": @"Unbegrenzt", @"Play": @"Spielen"
   };
   NSDictionary* it = @{
     @"Same as the system": @"Come il sistema", @"Game": @"Gioco", @"Trainer": @"Trainer", @"God mode": @"Invincibilità", @"Auto-heal": @"Cura automatica", @"Mods": @"Mod", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Lingua del gioco", @"Interface language": @"Lingua dell’interfaccia",
     @"Graphics": @"Grafica", @"Resolution": @"Risoluzione",
-    @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Limite FPS",
+    @"Anti-aliasing": @"Antialiasing", @"MetalFX internal resolution": @"Risoluzione interna MetalFX",
+    @"Frame limit": @"Limite FPS", @"Native": @"Nativa", @"Quality": @"Qualità",
+    @"Balanced": @"Bilanciata", @"Performance": @"Prestazioni",
     @"Off": @"Disattivato", @"Unlimited": @"Illimitato", @"Play": @"Gioca"
   };
   NSDictionary* es = @{
     @"Same as the system": @"Como el sistema", @"Game": @"Juego", @"Trainer": @"Entrenador", @"God mode": @"Invencibilidad", @"Auto-heal": @"Curación automática", @"Mods": @"Mods", @"Manage Mods": @"Manage Mods",
     @"Game language": @"Idioma del juego", @"Interface language": @"Idioma de la interfaz",
     @"Graphics": @"Gráficos", @"Resolution": @"Resolución",
-    @"Anti-aliasing": @"Antialiasing", @"Frame limit": @"Límite de FPS",
+    @"Anti-aliasing": @"Antialiasing", @"MetalFX internal resolution": @"Resolución interna MetalFX",
+    @"Frame limit": @"Límite de FPS", @"Native": @"Nativa", @"Quality": @"Calidad",
+    @"Balanced": @"Equilibrado", @"Performance": @"Rendimiento",
     @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
   };
   NSDictionary* ru = @{
     @"Same as the system": @"Как в системе", @"Game": @"Игра", @"Trainer": @"Трейнер", @"God mode": @"Бессмертие", @"Auto-heal": @"Авто-лечение", @"Mods": @"Моды", @"Manage Mods": @"Управление модами",
     @"Game language": @"Язык игры", @"Interface language": @"Язык интерфейса",
     @"Graphics": @"Графика", @"Resolution": @"Разрешение",
-    @"Anti-aliasing": @"Сглаживание", @"Frame limit": @"Ограничение FPS",
+    @"Anti-aliasing": @"Сглаживание", @"MetalFX internal resolution": @"Внутреннее разрешение MetalFX",
+    @"Frame limit": @"Ограничение FPS", @"Native": @"Исходное", @"Quality": @"Качество",
+    @"Balanced": @"Баланс", @"Performance": @"Производительность",
     @"Off": @"Выкл.", @"Unlimited": @"Без ограничений", @"Play": @"Играть"
   };
   NSDictionary* tables = @{@"en":en, @"fr":fr, @"de":de, @"it":it, @"es":es, @"ru":ru};
@@ -322,7 +345,11 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
   for (const Resolution& r : Resolutions()) [res addObject:r.title];
   return @[
     @[ UiText(@"Resolution", defaults), kIosResolutionKey, res ],
-    @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey, @[ UiText(@"Off", defaults), @"SMAA", @"TAA" ] ],
+    @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey,
+       @[ UiText(@"Off", defaults), @"SMAA", @"MetalFX Temporal", @"TAA", @"SMAA + MetalFX Spatial" ] ],
+    @[ UiText(@"MetalFX internal resolution", defaults), kMetalFXScaleKey,
+       @[ UiText(@"Native", defaults), UiText(@"Quality", defaults),
+          UiText(@"Balanced", defaults), UiText(@"Performance", defaults) ] ],
     @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey, @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
   ];
 }
@@ -337,8 +364,8 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 
 // The anti-aliasing control's segment for the stored value (0 off, 1 SMAA,
 // 3 TAA on the Mac's scale) and back.
-static NSInteger AaSegment(NSInteger v) { return v == 1 ? 1 : v == 3 ? 2 : 0; }
-static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0; }
+static NSInteger AaSegment(NSInteger v) { return std::clamp<NSInteger>(v, 0, 4); }
+static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4); }
 
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)ip {
   if (ip.section == kGame && ip.row == NSInteger(GameRows(_d).count)) {
@@ -455,8 +482,10 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   UISegmentedControl* seg = [[UISegmentedControl alloc] initWithItems:items];
   seg.selectedSegmentIndex = std::clamp<NSInteger>(value, 0, NSInteger(items.count) - 1);
   seg.accessibilityIdentifier = key;
-  // Sharpening follows TAA only here (no MetalFX on the iPad): greyed with
-  // the others.
+  if ([key isEqualToString:kMetalFXScaleKey]) {
+    const NSInteger aa = [_d integerForKey:kAntiAliasingKey];
+    seg.enabled = aa == 2 || aa == 4;
+  }
   if ([key isEqualToString:kTaaSharpeningKey]) seg.enabled = SharpeningApplies([_d integerForKey:kAntiAliasingKey]);
   [seg addTarget:self action:@selector(segmented:) forControlEvents:UIControlEventValueChanged];
   [seg sizeToFit];
@@ -749,9 +778,11 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
     // The defaults here: the second resolution (the iPad's 1792x1344, two
     // thirds of an iPhone's screen) at 60, SMAA (TAA costs the GPU
     // time a 60 fps frame lacks here), the rest as on the Mac.
-    [d registerDefaults:@{kIosResolutionKey : @1, kIosFrameLimitKey : @0}];
+    [d registerDefaults:@{kIosResolutionKey : @1,
+                          kIosFrameLimitKey : @(IsIphone13ProMax() ? 1 : 0),
+                          kMetalFXScaleKey : @1}];
     if (![d objectForKey:@"IosDefaultsV1"]) {
-      [d setInteger:1 forKey:kAntiAliasingKey];
+      [d setInteger:IsIphone13ProMax() ? 2 : 1 forKey:kAntiAliasingKey];
       [d setBool:NO forKey:kHudKey];
       [d setBool:YES forKey:@"IosDefaultsV1"];
     }
