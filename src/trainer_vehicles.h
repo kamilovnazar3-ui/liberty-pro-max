@@ -158,6 +158,10 @@ constexpr bool IsValidVehicleGroundHeight(float height) {
   return height > -500.0f && height < 2000.0f;
 }
 
+constexpr bool IsValidVehicleHeading(float heading) {
+  return heading >= 0.0f && heading < 360.0f;
+}
+
 // Reject a surface result that is technically finite but implausibly far from
 // the streamed probe altitude (for example, stale or unrelated world data).
 constexpr bool IsPlausibleVehicleSurfaceHeight(float surface_height, float probe_z) {
