@@ -803,7 +803,7 @@ void TrainerFrame(Ctx& c) {
               pendingVehicleModel);
       } else {
         Native(c, base, CREATE_CAR,
-               {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 0u});
+               {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 1u});
         const uint32_t vehicle = Rd32(vehicleOut);
         const bool vehicleExists =
             vehicle != 0u && vehicle != 0xFFFFFFFFu &&
