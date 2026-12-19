@@ -86,8 +86,43 @@ class TransferPlanTests(unittest.TestCase):
                 ("pc/data/content", 4), ("pc/data/zero", 0)
             ])
 
+    def test_validate_rejects_missing_executable(self):
+        (self.root / "common").mkdir()
+        (self.root / "common/data").write_bytes(b"game")
+        (self.root / "pc").mkdir()
+        (self.root / "pc/data").write_bytes(b"game")
+        with self.assertRaisesRegex(ValueError, "GTAIV.exe"):
+            upload.validate_game_install(str(self.root))
+
+    def test_validate_rejects_empty_executable(self):
+        (self.root / "GTAIV.exe").touch()
+        (self.root / "common/data").parent.mkdir(parents=True)
+        (self.root / "common/data").write_bytes(b"game")
+        (self.root / "pc/data").parent.mkdir(parents=True)
+        (self.root / "pc/data").write_bytes(b"game")
+        with self.assertRaisesRegex(ValueError, "empty"):
+            upload.validate_game_install(str(self.root))
+
+    def test_validate_rejects_missing_required_directory(self):
+        (self.root / "GTAIV.exe").write_bytes(b"game")
+        (self.root / "common/data").parent.mkdir(parents=True)
+        (self.root / "common/data").write_bytes(b"game")
+        with self.assertRaisesRegex(ValueError, "pc/"):
+            upload.validate_game_install(str(self.root))
+
+    def test_validate_rejects_empty_required_directory(self):
+        (self.root / "GTAIV.exe").write_bytes(b"game")
+        (self.root / "common/data").parent.mkdir(parents=True)
+        (self.root / "common/data").write_bytes(b"game")
+        (self.root / "pc").mkdir()
+        with self.assertRaisesRegex(ValueError, "pc/"):
+            upload.validate_game_install(str(self.root))
+
     def run_transfer(self, fail=False):
         (self.root / "GTAIV.exe").write_bytes(b"game")
+        for name in ("common", "pc"):
+            (self.root / name / "data").parent.mkdir(parents=True)
+            (self.root / name / "data").write_bytes(b"game data")
         events = []
 
         def copy(command, **kwargs):
