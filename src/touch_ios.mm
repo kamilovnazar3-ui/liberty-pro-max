@@ -987,7 +987,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   const CGFloat middleW = panelW - sidebarW - detailW - columnGap * 2;
   _trainerHeader.frame = CGRectMake(0, 0, panelW, headerH);
   [_trainerPanel sendSubviewToBack:_trainerHeader];
-  _trainerTitleLabel.frame = CGRectMake(16, 8, panelW * 0.48, headerH - 14);
+  _trainerTitleLabel.text = @"LIBERTY PRO";
+  _trainerTitleLabel.frame = CGRectMake(14, 8, sidebarW - 24, headerH - 14);
   _trainerStatusLabel.frame = CGRectMake(sidebarW + 12, headerH - 27,
       std::max<CGFloat>(100, middleW - 24), 22);
   _trainerCategoryScroll.frame = CGRectMake(0, headerH, sidebarW, contentH);
