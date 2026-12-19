@@ -626,6 +626,27 @@ void hook_00A3B995(Ctx& c) {
   }();
   c.eax = uint32_t(CallGuest(c, 0x00CF874F, {}));  // the arguments are already pushed
   auto column = [&](uint32_t k) { return Rd32(c.esp + 8 + 4 * k); };
+  // Simple 0.79's EnvironmentDirectLighting=1.8 and
+  // EnvironmentNightLighting=1.55: scale the timecycle's first ambient
+  // (Amb1, columns 3..5) and directional (Dir, columns 6..8) light colours
+  // as each weather/hour keyframe is parsed. This changes actual world
+  // lighting, not just the final screen colour grade. Values are bounded
+  // to the game's 0..255 timecycle range.
+  static const bool simple079 = [] {
+    const char* e = std::getenv("GTAIV_ENB_SIMPLE079");
+    return e && std::strcmp(e, "1") == 0;
+  }();
+  if (simple079 && c.eax >= 9) {
+    const int hour = int(Rd8(0x01151694)) % 24;
+    const float ambient_scale = 1.55f;
+    const float direct_scale = (hour >= 6 && hour < 19) ? 1.80f : 1.55f;
+    for (uint32_t k = 3; k < 9; ++k) {
+      const float scale = k < 6 ? ambient_scale : direct_scale;
+      const float value = RdF32(column(k));
+      if (std::isfinite(value))
+        WrF32(column(k), std::clamp(value * scale, 0.0f, 255.0f));
+    }
+  }
   if (filter != kGame && c.eax >= gtaiv_colour_filter::kColumns) {
     namespace cf = gtaiv_colour_filter;
     cf::Line l{};
