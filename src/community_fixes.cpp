@@ -613,7 +613,7 @@ void hook_00A89930(Ctx& c) {
 // colour_filter.h, the colour correction only.
 bool GtaivBloomEnabled();  // bloom_menu.cpp
 void hook_00A3B995(Ctx& c) {
-  static const bool dof = OptionOn("GTAIV_DEPTH_OF_FIELD", true);
+  static const bool dof = OptionOn("GTAIV_DEPTH_OF_FIELD", false);
   // (Natural only with ray tracing, whose picture it was made for; without
   // it the game's own, as before. GTAIV_COLOUR_FILTER=natural|cool|game
   // says which whatever the rays.)
