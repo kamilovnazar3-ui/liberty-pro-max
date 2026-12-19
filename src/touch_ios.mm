@@ -180,7 +180,13 @@ std::atomic<unsigned> g_trainer_vehicle_tail{0};
 
 extern "C" bool GtaivTrainerQueueCommand(int command) {
   if (command <= 0) return false;
-  const bool vehicle_command = command >= 1000;
+  const bool vehicle_command = command >= recomp::gen::trainer::kVehicleSpawnCommandBase;
+  if (vehicle_command &&
+      size_t(command - recomp::gen::trainer::kVehicleSpawnCommandBase) >=
+          recomp::gen::trainer::kVehicleModelCount) {
+    std::fprintf(stderr, "gtaiv: trainer: rejected out-of-range vehicle command=%d\\n", command);
+    return false;
+  }
   auto& commands = vehicle_command ? g_trainer_vehicle_commands : g_trainer_commands;
   auto& head_ref = vehicle_command ? g_trainer_vehicle_head : g_trainer_head;
   auto& tail_ref = vehicle_command ? g_trainer_vehicle_tail : g_trainer_tail;
