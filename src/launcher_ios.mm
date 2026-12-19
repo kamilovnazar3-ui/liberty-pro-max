@@ -130,8 +130,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Game language": @"Game language", @"Interface language": @"Interface language",
     @"Graphics": @"Graphics", @"Resolution": @"Resolution",
     @"Anti-aliasing": @"Anti-aliasing", @"MetalFX internal resolution": @"MetalFX internal resolution",
-    @"Frame limit": @"Frame limit", @"Native": @"Native", @"Quality": @"Quality",
-    @"Balanced": @"Balanced", @"Performance": @"Performance",
+    @"Frame limit": @"Frame limit", @"Sharpening": @"Sharpening",
+    @"Native": @"Native", @"Quality": @"Quality (67%)", @"Balanced": @"Balanced (58%)",
+    @"Performance": @"Performance (50%)", @"Low": @"Low", @"Medium": @"Medium", @"High": @"High",
     @"Off": @"Off", @"Unlimited": @"Unlimited", @"Play": @"Play"
   };
   NSDictionary* fr = @{
@@ -139,8 +140,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Game language": @"Langue du jeu", @"Interface language": @"Langue de l’interface",
     @"Graphics": @"Graphismes", @"Resolution": @"Résolution",
     @"Anti-aliasing": @"Anticrénelage", @"MetalFX internal resolution": @"Résolution interne MetalFX",
-    @"Frame limit": @"Limite d’images/s", @"Native": @"Native", @"Quality": @"Qualité",
-    @"Balanced": @"Équilibré", @"Performance": @"Performance",
+    @"Frame limit": @"Limite d’images/s", @"Sharpening": @"Netteté",
+    @"Native": @"Native", @"Quality": @"Qualité (67%)", @"Balanced": @"Équilibré (58%)",
+    @"Performance": @"Performance (50%)", @"Low": @"Faible", @"Medium": @"Moyenne", @"High": @"Élevée",
     @"Off": @"Désactivé", @"Unlimited": @"Illimité", @"Play": @"Jouer"
   };
   NSDictionary* de = @{
@@ -148,8 +150,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Game language": @"Spielsprache", @"Interface language": @"Oberflächensprache",
     @"Graphics": @"Grafik", @"Resolution": @"Auflösung",
     @"Anti-aliasing": @"Kantenglättung", @"MetalFX internal resolution": @"MetalFX-interne Auflösung",
-    @"Frame limit": @"FPS-Limit", @"Native": @"Nativ", @"Quality": @"Qualität",
-    @"Balanced": @"Ausgewogen", @"Performance": @"Leistung",
+    @"Frame limit": @"FPS-Limit", @"Sharpening": @"Schärfe",
+    @"Native": @"Nativ", @"Quality": @"Qualität (67%)", @"Balanced": @"Ausgewogen (58%)",
+    @"Performance": @"Leistung (50%)", @"Low": @"Niedrig", @"Medium": @"Mittel", @"High": @"Hoch",
     @"Off": @"Aus", @"Unlimited": @"Unbegrenzt", @"Play": @"Spielen"
   };
   NSDictionary* it = @{
@@ -157,8 +160,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Game language": @"Lingua del gioco", @"Interface language": @"Lingua dell’interfaccia",
     @"Graphics": @"Grafica", @"Resolution": @"Risoluzione",
     @"Anti-aliasing": @"Antialiasing", @"MetalFX internal resolution": @"Risoluzione interna MetalFX",
-    @"Frame limit": @"Limite FPS", @"Native": @"Nativa", @"Quality": @"Qualità",
-    @"Balanced": @"Bilanciata", @"Performance": @"Prestazioni",
+    @"Frame limit": @"Limite FPS", @"Sharpening": @"Nitidezza",
+    @"Native": @"Nativa", @"Quality": @"Qualità (67%)", @"Balanced": @"Bilanciata (58%)",
+    @"Performance": @"Prestazioni (50%)", @"Low": @"Bassa", @"Medium": @"Media", @"High": @"Alta",
     @"Off": @"Disattivato", @"Unlimited": @"Illimitato", @"Play": @"Gioca"
   };
   NSDictionary* es = @{
@@ -166,8 +170,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Game language": @"Idioma del juego", @"Interface language": @"Idioma de la interfaz",
     @"Graphics": @"Gráficos", @"Resolution": @"Resolución",
     @"Anti-aliasing": @"Antialiasing", @"MetalFX internal resolution": @"Resolución interna MetalFX",
-    @"Frame limit": @"Límite de FPS", @"Native": @"Nativa", @"Quality": @"Calidad",
-    @"Balanced": @"Equilibrado", @"Performance": @"Rendimiento",
+    @"Frame limit": @"Límite de FPS", @"Sharpening": @"Nitidez",
+    @"Native": @"Nativa", @"Quality": @"Calidad (67%)", @"Balanced": @"Equilibrado (58%)",
+    @"Performance": @"Rendimiento (50%)", @"Low": @"Baja", @"Medium": @"Media", @"High": @"Alta",
     @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
   };
   NSDictionary* ru = @{
@@ -175,8 +180,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Game language": @"Язык игры", @"Interface language": @"Язык интерфейса",
     @"Graphics": @"Графика", @"Resolution": @"Разрешение",
     @"Anti-aliasing": @"Сглаживание", @"MetalFX internal resolution": @"Внутреннее разрешение MetalFX",
-    @"Frame limit": @"Ограничение FPS", @"Native": @"Исходное", @"Quality": @"Качество",
-    @"Balanced": @"Баланс", @"Performance": @"Производительность",
+    @"Frame limit": @"Ограничение FPS", @"Sharpening": @"Резкость",
+    @"Native": @"Исходное", @"Quality": @"Качество (67%)", @"Balanced": @"Баланс (58%)",
+    @"Performance": @"Производительность (50%)", @"Low": @"Низкая", @"Medium": @"Средняя", @"High": @"Высокая",
     @"Off": @"Выкл.", @"Unlimited": @"Без ограничений", @"Play": @"Играть"
   };
   NSDictionary* tables = @{@"en":en, @"fr":fr, @"de":de, @"it":it, @"es":es, @"ru":ru};
@@ -350,6 +356,8 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
     @[ UiText(@"MetalFX internal resolution", defaults), kMetalFXScaleKey,
        @[ UiText(@"Native", defaults), UiText(@"Quality", defaults),
           UiText(@"Balanced", defaults), UiText(@"Performance", defaults) ] ],
+    @[ UiText(@"Sharpening", defaults), kTaaSharpeningKey,
+       @[ UiText(@"Off", defaults), UiText(@"Low", defaults), UiText(@"Medium", defaults), UiText(@"High", defaults) ] ],
     @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey, @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
   ];
 }
@@ -362,8 +370,8 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
   return 0;
 }
 
-// The anti-aliasing control's segment for the stored value (0 off, 1 SMAA,
-// 3 TAA on the Mac's scale) and back.
+// The anti-aliasing control uses the same stored values as the Mac launcher
+// (0 off, 1 SMAA, 2 MetalFX temporal, 3 TAA, 4 SMAA + MetalFX spatial).
 static NSInteger AaSegment(NSInteger v) { return std::clamp<NSInteger>(v, 0, 4); }
 static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4); }
 
