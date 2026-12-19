@@ -28,7 +28,6 @@
 #include "runtime/log.h"
 #include "runtime/runtime.h"
 #include "script_natives.h"
-#include "trainer_vehicle_natives.h"
 #include "trainer_vehicles.h"
 
 #if defined(__APPLE__)
@@ -182,10 +181,7 @@ void TrainerFrame(Ctx& c) {
   static uint32_t pendingVehicleModel = 0x39DA2754;
   static unsigned selectedVehicleIndex = 0;
   static bool trainerSettingsLoaded = false;
-  static trainer::VehicleSpawner vehicleSpawner;
-  static uint32_t vehicleFrame = 0;
   static int deferredVehicleCommand = 0;
-  const uint32_t currentVehicleFrame = ++vehicleFrame;
   static bool applySavedInvincibility = false;
   static unsigned weatherIndex = 0;
   static unsigned timePresetIndex = 0;
@@ -219,120 +215,13 @@ void TrainerFrame(Ctx& c) {
   static uint32_t savedOutfitTexture[5] = {};
   static int32_t savedOutfitProps[2] = {-1, -1};
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
-  // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
-  constexpr uint32_t trainerVehicles[] = {
-      0x4B5C5320, // Admiral
-      0x5D0AAC8F, // Airtug
-      0x45D56ADA, // Ambulance
-      0xC1E908D2, // Banshee
-      0x7A61B330, // Benson
-      0x32B91AE8, // Biff
-      0xEB70965F, // Blista
-      0x4020325C, // Bobcat
-      0x898ECCEA, // Boxville
-      0xD756460C, // Buccaneer
-      0xAFBB2CA4, // Burrito
-      0xC9E8FF76, // Burrito 2
-      0xD577C962, // Bus
-      0x705A3E41, // Cabby
-      0x779F23AA, // Cavalcade
-      0xFBFD5B62, // Chavos
-      0x86FE0B60, // Cognoscenti
-      0x3F637729, // Comet
-      0x067BC037, // Coquette
-      0x09B56631, // DF8
-      0xBC993509, // Dilettante
-      0x2B26F456, // Dukes
-      0x8A765902, // E109
-      0xD7278283, // Emperor
-      0x8FC3AADC, // Rusty Emperor
-      0xEF7ED55D, // Esperanto
-      0x81A9CDDF, // Faction
-      0x432EA949, // FIB Car
-      0xBE9075F1, // Feltzer
-      0x3A196CEA, // Feroci
-      0x73920F8E, // Firetruck
-      0x50B0215A, // Flatbed
-      0x255FC509, // Fortune
-      0x58E49664, // Forklift
-      0x7836CE2F, // Futo
-      0x28420460, // FXT
-      0x34B7390F, // Habanero
-      0xEB9F21D3, // Hakumai
-      0x1D06D681, // Huntley
-      0x18F25AC7, // Infernus
-      0xB3206692, // Ingot
-      0x34DD8AA1, // Intruder
-      0x4BA4E8DC, // Landstalker
-      0xFDCAF758, // Lokus
-      0x81634188, // Manana
-      0x4DC293EA, // Marbella
-      0xB4D8797E, // Merit
-      0xED7EADA4, // Minivan
-      0x1F52A43F, // Moonbeam
-      0x35ED670B, // Mule
-      0x08DE2A8B, // NOOSE Patrol
-      0x506434F6, // Oracle
-      0x21EEE87D, // Packer
-      0xCFCFEB3B, // Patriot
-      0x84282613, // Perennial
-      0x6D19CCBC, // Peyote
-      0x07D10BDC, // Pinnacle
-      0x5208A519, // PMP 600
-      0x79FBB0C5, // Police Cruiser
-      0x9F05F101, // Police Patrol
-      0xEB221FC2, // Police Patriot
-      0xF8DE29A8, // Pony
-      0x8FB66F9B, // Premier
-      0x8B0D2BA6, // Presidente
-      0xBB6B404F, // Primo
-      0x8EB78F5A, // Police Stockade
-      0x52DB01E0, // Rancher
-      0x04F48FC4, // Rebla
-      0x2560B2FC, // Romero
-      0x8CD0264C, // Roman's Taxi
-      0xF26CEFF9, // Ruiner
-      0xE53C7459, // Sabre
-      0x4B5D021E, // Sabre 2
-      0x9B909C94, // Sabre GT
-      0xECC96C3F, // Schafter
-      0x50732C82, // Sentinel
-      0xCFB3870C, // Speedo
-      0x72A4C31E, // Stallion
-      0x63FFE6EC, // Steed
-      0x6827CF72, // Stockade
-      0x66B4FC45, // Stratum
-      0x8B13F083, // Stretch
-      0x39DA2754, // Sultan
-      0xEE6024BC, // Sultan RS
-      0x6C9962A9, // Super GT
-      0xC703DB5F, // Taxi
-      0x480DAF95, // Taxi 2
-      0x72435A19, // Trashmaster
-      0x8EF34547, // Turismo
-      0x5B73F5B7, // Uranus
-      0xCEC6B9B7, // Vigero
-      0x973141FC, // Vigero 2
-      0xDD3BD501, // Vincent
-      0xE2504942, // Virgo
-      0x779B4F2D, // Voodoo
-      0x69F06B57, // Washington
-      0x737DAEC2, // Willard
-      0xBE6FF06A, // Yankee
-      0x92E56A2C, // Bobber
-      0x9229E4EB, // Faggio
-      0x22DC8E7F, // Hellfury
-      0x47B9138A, // NRG-900
-      0xC9CEAF06, // PCJ-600
-      0x2EF89E46, // Sanchez
-      0xDE05FB87, // Zombie
-  };
+  // Vehicle IDs and display names share one catalog with the iOS trainer UI.
   if (!trainerSettingsLoaded) {
     invincible = ::GtaivTrainerLoadSetting(1, 0) != 0;
     weatherIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(2, 0), 0, 9));
     timePresetIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(3, 0), 0, 3));
     selectedWeaponIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(4, 0), 0, 6));
-    selectedVehicleIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(5, 0), 0, int(sizeof(trainerVehicles) / sizeof(trainerVehicles[0])) - 1));
+    selectedVehicleIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(5, 0), 0, int(trainer::kVehicleModelCount) - 1));
     savedOutfitValid = ::GtaivTrainerLoadSetting(99, 0) != 0;
     for (unsigned i = 0; i < 5; ++i) {
       savedOutfitDrawable[i] = uint32_t(std::max(0, ::GtaivTrainerLoadSetting(100 + int(i) * 2, 0)));
@@ -346,12 +235,18 @@ void TrainerFrame(Ctx& c) {
   const int queuedCommand = ::GtaivTrainerTakeCommand();
   // Vehicle requests are consumed by this reliable main-loop callback,
   // not by GET_FRAME_TIME, which scripts need not call every frame.
-  if (!deferredVehicleCommand && !vehicleSpawner.Pending())
+  if (!deferredVehicleCommand && !sultanModelPending)
     deferredVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
-  const bool spawnSelectedVehicle = queuedCommand >= 1000;
+  const bool spawnSelectedVehicle = queuedCommand >= trainer::kVehicleSpawnCommandBase ||
+                                    deferredVehicleCommand >= trainer::kVehicleSpawnCommandBase;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
-  const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
-  if (!command && !deferredVehicleCommand && !vehicleSpawner.Pending() && !sultanModelPending &&
+  const unsigned requestedVehicleIndex =
+      queuedCommand >= trainer::kVehicleSpawnCommandBase
+          ? unsigned(queuedCommand - trainer::kVehicleSpawnCommandBase)
+          : deferredVehicleCommand >= trainer::kVehicleSpawnCommandBase
+                ? unsigned(deferredVehicleCommand - trainer::kVehicleSpawnCommandBase)
+                : 0u;
+  if (!command && !deferredVehicleCommand && !sultanModelPending &&
       !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
 
@@ -366,21 +261,7 @@ void TrainerFrame(Ctx& c) {
   Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
   const uint32_t playerChar = Rd32(base + kOut);
 
-  if (playerChar && deferredVehicleCommand) {
-    const int index = deferredVehicleCommand - trainer::kVehicleSpawnCommandBase;
-    if (index >= 0 && static_cast<size_t>(index) < trainer::kVehicleModelCount) {
-      const uint32_t model = trainer::kVehicleModels[index].model_hash;
-      if (!vehicleSpawner.Start(model, currentVehicleFrame))
-        WarnF("gtaiv: trainer: vehicle command %d rejected by spawner\n", deferredVehicleCommand);
-    } else {
-      WarnF("gtaiv: trainer: invalid vehicle command %d\n", deferredVehicleCommand);
-    }
-    deferredVehicleCommand = 0;
-  }
-
   if (playerChar) {
-    if (vehicleSpawner.Pending())
-      vehicleSpawner.Tick(c, base, playerChar, currentVehicleFrame);
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;
@@ -404,13 +285,13 @@ void TrainerFrame(Ctx& c) {
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
     } else if (command == 15 && !sultanModelPending) {
-      constexpr unsigned vehicleCount = sizeof(trainerVehicles) / sizeof(trainerVehicles[0]);
+      constexpr unsigned vehicleCount = unsigned(trainer::kVehicleModelCount);
       if (requestedVehicleIndex >= vehicleCount) {
         WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
       } else {
         selectedVehicleIndex = requestedVehicleIndex;
         ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
-        pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
+        pendingVehicleModel = trainer::kVehicleModels[selectedVehicleIndex].model_hash;
         const bool inImage = (Native(c, base, IS_MODEL_IN_CDIMAGE, {pendingVehicleModel}) & 0xFFu) != 0;
         const bool isCar = (Native(c, base, IS_THIS_MODEL_A_CAR, {pendingVehicleModel}) & 0xFFu) != 0;
         const bool isBike = (Native(c, base, IS_THIS_MODEL_A_BIKE, {pendingVehicleModel}) & 0xFFu) != 0;
