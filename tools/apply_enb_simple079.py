@@ -196,6 +196,144 @@ if old_log in ms:
 elif "Simple 0.79 Metal colour grade and LumaSharpen active" not in ms:
     raise SystemExit("Simple 0.79: renderer diagnostics anchor changed; refusing an unsafe patch.")
 
+# Add a separate depth-AO pass to MetalFX/spatial/SMAA composites.
+# TAA already applies AO inside taa_cs and is excluded to avoid double darkening.
+shader_anchor = """
+}
+)";
+
+constexpr uint32_t kClearVs"""
+shader_add = """
+}
+
+// Simple 0.79 AO for composite paths which do not run taa_cs (notably MetalFX).
+struct Simple079AO {
+  float near_plane, far_plane;
+  uint reversed, pad;
+  float strength, radius;
+};
+fragment float4 simple079_ao_fs(TriOut in [[stage_in]], depth2d<float> depth [[texture(0)]],
+                                constant Simple079AO& p [[buffer(0)]]) {
+  constexpr sampler ns(filter::nearest, address::clamp_to_edge);
+  const float raw = depth.sample(ns, in.uv);
+  const float d = p.reversed != 0u ? 1.0 - raw : raw;
+  if (d >= 0.99999) return float4(1.0);
+  const float n = p.near_plane, f = p.far_plane;
+  const float z = n * f / max(f - d * (f - n), 1.0e-5);
+  const float2 texel = 1.0 / float2(float(depth.get_width()), float(depth.get_height()));
+  const float2 dirs[8] = {
+    float2(-1,-1), float2(0,-1), float2(1,-1), float2(1,0),
+    float2(1,1), float2(0,1), float2(-1,1), float2(-1,0)
+  };
+  float occlusion = 0.0;
+  for (uint i = 0; i < 8; ++i) {
+    const float r = p.radius * ((i & 1u) != 0u ? 1.25 : 0.75);
+    const float nd0 = depth.sample(ns, in.uv + dirs[i] * texel * r);
+    const float nd = p.reversed != 0u ? 1.0 - nd0 : nd0;
+    const float nz = n * f / max(f - nd * (f - n), 1.0e-5);
+    const float delta = z - nz;
+    const float bias = max(0.015, z * 0.002);
+    const float horizon = saturate((delta - bias) / (z * 0.10 + 0.15));
+    const float attenuation = saturate(1.0 - max(delta, 0.0) / (z * 0.45 + 0.5));
+    occlusion += horizon * attenuation;
+  }
+  const float ao = 1.0 - saturate(occlusion * (0.045 * p.strength));
+  return float4(ao, ao, ao, 1.0);
+}
+)";
+
+constexpr uint32_t kClearVs"""
+if shader_anchor in ms:
+    ms = ms.replace(shader_anchor, shader_add, 1)
+elif "fragment float4 simple079_ao_fs" not in ms:
+    raise SystemExit("Simple 0.79 AO shader anchor missing; refusing unsafe patch.")
+
+member_anchor = "  id<MTLRenderPipelineState> fog_over_pipe_ = nil;  // FogOver"
+member_add = member_anchor + """
+  id<MTLRenderPipelineState> simple079_ao_pipe_ = nil;
+  bool simple079_ao_failed_ = false;"""
+if member_anchor in ms and "simple079_ao_pipe_ = nil" not in ms:
+    ms = ms.replace(member_anchor, member_add, 1)
+elif "simple079_ao_pipe_ = nil" not in ms:
+    raise SystemExit("Simple 0.79 AO member anchor missing.")
+
+call_anchor = "    FogOver();\n    BindTarget();  // the back buffer itself now"
+if call_anchor in ms:
+    ms = ms.replace(call_anchor, "    Simple079AOOver();  // after TAA/MetalFX composite, before fog and HUD\n" + call_anchor, 1)
+elif "Simple079AOOver();" not in ms:
+    raise SystemExit("Simple 0.79 AO composite anchor missing.")
+
+method_anchor = "  // The volumetric fog (RtFog) over the finished scene in the back buffer,"
+method_add = """  // Depth-based Simple 0.79 AO for composite paths other than TAA.
+  // Multiply the finished scene in place; no full-resolution colour copy is needed.
+  void Simple079AOOver() {
+    const char* enabled = std::getenv("GTAIV_ENB_SIMPLE079");
+    if (!enabled || std::strcmp(enabled, "1") != 0 || upscaler_ == Upscaler::Taa ||
+        simple079_ao_failed_ || !scene_depth_ || !HaveCamera())
+      return;
+    double near_plane = 0.0, far_plane = 0.0;
+    if (!NearFar(vp_cur_, &near_plane, &far_plane) || !(near_plane > 0.0) || !(far_plane > near_plane))
+      return;
+    id<MTLTexture> back = backbuffer_;
+    if (!simple079_ao_pipe_) {
+      MTLRenderPipelineDescriptor* pd = [MTLRenderPipelineDescriptor new];
+      pd.vertexFunction = [internal_lib_ newFunctionWithName:@"tri_vs"];
+      pd.fragmentFunction = [internal_lib_ newFunctionWithName:@"simple079_ao_fs"];
+      pd.colorAttachments[0].pixelFormat = back.pixelFormat;
+      pd.colorAttachments[0].blendingEnabled = YES;
+      pd.colorAttachments[0].rgbBlendOperation = MTLBlendOperationAdd;
+      pd.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
+      pd.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorZero;
+      pd.colorAttachments[0].alphaBlendOperation = MTLBlendOperationAdd;
+      pd.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorZero;
+      pd.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOne;
+      NSError* err = nil;
+      simple079_ao_pipe_ = [dev_ newRenderPipelineStateWithDescriptor:pd error:&err];
+      if (!simple079_ao_pipe_) {
+        simple079_ao_failed_ = true;
+        WarnF("gfx: Simple 0.79 AO pass unavailable: %s\\n",
+              err ? err.localizedDescription.UTF8String : "no pipeline");
+        return;
+      }
+    }
+    struct {
+      float near_plane, far_plane;
+      uint32_t reversed, pad;
+      float strength, radius;
+    } p = {float(near_plane), float(far_plane),
+           ReversedDepth(scene_depth_.pixelFormat) ? 1u : 0u, 0u, 1.8f, 6.0f};
+    static_assert(sizeof p == 24);
+    __unsafe_unretained id<MTLTexture> depth = scene_depth_;
+    __unsafe_unretained id<MTLRenderPipelineState> pipe = simple079_ao_pipe_;
+    Rec([=, this] {
+      MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
+      rp.colorAttachments[0].texture = back;
+      rp.colorAttachments[0].loadAction = MTLLoadActionLoad;
+      rp.colorAttachments[0].storeAction = MTLStoreActionStore;
+      id<MTLRenderCommandEncoder> e = TimedRender(cmd_, rp, "simple079 AO");
+      [e setRenderPipelineState:pipe];
+      [e setFragmentTexture:depth atIndex:0];
+      [e setFragmentBytes:&p length:sizeof p atIndex:0];
+      [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+      [e endEncoding];
+    });
+    static bool said = false;
+    if (!said) {
+      std::fprintf(stderr, "gfx: Simple 0.79 AO composite pass active (depth taps, strength 1.8)\\n");
+      said = true;
+    }
+  }
+
+""" + method_anchor;
+if method_anchor in ms and "void Simple079AOOver()" not in ms:
+    ms = ms.replace(method_anchor, method_add, 1)
+elif "void Simple079AOOver()" not in ms:
+    raise SystemExit("Simple 0.79 AO method anchor missing.")
+
+metal.write_text(ms)
+print("Applied Simple 0.79 colour grading, LumaSharpen, TAA SSAO and a separate composite AO pass for MetalFX.")
+
+
 metal.write_text(ms)
 
-print("Applied Simple 0.79 colour grading, LumaSharpen and TAA depth-based SSAO to x86recomp Metal output.")
+print("Applied Simple 0.79 colour grading, LumaSharpen and TAA and MetalFX depth-based SSAO to x86recomp Metal output.")
