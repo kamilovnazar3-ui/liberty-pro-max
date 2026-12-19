@@ -94,6 +94,7 @@ enum : uint32_t {
   CREATE_CAR = 0x2F1D6843,
   DOES_VEHICLE_EXIST = 0x67A42263,
   GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS = 0x737F24F9,
+  GET_WATER_HEIGHT_NO_WAVES = 0x67C82864,
   SET_CAR_HEADING = 0x75E40528,
   SET_CAR_ON_GROUND_PROPERLY = 0x0E717E98,
   SET_CAR_AS_MISSION_CAR = 0x210A33B2,
@@ -802,22 +803,43 @@ void TrainerFrame(Ctx& c) {
         WarnF("gtaiv: trainer: invalid spawn coordinates; cancelling vehicle (%08X)\n",
               pendingVehicleModel);
       } else {
-        Native(c, base, CREATE_CAR,
-               {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 1u});
-        const uint32_t vehicle = Rd32(vehicleOut);
-        const bool vehicleExists =
-            vehicle != 0u && vehicle != 0xFFFFFFFFu &&
-            (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
-        if (vehicleExists) {
-          Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
-          Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
-          if (!pendingVehicleIsBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
-          if (pendingVehicleIsHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
-          WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
-                pendingVehicleModel, vehicle);
-        } else {
-          WarnF("gtaiv: trainer: CREATE_CAR returned non-existent handle=%08X for %08X\n",
-                vehicle, pendingVehicleModel);
+        bool spawnAllowed = true;
+        if (pendingVehicleIsBoat) {
+          // GTA IV 32-bit Script Native; do not use the GTA V 64-bit hash.
+          // Cancel rather than place a boat at an arbitrary land elevation.
+          Wr32(zOut, 0);
+          const bool waterFound =
+              (Native(c, base, GET_WATER_HEIGHT_NO_WAVES,
+                      {Bits(px), Bits(py), Bits(pz), zOut}) & 0xFFu) != 0;
+          const float waterZ = Float(Rd32(zOut));
+          if (waterFound && std::isfinite(waterZ) &&
+              waterZ > -500.0f && waterZ < 2000.0f) {
+            Wr32(zOut, Bits(waterZ));
+            WarnF("gtaiv: trainer: boat water surface found at %.2f\\n", waterZ);
+          } else {
+            spawnAllowed = false;
+            WarnF("gtaiv: trainer: boat spawn cancelled; no valid water surface at %.1f,%.1f\\n",
+                  px, py);
+          }
+        }
+        if (spawnAllowed) {
+          Native(c, base, CREATE_CAR,
+                 {pendingVehicleModel, Rd32(xOut), Rd32(yOut), Rd32(zOut), vehicleOut, 1u});
+          const uint32_t vehicle = Rd32(vehicleOut);
+          const bool vehicleExists =
+              vehicle != 0u && vehicle != 0xFFFFFFFFu &&
+              (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu) != 0;
+          if (vehicleExists) {
+            Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
+            Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
+            if (!pendingVehicleIsBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+            if (pendingVehicleIsHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
+            WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\\n",
+                  pendingVehicleModel, vehicle);
+          } else {
+            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent handle=%08X for %08X\\n",
+                  vehicle, pendingVehicleModel);
+          }
         }
       }
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
