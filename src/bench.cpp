@@ -858,7 +858,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
-    } else if (++sultanLoadFrames > 600) {
+    } else if (trainer::VehicleStreamingTimedOut(++sultanLoadFrames)) {
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       sultanModelPending = false;
       sultanLoadFrames = 0;
