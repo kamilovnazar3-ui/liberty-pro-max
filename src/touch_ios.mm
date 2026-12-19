@@ -171,10 +171,8 @@ recomp::SpscRing<int, 32> g_trainer_vehicle_commands;
 
 extern "C" bool GtaivTrainerQueueCommand(int command) {
   if (command <= 0) return false;
-  const bool vehicle_command = command >= recomp::gen::trainer::kVehicleSpawnCommandBase;
-  if (vehicle_command &&
-      static_cast<unsigned>(command - recomp::gen::trainer::kVehicleSpawnCommandBase) >=
-          static_cast<unsigned>(recomp::gen::trainer::kVehicleModelCount)) {
+  const bool vehicle_command = recomp::gen::trainer::IsVehicleSpawnCommand(command);
+  if (command >= recomp::gen::trainer::kVehicleSpawnCommandBase && !vehicle_command) {
     std::fprintf(stderr, "gtaiv: trainer: rejected out-of-range vehicle command=%d\n", command);
     return false;
   }
@@ -951,7 +949,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
       return;
     }
-    const int spawnCommand = 1000 + (int)_selectedVehicleIndex;
+    const int spawnCommand = recomp::gen::trainer::EncodeVehicleSpawnCommand(
+        static_cast<std::size_t>(_selectedVehicleIndex));
     const BOOL accepted = GtaivTrainerQueueCommand(spawnCommand);
     _trainerStatusLabel.text = accepted ? @"Создание транспорта: команда отправлена" : @"Очередь заполнена";
     _trainerStatusLabel.textColor = accepted ? [UIColor colorWithRed:0.48 green:0.78 blue:0.57 alpha:1] : UIColor.systemRedColor;
