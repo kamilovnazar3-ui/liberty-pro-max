@@ -834,8 +834,7 @@ void TrainerFrame(Ctx& c) {
                  {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
           WarnF("gtaiv: trainer: %s surface streaming started at %.1f,%.1f\n",
                 pendingVehicleIsBoat ? "water" : "ground",
-                pendingVehicleIsBoat ? "water" : "ground",
-            pendingVehicleSpawnX, pendingVehicleSpawnY);
+                pendingVehicleSpawnX, pendingVehicleSpawnY);
         }
       }
       if (!pendingVehicleGroundProbe) {
