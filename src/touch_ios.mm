@@ -170,9 +170,9 @@ static_assert((kTrainerQueueCapacity & (kTrainerQueueCapacity - 1)) == 0,
 std::array<int, kTrainerQueueCapacity> g_trainer_commands{};
 std::atomic<unsigned> g_trainer_head{0};
 std::atomic<unsigned> g_trainer_tail{0};
-// Vehicle requests have a separate SPSC queue: TrainerFrame owns ordinary
-// trainer commands, while ApplyTrainer consumes vehicle requests on the
-// script VM thread. Neither consumer can steal the other's commands.
+// Vehicle requests have a separate SPSC queue. TrainerFrame consumes both
+// queues on GTA IV's game thread, but keeps them separate so a long model
+// streaming operation cannot overwrite or reorder ordinary trainer actions.
 std::array<int, kTrainerQueueCapacity> g_trainer_vehicle_commands{};
 std::atomic<unsigned> g_trainer_vehicle_head{0};
 std::atomic<unsigned> g_trainer_vehicle_tail{0};
