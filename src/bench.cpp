@@ -857,9 +857,7 @@ void TrainerFrame(Ctx& c) {
       const float py = Float(Rd32(yOut));
       const float pz = Float(Rd32(zOut));
       const float heading = Float(Rd32(headingOut));
-      if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
-          !trainer::IsValidVehicleHeading(heading) || std::fabs(px) > 10000.0f ||
-          std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
+      if (!trainer::IsValidVehicleSpawnTransform(px, py, pz, heading)) {
         WarnF("gtaiv: trainer: invalid spawn transform; cancelling vehicle (%08X)\n",
               pendingVehicleModel);
       } else {
