@@ -211,8 +211,8 @@ int main(int argc, char** argv) {
     game_dir = docs + "/game";
     chdir(docs.c_str());
   }
-  // What the Mac's launcher would set: the Metal renderer, SMAA, vsync (60
-  // Hz: the energy the iPad can keep up), no start screens.
+  // What the Mac's launcher would set: the Metal renderer, the iOS
+  // launcher's selected SMAA/MetalFX/TAA path, vsync and no start screens.
   setenv("GTAIV_GFX", "metal", 0);
   // This profile ships with the iOS build; activate it before launcher,
   // renderer, and game initialization rather than relying on an external env.
