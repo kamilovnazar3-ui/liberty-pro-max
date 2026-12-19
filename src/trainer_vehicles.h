@@ -161,4 +161,17 @@ constexpr std::size_t DecodeVehicleSpawnCommand(int command) {
              : kVehicleModelCount;
 }
 
+// The game loop may take a queued vehicle request only when no prior request
+// is being streamed. Ordinary trainer actions keep priority over deferred
+// vehicle spawns, while legacy command 15 explicitly permits the spawn.
+constexpr bool CanTakeVehicleSpawnCommand(int deferred_command, bool model_pending) {
+  return deferred_command == 0 && !model_pending;
+}
+
+constexpr bool ShouldDispatchDeferredVehicleSpawn(int queued_command,
+                                                   int deferred_vehicle_command) {
+  return IsVehicleSpawnCommand(deferred_vehicle_command) &&
+         (queued_command == 0 || queued_command == 15);
+}
+
 }  // namespace recomp::gen::trainer
