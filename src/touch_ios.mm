@@ -433,6 +433,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   NSMutableDictionary<NSString*, UIScrollView*>* _trainerCategoryPages;
   NSMutableArray<UIButton*>* _trainerCategoryButtons;
   UIView* _trainerHeader;
+  UIButton* _vehiclePrevButton;
+  UIButton* _vehicleNextButton;
+  UIButton* _vehicleSpawnCardButton;
+  UILabel* _vehicleIndexLabel;
   // Vehicle selection is stored until the user confirms spawning.
 }
 
@@ -847,7 +851,47 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerDetailHint.textColor = [UIColor colorWithRed:0.34 green:0.70 blue:1 alpha:1];
     _trainerDetailHint.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
     [_trainerDetailPanel addSubview:_trainerDetailHint];
+
+    // In-panel vehicle card: no modal picker and no detached screen.
+    _vehiclePrevButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _vehicleNextButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _vehicleIndexLabel = [UILabel new];
+    for (UIButton* arrow in @[_vehiclePrevButton, _vehicleNextButton]) {
+      [arrow setTitleColor:[UIColor colorWithRed:0.62 green:0.84 blue:1 alpha:1] forState:UIControlStateNormal];
+      arrow.titleLabel.font = [UIFont systemFontOfSize:29 weight:UIFontWeightSemibold];
+      arrow.backgroundColor = [UIColor colorWithWhite:1 alpha:0.075];
+      arrow.layer.cornerRadius = 11;
+      arrow.layer.borderWidth = 1;
+      arrow.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+      [_trainerDetailPanel addSubview:arrow];
+    }
+    [_vehiclePrevButton setTitle:@"‹" forState:UIControlStateNormal];
+    [_vehicleNextButton setTitle:@"›" forState:UIControlStateNormal];
+    [_vehiclePrevButton addTarget:self action:@selector(previousVehicleCard) forControlEvents:UIControlEventTouchUpInside];
+    [_vehicleNextButton addTarget:self action:@selector(nextVehicleCard) forControlEvents:UIControlEventTouchUpInside];
+    _vehicleIndexLabel.textColor = [UIColor colorWithWhite:0.92 alpha:0.9];
+    _vehicleIndexLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    _vehicleIndexLabel.textAlignment = NSTextAlignmentCenter;
+    [_trainerDetailPanel addSubview:_vehicleIndexLabel];
+
+    _vehicleSpawnCardButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_vehicleSpawnCardButton setTitle:@"ЗАСПАВНИТЬ МАШИНУ" forState:UIControlStateNormal];
+    _vehicleSpawnCardButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightHeavy];
+    [_vehicleSpawnCardButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    _vehicleSpawnCardButton.backgroundColor = [UIColor colorWithRed:0.02 green:0.39 blue:0.88 alpha:0.78];
+    _vehicleSpawnCardButton.layer.cornerRadius = 13;
+    _vehicleSpawnCardButton.layer.borderWidth = 1.2;
+    _vehicleSpawnCardButton.layer.borderColor = [UIColor colorWithRed:0.36 green:0.78 blue:1 alpha:0.95].CGColor;
+    _vehicleSpawnCardButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.55 blue:1 alpha:1].CGColor;
+    _vehicleSpawnCardButton.layer.shadowOpacity = 0.65;
+    _vehicleSpawnCardButton.layer.shadowRadius = 10;
+    _vehicleSpawnCardButton.layer.shadowOffset = CGSizeZero;
+    [_vehicleSpawnCardButton addTarget:self action:@selector(queueSpawnSelectedVehicle) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerDetailPanel addSubview:_vehicleSpawnCardButton];
     [_trainerPanel addSubview:_trainerDetailPanel];
+    _selectedVehicleIndex = 17; // Comet, the reference vehicle.
+    _hasVehicleSelection = YES;
+    [self updateVehicleCard];
     [_trainerPanel bringSubviewToFront:_trainerHeader];
     [self selectTrainerCategory:_trainerCategoryButtons.firstObject];
 
@@ -946,6 +990,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerDetailTitle.frame = CGRectMake(20, detailPanelH * 0.49, detailPanelW - 40, 54);
   _trainerDetailText.frame = CGRectMake(20, detailPanelH * 0.66, detailPanelW - 40, detailPanelH * 0.20);
   _trainerDetailHint.frame = CGRectMake(20, detailPanelH - 34, detailPanelW - 40, 18);
+  _vehiclePrevButton.frame = CGRectMake(18, detailPanelH - 83, 42, 34);
+  _vehicleIndexLabel.frame = CGRectMake(66, detailPanelH - 83, detailPanelW - 132, 34);
+  _vehicleNextButton.frame = CGRectMake(detailPanelW - 60, detailPanelH - 83, 42, 34);
+  _vehicleSpawnCardButton.frame = CGRectMake(16, detailPanelH - 43, detailPanelW - 32, 36);
   const CGFloat catInset = 12;
   const CGFloat catW = sidebarW - 24;
   for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i)
@@ -1090,6 +1138,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  /  SELECT AN ACTION", selected];
   _trainerStatusLabel.textColor = [UIColor colorWithRed:0.45 green:0.76 blue:1 alpha:1];
   [self showTrainerDetail:selected command:-999 enabled:NO];
+  if (index == 2) [self updateVehicleCard];
 }
 
 - (void)handleTrainerToggle:(GtaivGlassSwitch*)sender {
@@ -1184,6 +1233,55 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 
 - (void)showVehicleCatalog {
+  // The vehicle catalogue is browsed in the persistent right-hand card.
+  if (!_hasVehicleSelection) {
+    _selectedVehicleIndex = 17;
+    _hasVehicleSelection = YES;
+  }
+  [self updateVehicleCard];
+  _trainerStatusLabel.text = @"КАТАЛОГ ТРАНСПОРТА · ВЫБЕРИТЕ МОДЕЛЬ СПРАВА";
+  _trainerStatusLabel.textColor = [UIColor colorWithRed:0.38 green:0.72 blue:1 alpha:1];
+}
+
+- (void)updateVehicleCard {
+  const NSUInteger count = recomp::gen::trainer::kVehicleModelCount;
+  if (count == 0) return;
+  _selectedVehicleIndex %= count;
+  const auto& vehicle = recomp::gen::trainer::kVehicleModels[_selectedVehicleIndex];
+  NSString* name = [NSString stringWithUTF8String:vehicle.label] ?: @"Vehicle";
+  _hasVehicleSelection = YES;
+  _spawnSelectedVehicleButton.enabled = YES;
+  _spawnSelectedVehicleButton.alpha = 1.0;
+  _vehicleIndexLabel.text = [NSString stringWithFormat:@"%lu / %lu",
+      (unsigned long)(_selectedVehicleIndex + 1), (unsigned long)count];
+  _trainerDetailTitle.text = name;
+  _trainerDetailText.text = @"GTA IV · ОРИГИНАЛЬНАЯ МОДЕЛЬ\nВыберите стрелками нужный автомобиль. Спавн выполняется игровой очередью.";
+  _trainerDetailHint.text = [NSString stringWithFormat:@"MODEL ID  %08X", vehicle.model_hash];
+  _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
+  _trainerDetailIcon.contentMode = UIViewContentModeScaleAspectFit;
+  _vehiclePrevButton.hidden = NO;
+  _vehicleNextButton.hidden = NO;
+  _vehicleIndexLabel.hidden = NO;
+  _vehicleSpawnCardButton.hidden = NO;
+  _trainerDetailIcon.backgroundColor = [UIColor colorWithWhite:1 alpha:0.055];
+  _trainerDetailIcon.layer.cornerRadius = 12;
+  _trainerDetailIcon.layer.borderWidth = 1;
+  _trainerDetailIcon.layer.borderColor = [UIColor colorWithRed:0.28 green:0.62 blue:1 alpha:0.32].CGColor;
+}
+
+- (void)previousVehicleCard {
+  const NSUInteger count = recomp::gen::trainer::kVehicleModelCount;
+  _selectedVehicleIndex = (_selectedVehicleIndex + count - 1) % count;
+  [self updateVehicleCard];
+}
+
+- (void)nextVehicleCard {
+  const NSUInteger count = recomp::gen::trainer::kVehicleModelCount;
+  _selectedVehicleIndex = (_selectedVehicleIndex + 1) % count;
+  [self updateVehicleCard];
+}
+
+- (void)showVehicleCatalogLegacyRemoved {
   UIAlertController* catalog = [UIAlertController alertControllerWithTitle:@"Выбор транспорта"
                                                                     message:@"Выберите модель. Затем нажмите «Создать выбранную»."
                                                              preferredStyle:UIAlertControllerStyleActionSheet];
