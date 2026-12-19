@@ -38,6 +38,7 @@ class VehicleSpawner {
     if (pending_ || !model_hash) return false;
     model_hash_ = model_hash;
     started_frame_ = frame;
+    model_requested_ = false;
     pending_ = true;
     return true;
   }
@@ -59,7 +60,12 @@ class VehicleSpawner {
       return;
     }
 
-    natives::Call(context, scratch, request_model_, {model_hash_});
+    // REQUEST_MODEL starts streaming; issue it once per spawn, then poll
+    // HAS_MODEL_LOADED on later game frames instead of re-requesting it.
+    if (!model_requested_) {
+      natives::Call(context, scratch, request_model_, {model_hash_});
+      model_requested_ = true;
+    }
     if (!natives::Call(context, scratch, has_model_loaded_, {model_hash_})) return;
 
     const uint32_t out = scratch + natives::kOut;
@@ -115,11 +121,13 @@ class VehicleSpawner {
   }
 
   void ReleaseModel(Ctx& context, uint32_t scratch) {
-    if (mark_model_ && model_hash_)
+    if (model_requested_ && mark_model_ && model_hash_)
       natives::Call(context, scratch, mark_model_, {model_hash_});
+    model_requested_ = false;
   }
 
   bool pending_ = false;
+  bool model_requested_ = false;
   bool resolved_ = false;
   uint32_t model_hash_ = 0;
   uint32_t started_frame_ = 0;
