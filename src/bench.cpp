@@ -86,6 +86,9 @@ enum : uint32_t {
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
   IS_THIS_MODEL_A_BIKE = 0x57F46B33,
+  IS_THIS_MODEL_A_BOAT = 0x43CC0913,
+  IS_THIS_MODEL_A_HELI = 0x62EA75E0,
+  SET_HELI_BLADES_FULL_SPEED = 0x557C3641,
   HAS_MODEL_LOADED = 0x4E61480A,
   MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
   CREATE_CAR = 0x2F1D6843,
@@ -316,9 +319,12 @@ void TrainerFrame(Ctx& c) {
         const bool inImage = (Native(c, base, IS_MODEL_IN_CDIMAGE, {pendingVehicleModel}) & 0xFFu) != 0;
         const bool isCar = (Native(c, base, IS_THIS_MODEL_A_CAR, {pendingVehicleModel}) & 0xFFu) != 0;
         const bool isBike = (Native(c, base, IS_THIS_MODEL_A_BIKE, {pendingVehicleModel}) & 0xFFu) != 0;
-        if (!inImage || (!isCar && !isBike)) {
-          WarnF("gtaiv: trainer: rejected vehicle model %08X (inImage=%u car=%u bike=%u)\n",
-                pendingVehicleModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u);
+        const bool isBoat = (Native(c, base, IS_THIS_MODEL_A_BOAT, {pendingVehicleModel}) & 0xFFu) != 0;
+        const bool isHeli = (Native(c, base, IS_THIS_MODEL_A_HELI, {pendingVehicleModel}) & 0xFFu) != 0;
+        if (!inImage || (!isCar && !isBike && !isBoat && !isHeli)) {
+          WarnF("gtaiv: trainer: rejected vehicle model %08X (inImage=%u car=%u bike=%u boat=%u heli=%u)\n",
+                pendingVehicleModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u,
+                isBoat ? 1u : 0u, isHeli ? 1u : 0u);
         } else {
           WarnF("gtaiv: trainer: validated vehicle %u model %08X; requesting model on the same game frame\n",
                 selectedVehicleIndex, pendingVehicleModel);
@@ -783,7 +789,7 @@ void TrainerFrame(Ctx& c) {
       Wr32(xOut, 0); Wr32(yOut, 0); Wr32(zOut, 0);
       Wr32(headingOut, 0); Wr32(vehicleOut, 0);
       Native(c, base, GET_OFFSET_FROM_CHAR_IN_WORLD_COORDS,
-             {playerChar, Bits(0.0f), Bits(8.0f), Bits(2.0f), xOut, yOut, zOut});
+             {playerChar, Bits(0.0f), Bits(isHeli ? 9.0f : 8.0f), Bits(isBoat ? 0.0f : 2.0f), xOut, yOut, zOut});
       Native(c, base, GET_CHAR_HEADING, {playerChar, headingOut});
       const float px = Float(Rd32(xOut));
       const float py = Float(Rd32(yOut));
@@ -802,7 +808,8 @@ void TrainerFrame(Ctx& c) {
         if (vehicleExists) {
           Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
           Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
-          Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+          if (!isBoat) Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
+          if (isHeli) Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
           WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X\n",
                 pendingVehicleModel, vehicle);
         } else {
