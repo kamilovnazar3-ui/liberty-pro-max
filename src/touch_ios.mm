@@ -644,14 +644,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel addSubview:_trainerCategoryScroll];
     _trainerCategoryPages = [NSMutableDictionary dictionary];
     _trainerCategoryButtons = [NSMutableArray array];
-    NSArray<NSString*>* categoryNames = @[@"PLAYER", @"WEAPONS", @"VEHICLES", @"WORLD", @"APPEARANCE"];
+    NSArray<NSString*>* categoryNames = @[@"ИГРОК", @"ОРУЖИЕ", @"ТРАНСПОРТ", @"МИР", @"ВНЕШНОСТЬ", @"ТЮНИНГ"];
     NSArray<NSArray<NSArray*>*>* categoryItems = @[
       @[@[@"Toggle invincibility",@1],@[@"Restore health",@2],@[@"Add armor",@3],@[@"Clear wanted level",@4],
         @[@"Infinite stamina",@20],@[@"Police ignore player",@21],@[@"Invisibility",@22],@[@"Player damage proofs",@23],
         @[@"Fast run",@25],@[@"Low gravity",@26]],
       @[@[@"Give weapon pack",@5],@[@"Cycle weapon",@10],@[@"Refill selected ammo",@11],@[@"Fast reload",@34],
         @[@"Infinite ammo",@37],@[@"No reload",@38],@[@"Max ammo · trainer set",@39]],
-      @[@[@"Repair current vehicle",@6],@[@"Vehicle damage proofs",@24],@[@"Repair & restore vehicle",@33],
+      @[@[@"Repair current vehicle",@6],@[@"Repair & restore vehicle",@33],
         @[@"Enter nearest vehicle",@40],@[@"Boost current vehicle",@41],@[@"Explode nearest vehicle",@43],
         @[@"Open vehicle catalog",@-1],@[@"Create selected vehicle",@-2]],
       @[@[@"Next weather",@8],@[@"Cycle time",@9],@[@"Set $1,000,000",@12],@[@"Teleport to map marker",@13],
@@ -660,7 +660,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         @[@"Hide / show HUD & radar",@42],@[@"Attack hostile NPCs",@44],@[@"Chaos traffic",@45]],
       @[@[@"Next upper clothing",@50],@[@"Next trousers",@51],@[@"Next footwear",@52],@[@"Next jacket",@53],
         @[@"Next hairstyle",@54],@[@"Next headwear",@55],@[@"Next glasses",@56],@[@"Remove headwear",@57],
-        @[@"Remove glasses",@58],@[@"Save current outfit",@59],@[@"Restore saved outfit",@60]]
+        @[@"Remove glasses",@58],@[@"Save current outfit",@59],@[@"Restore saved outfit",@60]],
+      @[@[@"Защита автомобиля от повреждений",@24],@[@"Следующая окраска кузова",@61],
+        @[@"Восстановить двигатель и кузов",@62],@[@"Спортивная настройка сцепления",@63],
+        @[@"Стандартное сцепление",@64],@[@"Ремонт автомобиля",@6]]
     ];
     for (NSUInteger c = 0; c < categoryNames.count; ++c) {
       NSString* name = categoryNames[c];
@@ -984,10 +987,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   if (command == -1 || command == -2 || (command >= 1000 && command < 1200)) {
     _trainerDetailText.text = @"Каталог транспорта Liberty City. Выберите модель, затем отправьте команду создания в игровой поток.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
-  } else if (command == 6 || command == 24 || command == 33 || command == 41) {
+  } else if (command == 6 || command == 24 || command == 33 || command == 41 ||
+             (command >= 61 && command <= 64)) {
     _trainerDetailText.text = enabled
         ? @"Настройка транспорта активирована. Результат зависит от того, находится ли персонаж в автомобиле."
-        : @"Функция управления текущим автомобилем. Для некоторых операций требуется находиться внутри машины.";
+        : @"Настройка текущего автомобиля: окраска, состояние двигателя, сцепление и защита кузова. Для применения нужно находиться в машине.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"wrench.and.screwdriver.fill"];
   } else {
     _trainerDetailText.text = enabled
@@ -995,11 +999,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         : @"Разовая команда или игровой переключатель. Изменения применяются непосредственно в GTA IV.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"slider.horizontal.3"];
   }
-  _trainerDetailHint.text = enabled ? @"СОСТОЯНИЕ  ·  ON" : @"GTA IV  ·  LIBERTY PRO";
+  _trainerDetailHint.text = enabled ? @"СОСТОЯНИЕ  ·  ВКЛ" : @"GTA IV  ·  LIBERTY PRO";
 }
 
 - (void)selectTrainerCategory:(UIButton*)sender {
-  NSArray<NSString*>* names = @[@"PLAYER", @"WEAPONS", @"VEHICLES", @"WORLD", @"APPEARANCE"];
+  NSArray<NSString*>* names = @[@"ИГРОК", @"ОРУЖИЕ", @"ТРАНСПОРТ", @"МИР", @"ВНЕШНОСТЬ", @"ТЮНИНГ"];
   const NSInteger index = sender ? sender.tag : 0;
   if (index < 0 || index >= (NSInteger)names.count) return;
   NSString* selected = names[(NSUInteger)index];
