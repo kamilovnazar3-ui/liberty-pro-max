@@ -214,6 +214,10 @@ int main(int argc, char** argv) {
   // What the Mac's launcher would set: the Metal renderer, SMAA, vsync (60
   // Hz: the energy the iPad can keep up), no start screens.
   setenv("GTAIV_GFX", "metal", 0);
+  // This profile ships with the iOS build; activate it before launcher,
+  // renderer, and game initialization rather than relying on an external env.
+  setenv("GTAIV_ENB_SIMPLE079", "1", 1);
+  setenv("RECOMP_OUTPUT_CURVE", "simple079", 1);
   setenv("RECOMP_UPSCALER", "smaa", 0);
   setenv("GTAIV_VSYNC", "1", 0);
 #if !TARGET_OS_TV
