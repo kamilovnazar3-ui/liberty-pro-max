@@ -345,7 +345,7 @@ extern "C" int GTAIVDynamicFpsLimit() __attribute__((weak_import));
 if declaration not in present_source:
     if include_anchor not in present_source:
         raise SystemExit("Thermal FPS: present.cpp include anchor changed; refusing an unsafe patch.")
-    present_source = present_source.replace(include_anchor, include_anchor + "\\n\\n" + declaration, 1)
+    present_source = present_source.replace(include_anchor, include_anchor + "\n\n" + declaration, 1)
 old_limit = """  static const double limit_ns = [] {
     const char* e = Env("FPS_LIMIT");
     const double n = e ? std::atof(e) : 0.0;
