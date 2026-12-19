@@ -174,4 +174,19 @@ constexpr bool ShouldDispatchDeferredVehicleSpawn(int queued_command,
          (queued_command == 0 || queued_command == 15);
 }
 
+// Resolve the catalog index for the command that actually wins this frame.
+// Legacy command 15 means "spawn the currently selected vehicle"; an encoded
+// UI command or an eligible deferred request always carries its own index.
+constexpr std::size_t ResolveVehicleSpawnIndex(int queued_command,
+                                               int deferred_vehicle_command,
+                                               std::size_t selected_index) {
+  if (IsVehicleSpawnCommand(queued_command))
+    return DecodeVehicleSpawnCommand(queued_command);
+  if (ShouldDispatchDeferredVehicleSpawn(queued_command, deferred_vehicle_command))
+    return DecodeVehicleSpawnCommand(deferred_vehicle_command);
+  if (queued_command == 15 && selected_index < kVehicleModelCount)
+    return selected_index;
+  return kVehicleModelCount;
+}
+
 }  // namespace recomp::gen::trainer
