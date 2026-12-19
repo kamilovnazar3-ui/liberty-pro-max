@@ -20,6 +20,14 @@ static_assert(DecodeVehicleSpawnCommand(kVehicleSpawnCommandBase) == 0);
 static_assert(DecodeVehicleSpawnCommand(kVehicleSpawnCommandBase + 123) == 123);
 static_assert(DecodeVehicleSpawnCommand(kVehicleSpawnCommandBase + 124) ==
               kVehicleModelCount);
+static_assert(CanTakeVehicleSpawnCommand(0, false));
+static_assert(!CanTakeVehicleSpawnCommand(1000, false));
+static_assert(!CanTakeVehicleSpawnCommand(0, true));
+static_assert(ShouldDispatchDeferredVehicleSpawn(0, kVehicleSpawnCommandBase));
+static_assert(ShouldDispatchDeferredVehicleSpawn(15, kVehicleSpawnCommandBase + 123));
+static_assert(!ShouldDispatchDeferredVehicleSpawn(1, kVehicleSpawnCommandBase));
+static_assert(!ShouldDispatchDeferredVehicleSpawn(0, 0));
+static_assert(!ShouldDispatchDeferredVehicleSpawn(0, kVehicleSpawnCommandBase + 124));
 
 int main() {
   std::unordered_set<unsigned> hashes;
