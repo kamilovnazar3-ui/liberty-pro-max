@@ -133,9 +133,10 @@ elif "Simple 0.79 SSAO: eight depth taps" not in ms:
 
 old_cur = """  const half3 cur = half3(filtered / wsum);
   half3 res = cur;"""
-new_cur = """  const half3 cur = half3(filtered / wsum) * ao_half;
-  mean *= ao_half;
-  sq *= ao_half * ao_half;
+new_cur = """  // Keep the temporal clipping statistics in the unoccluded colour space.
+  // Only the current-frame sample is darkened; the history then converges
+  // toward the same AO result instead of being multiplied repeatedly.
+  const half3 cur = half3(filtered / wsum) * ao_half;
   half3 res = cur;"""
 if old_cur in ms:
     ms = ms.replace(old_cur, new_cur, 1)
