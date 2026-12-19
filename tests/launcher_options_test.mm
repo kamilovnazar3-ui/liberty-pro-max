@@ -182,7 +182,7 @@ void TestConsoleGamma() {
   EXPECT(std::getenv("RECOMP_OUTPUT_CURVE") && std::strcmp(std::getenv("RECOMP_OUTPUT_CURVE"), "1.2") == 0);
   [d setInteger:-1 forKey:kConsoleGammaKey];
   ApplyOptions(d);
-  EXPECT(std::getenv("RECOMP_OUTPUT_CURVE") == nullptr);
+  EXPECT(std::getenv("RECOMP_OUTPUT_CURVE") && std::strcmp(std::getenv("RECOMP_OUTPUT_CURVE"), "simple079") == 0);
   [d removePersistentDomainForName:@"launcher_options_test.gamma"];
 }
 
@@ -348,6 +348,7 @@ void TestEpisodesNote() {
 
 void TestBloomOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.bloom"];
+  [d removePersistentDomainForName:@"launcher_options_test.bloom"];
   RegisterDefaults(d);
   EXPECT(BloomSelection(d) == 1);
   [d setVolatileDomain:@{kBloomKey:@NO, kBloomInGameKey:@YES} forName:NSArgumentDomain];
