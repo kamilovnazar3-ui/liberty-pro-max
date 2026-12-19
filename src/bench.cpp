@@ -848,10 +848,10 @@ void TrainerFrame(Ctx& c) {
             Native(c, base, SET_CAR_AS_MISSION_CAR, {vehicle});
             Native(c, base, SET_LOAD_COLLISION_FOR_CAR_FLAG, {vehicle, 1u});
             Native(c, base, SET_CAR_HEADING, {vehicle, Rd32(headingOut)});
-            WarnF("gtaiv: trainer: boat %08X spawned handle=%08X\\n",
+            WarnF("gtaiv: trainer: boat %08X spawned handle=%08X\n",
                   pendingVehicleModel, vehicle);
           } else {
-            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent boat handle=%08X\\n",
+            WarnF("gtaiv: trainer: CREATE_CAR returned non-existent boat handle=%08X\n",
                   vehicle);
           }
         } else if (spawnAllowed) {
@@ -868,7 +868,7 @@ void TrainerFrame(Ctx& c) {
                  {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
           Native(c, base, REQUEST_COLLISION_AT_POSN,
                  {Bits(pendingVehicleSpawnX), Bits(pendingVehicleSpawnY), Bits(pendingVehicleProbeZ)});
-          WarnF("gtaiv: trainer: vehicle ground streaming started at %.1f,%.1f\\n",
+          WarnF("gtaiv: trainer: vehicle ground streaming started at %.1f,%.1f\n",
                 pendingVehicleSpawnX, pendingVehicleSpawnY);
         }
       }
@@ -919,10 +919,10 @@ void TrainerFrame(Ctx& c) {
         Native(c, base, SET_CAR_ON_GROUND_PROPERLY, {vehicle});
         if (pendingVehicleIsHeli)
           Native(c, base, SET_HELI_BLADES_FULL_SPEED, {vehicle});
-        WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X after ground stream\\n",
+        WarnF("gtaiv: trainer: vehicle %08X spawned handle=%08X after ground stream\n",
               pendingVehicleModel, vehicle);
       } else {
-        WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle=%08X for %08X\\n",
+        WarnF("gtaiv: trainer: CREATE_CAR returned invalid handle=%08X for %08X\n",
               vehicle, pendingVehicleModel);
       }
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
@@ -931,7 +931,7 @@ void TrainerFrame(Ctx& c) {
       sultanModelPending = false;
       sultanLoadFrames = 0;
     } else if (trainer::VehicleGroundProbeTimedOut(++pendingVehicleGroundFrames)) {
-      WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\\n",
+      WarnF("gtaiv: trainer: vehicle spawn cancelled; ground collision unavailable at %.1f,%.1f\n",
             pendingVehicleSpawnX, pendingVehicleSpawnY);
       Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
       pendingVehicleGroundProbe = false;
