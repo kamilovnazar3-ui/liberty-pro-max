@@ -252,8 +252,7 @@ void ApplyTrainer(Ctx& c) {
                       static_cast<int>(trainer::kVehicleModelCount)) {
       const size_t index = static_cast<size_t>(
           command - trainer::kVehicleSpawnCommandBase);
-      if (!vehicle_spawner.Start(trainer::kVehicleModels[index].model_hash, frame))
-        WarnF("gtaiv: trainer: vehicle request %zu rejected (spawner busy)\\n", index);
+      vehicle_spawner.Start(trainer::kVehicleModels[index].model_hash, frame);
     }
   }
   if (!vehicle_spawner.Pending()) return;
