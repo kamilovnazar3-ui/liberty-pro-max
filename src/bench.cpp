@@ -299,6 +299,20 @@ void TrainerFrame(Ctx& c) {
   const uint32_t playerChar = Rd32(base + kOut);
   if (!playerChar) lastTrainerPed = 0;
 
+  // Resolve overlapping traffic modes in one place. Traffic-off takes
+  // precedence over chaos density, while the chaos driver flag remains
+  // independently controlled by chaosMode.
+  auto applyTrafficModes = [&]() {
+    const float carDensity = trafficOff ? 0.0f : (chaosMode ? 1.5f : 1.0f);
+    const float pedDensity = trafficOff ? 0.0f : (chaosMode ? 1.35f : 1.0f);
+    Native(c, base, SET_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
+    Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
+    Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(pedDensity)});
+    Native(c, base, SET_SCENARIO_PED_DENSITY_MULTIPLIER,
+           {Bits(pedDensity), Bits(pedDensity)});
+    Native(c, base, SWITCH_MAD_DRIVERS, {chaosMode ? 1u : 0u});
+  };
+
   if (playerChar) {
     // Character-bound trainer effects must be reapplied after death/respawn
     // or a protagonist change. Their logical state survives the ped handle.
@@ -488,8 +502,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, SET_CHAR_GRAVITY, {playerChar, Bits(lowGravity ? 0.35f : 1.0f)});
     } else if (command == 27) {
       trafficOff = !trafficOff;
-      Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(trafficOff ? 0.0f : 1.0f)});
-      Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(trafficOff ? 0.0f : 1.0f)});
+      applyTrafficModes();
     } else if (command == 28) {
       timeScaleMode = (timeScaleMode + 1) % 3;
       const float scale = timeScaleMode == 1 ? 0.5f : (timeScaleMode == 2 ? 1.5f : 1.0f);
@@ -607,13 +620,9 @@ void TrainerFrame(Ctx& c) {
              {playerChar, Bits(35.0f)});
     } else if (command == 45) {
       chaosMode = !chaosMode;
-      const float carDensity = chaosMode ? 1.5f : 1.0f;
-      const float pedDensity = chaosMode ? 1.35f : 1.0f;
-      Native(c, base, SET_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
-      Native(c, base, SET_RANDOM_CAR_DENSITY_MULTIPLIER, {Bits(carDensity)});
-      Native(c, base, SET_PED_DENSITY_MULTIPLIER, {Bits(pedDensity)});
-      Native(c, base, SET_SCENARIO_PED_DENSITY_MULTIPLIER, {Bits(pedDensity), Bits(pedDensity)});
-      Native(c, base, SWITCH_MAD_DRIVERS, {chaosMode ? 1u : 0u});
+      applyTrafficModes();
+      const float carDensity = trafficOff ? 0.0f : (chaosMode ? 1.5f : 1.0f);
+      const float pedDensity = trafficOff ? 0.0f : (chaosMode ? 1.35f : 1.0f);
       WarnF("gtaiv: trainer: chaos traffic %s (mad drivers, cars %.2f, peds %.2f)\n",
             chaosMode ? "enabled" : "disabled", carDensity, pedDensity);
     } else if (command >= 50 && command <= 54) {
