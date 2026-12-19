@@ -882,16 +882,11 @@ void f_008A1860(Ctx& c) {
   // Do not call trainer Script Natives until the player ped exists. During
   // startup the main loop can run before the world/player is initialized.
   // CallGuest uses the guest register context, so preserve it around the probe.
-  const uint32_t trainer_eax = c.eax, trainer_ebx = c.ebx;
-  const uint32_t trainer_ecx = c.ecx, trainer_edx = c.edx;
-  const uint32_t trainer_esi = c.esi, trainer_edi = c.edi;
-  const uint32_t trainer_ebp = c.ebp, trainer_esp = c.esp;
-  const bool trainer_player_ready = CallGuest(c, kFindPlayerPed, {}) != 0;
-  c.eax = trainer_eax; c.ebx = trainer_ebx;
-  c.ecx = trainer_ecx; c.edx = trainer_edx;
-  c.esi = trainer_esi; c.edi = trainer_edi;
-  c.ebp = trainer_ebp; c.esp = trainer_esp;
-  if (trainer_player_ready) TrainerFrame(c);
+  // Run the trainer frame even while the player ped is unavailable:
+  // it must keep queue timeouts and deferred commands progressing across
+  // death, respawn, and world transitions. TrainerFrame checks the ped
+  // before issuing any player-dependent native.
+  TrainerFrame(c);
 #endif
   GtaivBloomSettingsFrame(c);
   GtaivPadIconsFrame();
