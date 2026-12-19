@@ -705,7 +705,7 @@ void TrainerFrame(Ctx& c) {
           {Bits(teleportX), Bits(teleportY), Bits(teleportProbeZ), base + kOut});
       const float groundZ = Float(Rd32(base + kOut));
       if ((foundGround & 0xFFu) && std::isfinite(groundZ) &&
-          groundZ > -500.0f && groundZ < 2000.0f) {
+          trainer::IsValidVehicleGroundHeight(groundZ)) {
         const float targetZ = groundZ + 2.0f;
         if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
           Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
