@@ -42,7 +42,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: liberty-pro-max-ios-${{ github.ref }}
+  # Isolate each source revision so a new push cannot cancel an active IPA build.
+  group: liberty-pro-max-ios-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
