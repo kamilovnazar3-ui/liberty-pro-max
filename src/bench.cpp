@@ -401,6 +401,28 @@ bool TrainerVehicleCleanEnoughForExtraEnable(Ctx& c, uint32_t base,
   return true;
 }
 
+bool TrainerVehicleExtraIsOn(Ctx& c, uint32_t base, uint32_t vehicle,
+                             unsigned extra) {
+  return (Native(c, base, IS_VEHICLE_EXTRA_TURNED_ON,
+                 {vehicle, extra}) & 0xFFu) != 0;
+}
+
+bool TrainerSetVehicleExtraEnabled(Ctx& c, uint32_t base, uint32_t vehicle,
+                                   unsigned extra, bool enabled, gaddr noRepair) {
+  const bool isOn = TrainerVehicleExtraIsOn(c, base, vehicle, extra);
+  if (isOn == enabled) return true;
+  if (!enabled) {
+    Native(c, base, TURN_OFF_VEHICLE_EXTRA, {vehicle, extra, 1u});
+    return !TrainerVehicleExtraIsOn(c, base, vehicle, extra);
+  }
+  if (noRepair) {
+    return (natives::Call(c, base, noRepair, {vehicle, extra}) & 0xFFu) != 0;
+  }
+  if (!TrainerVehicleCleanEnoughForExtraEnable(c, base, vehicle)) return false;
+  Native(c, base, TURN_OFF_VEHICLE_EXTRA, {vehicle, extra, 0u});
+  return TrainerVehicleExtraIsOn(c, base, vehicle, extra);
+}
+
 #endif
 
 // iOS invincibility toggle: command 1 calls SET_CHAR_INVINCIBLE on the game thread.
@@ -976,29 +998,76 @@ void TrainerFrame(Ctx& c) {
         Wr32(base + kOut, 0);
         Native(c, base, GET_CAR_MODEL, {vehicle, base + kOut});
         const uint32_t modelHash = Rd32(base + kOut);
-        if (!recomp::gen::trainer::ModelHasVehicleExtra(modelHash, extra)) {
+        const uint16_t availableMask =
+            recomp::gen::trainer::VehicleExtraMaskForModel(modelHash);
+        const uint16_t targetBit = uint16_t(1u) << (extra - 1);
+        if (!(availableMask & targetBit)) {
           WarnF("gtaiv: trainer: model %08X has no audited Extra %u\n", modelHash, extra);
-        } else {
-          const bool isOn =
-              (Native(c, base, IS_VEHICLE_EXTRA_TURNED_ON, {vehicle, extra}) & 0xFFu) != 0;
-          if (isOn) {
-            Native(c, base, TURN_OFF_VEHICLE_EXTRA, {vehicle, extra, 1u});
-            WarnF("gtaiv: trainer: model %08X Extra %u disabled\n", modelHash, extra);
-          } else {
-            const gaddr noRepair = natives::Find(c, TURN_ON_VEHICLE_EXTRA_NO_REPAIR);
-            if (noRepair) {
-              const bool enabled =
-                  (natives::Call(c, base, noRepair, {vehicle, extra}) & 0xFFu) != 0;
-              WarnF("gtaiv: trainer: model %08X Extra %u %s (no-repair native)\n",
-                    modelHash, extra, enabled ? "enabled" : "not available");
-            } else if (TrainerVehicleCleanEnoughForExtraEnable(c, base, vehicle)) {
-              Native(c, base, TURN_OFF_VEHICLE_EXTRA, {vehicle, extra, 0u});
-              WarnF("gtaiv: trainer: model %08X Extra %u enabled on clean vehicle\n",
-                    modelHash, extra);
-            } else {
-              WarnF("gtaiv: trainer: Extra %u enable blocked to preserve vehicle damage; repair it first\n",
-                    extra);
+        } else if (TrainerVehicleExtraIsOn(c, base, vehicle, extra)) {
+          // Remove descendants first so no child remains attached to a hidden parent.
+          const uint16_t dependents =
+              recomp::gen::trainer::VehicleExtraDependentMaskForModel(modelHash, extra);
+          for (int depth = 8; depth >= 0; --depth) {
+            for (unsigned candidate = 1; candidate <= 9; ++candidate) {
+              const uint16_t bit = uint16_t(1u) << (candidate - 1);
+              if (!(dependents & bit) ||
+                  recomp::gen::trainer::VehicleExtraDependencyDepthForModel(modelHash, candidate) !=
+                      unsigned(depth)) continue;
+              if (TrainerVehicleExtraIsOn(c, base, vehicle, candidate)) {
+                TrainerSetVehicleExtraEnabled(c, base, vehicle, candidate, false, 0);
+                WarnF("gtaiv: trainer: dependent Extra %u disabled before parent %u\n",
+                      candidate, extra);
+              }
             }
+          }
+          TrainerSetVehicleExtraEnabled(c, base, vehicle, extra, false, 0);
+          WarnF("gtaiv: trainer: model %08X Extra %u disabled\n", modelHash, extra);
+        } else {
+          const gaddr noRepair = natives::Find(c, TURN_ON_VEHICLE_EXTRA_NO_REPAIR);
+          uint16_t initiallyOnMask = 0;
+          for (unsigned candidate = 1; candidate <= 9; ++candidate) {
+            const uint16_t bit = uint16_t(1u) << (candidate - 1);
+            if ((availableMask & bit) &&
+                TrainerVehicleExtraIsOn(c, base, vehicle, candidate))
+              initiallyOnMask |= bit;
+          }
+          const uint16_t required =
+              recomp::gen::trainer::VehicleExtraRequiredMaskForModel(modelHash, extra);
+          bool enabled = true;
+          // Activate the ancestor chain from the root outward.
+          for (unsigned depth = 0; depth <= 8 && enabled; ++depth) {
+            for (unsigned candidate = 1; candidate <= 9; ++candidate) {
+              const uint16_t bit = uint16_t(1u) << (candidate - 1);
+              if (!(required & bit) ||
+                  recomp::gen::trainer::VehicleExtraDependencyDepthForModel(modelHash, candidate) != depth)
+                continue;
+              if (!TrainerSetVehicleExtraEnabled(c, base, vehicle, candidate, true, noRepair)) {
+                enabled = false;
+                WarnF("gtaiv: trainer: required parent Extra %u could not be enabled\n",
+                      candidate);
+                break;
+              }
+            }
+          }
+          if (enabled)
+            enabled = TrainerSetVehicleExtraEnabled(c, base, vehicle, extra, true, noRepair);
+          if (!enabled) {
+            // Roll back only parts this command turned on; keep the user's earlier selection.
+            for (int depth = 8; depth >= 0; --depth) {
+              for (unsigned candidate = 1; candidate <= 9; ++candidate) {
+                const uint16_t bit = uint16_t(1u) << (candidate - 1);
+                if ((availableMask & bit) && !(initiallyOnMask & bit) &&
+                    recomp::gen::trainer::VehicleExtraDependencyDepthForModel(modelHash, candidate) ==
+                        unsigned(depth) &&
+                    TrainerVehicleExtraIsOn(c, base, vehicle, candidate))
+                  TrainerSetVehicleExtraEnabled(c, base, vehicle, candidate, false, 0);
+              }
+            }
+            WarnF("gtaiv: trainer: model %08X Extra %u enable failed; previous state restored\n",
+                  modelHash, extra);
+          } else {
+            WarnF("gtaiv: trainer: model %08X Extra %u enabled with required parents\n",
+                  modelHash, extra);
           }
         }
       }

@@ -90,12 +90,73 @@ inline constexpr VehicleExtraMask kVehicleExtraMasks[] = {
     {0xF26CEFF9u, 0x056u}, // ruiner
     {0xF8DE29A8u, 0x003u}, // pony
 };
+// Extra bones can be nested under another Extra bone in the WFT hierarchy.
+// The child may be toggled only after its parent is active.
+struct VehicleExtraDependency {
+  uint32_t model_hash;
+  uint8_t extra;
+  uint16_t required_mask;
+};
+inline constexpr VehicleExtraDependency kVehicleExtraDependencies[] = {
+    {0x4020325Cu, 2u, 0x001u}, // bobcat: extra_2 is under extra_1
+    {0x4020325Cu, 3u, 0x001u}, // bobcat: extra_3 is under extra_1
+    {0x4020325Cu, 4u, 0x001u}, // bobcat: extra_4 is under extra_1
+    {0x4020325Cu, 7u, 0x001u}, // bobcat: extra_7 is under extra_1
+    {0x705A3E41u, 5u, 0x001u}, // cabby: extra_5 is under extra_1
+    {0x8A765902u, 3u, 0x002u}, // e109: extra_3 is under extra_2
+    {0x1F52A43Fu, 8u, 0x040u}, // moonbeam: extra_8 is under extra_7
+    {0xC703DB5Fu, 7u, 0x100u}, // taxi: extra_7 is under extra_9
+    {0xC703DB5Fu, 8u, 0x100u}, // taxi: extra_8 is under extra_9
+    {0x480DAF95u, 7u, 0x100u}, // taxi2: extra_7 is under extra_9
+    {0x480DAF95u, 8u, 0x100u}, // taxi2: extra_8 is under extra_9
+};
+inline constexpr size_t kVehicleExtraDependencyCount =
+    sizeof(kVehicleExtraDependencies) / sizeof(kVehicleExtraDependencies[0]);
+
 inline constexpr size_t kVehicleExtraMaskCount =
     sizeof(kVehicleExtraMasks) / sizeof(kVehicleExtraMasks[0]);
 inline constexpr uint16_t VehicleExtraMaskForModel(uint32_t model_hash) {
   for (const auto& entry : kVehicleExtraMasks)
     if (entry.model_hash == model_hash) return entry.mask;
   return 0;
+}
+inline constexpr uint16_t VehicleExtraDirectRequirementMaskForModel(
+    uint32_t model_hash, unsigned extra) {
+  uint16_t mask = 0;
+  for (const auto& entry : kVehicleExtraDependencies)
+    if (entry.model_hash == model_hash && entry.extra == extra)
+      mask |= entry.required_mask;
+  return mask;
+}
+inline constexpr uint16_t VehicleExtraRequiredMaskForModel(
+    uint32_t model_hash, unsigned extra) {
+  if (extra < 1 || extra > 9) return 0;
+  uint16_t result = VehicleExtraDirectRequirementMaskForModel(model_hash, extra);
+  for (unsigned pass = 0; pass < 9; ++pass) {
+    const uint16_t before = result;
+    for (unsigned candidate = 1; candidate <= 9; ++candidate)
+      if (result & (uint16_t(1u) << (candidate - 1)))
+        result |= VehicleExtraDirectRequirementMaskForModel(model_hash, candidate);
+    if (result == before) break;
+  }
+  return result;
+}
+inline constexpr unsigned VehicleExtraDependencyDepthForModel(
+    uint32_t model_hash, unsigned extra) {
+  uint16_t mask = VehicleExtraRequiredMaskForModel(model_hash, extra);
+  unsigned depth = 0;
+  while (mask) { depth += mask & 1u; mask >>= 1; }
+  return depth;
+}
+inline constexpr uint16_t VehicleExtraDependentMaskForModel(
+    uint32_t model_hash, unsigned extra) {
+  if (extra < 1 || extra > 9) return 0;
+  const uint16_t bit = uint16_t(1u) << (extra - 1);
+  uint16_t result = 0;
+  for (unsigned candidate = 1; candidate <= 9; ++candidate)
+    if (VehicleExtraRequiredMaskForModel(model_hash, candidate) & bit)
+      result |= uint16_t(1u) << (candidate - 1);
+  return result;
 }
 inline constexpr bool ModelHasVehicleExtra(uint32_t model_hash, unsigned extra) {
   return extra >= 1 && extra <= 9 &&
