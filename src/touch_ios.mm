@@ -518,7 +518,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerButton setTitleColor:[UIColor colorWithRed:0.88 green:0.96 blue:1 alpha:1] forState:UIControlStateNormal];
     _trainerButton.backgroundColor = UIColor.clearColor;
-    _trainerButton.layer.cornerRadius = 17;
+    _trainerButton.layer.cornerRadius = 15;
     _trainerButton.layer.borderWidth = 1.0;
     _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.84].CGColor;
     _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
@@ -530,7 +530,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlass.frame = _trainerButton.bounds;
     _trainerButtonGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerButtonGlass.userInteractionEnabled = NO;
-    _trainerButtonGlass.layer.cornerRadius = 17;
+    _trainerButtonGlass.layer.cornerRadius = 15;
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
     _trainerButton.alpha = 0.94;
@@ -1059,8 +1059,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  _trainerButton.frame = CGRectMake(right - 56, 14, 54, 34);
+  // Slim horizontal shortcut: wider left-to-right, shorter vertically.
+  _trainerButton.frame = CGRectMake(right - 72, 16, 70, 30);
   _trainerButtonGlass.frame = _trainerButton.bounds;
+  _trainerButtonGlass.layer.cornerRadius = 15;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
