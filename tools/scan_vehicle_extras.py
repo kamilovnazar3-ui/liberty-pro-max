@@ -54,9 +54,33 @@ def parse_parts(text):
 def inspect(glb,output):
     doc,binary=read_glb(glb); nodes=doc.get("nodes",[]); skins=doc.get("skins",[]); meshes=doc.get("meshes",[])
     mesh_skin={}
+    parents={child:parent for parent,node in enumerate(nodes)
+             for child in node.get("children",[]) if isinstance(child,int) and 0<=child<len(nodes)}
     for node in nodes:
         if isinstance(node.get("mesh"),int) and isinstance(node.get("skin"),int): mesh_skin[node["mesh"]]=node["skin"]
     skin_names={}; bone_names=set()
+    extra_node_hierarchy={}
+    for node_index,node in enumerate(nodes):
+        name=node.get("name")
+        match=EXTRA.match(str(name or "").strip())
+        if not match: continue
+        slot="extra_"+str(int(match.group(1)))
+        chain=[]; current=node_index; visited=set()
+        while current is not None and current not in visited and 0<=current<len(nodes):
+            visited.add(current)
+            ancestor=nodes[current]
+            chain.append({"node_index":current,"name":str(ancestor.get("name","")),
+                          "translation":ancestor.get("translation",[]),
+                          "rotation":ancestor.get("rotation",[]),
+                          "scale":ancestor.get("scale",[])})
+            current=parents.get(current)
+        chain.reverse()
+        children=[{"node_index":child,"name":str(nodes[child].get("name",""))}
+                  for child in node.get("children",[]) if isinstance(child,int) and 0<=child<len(nodes)]
+        extra_node_hierarchy.setdefault(slot,[]).append({
+            "node_index":node_index,"name":name,"parent_chain":chain,"children":children,
+            "mesh_index":node.get("mesh"),"skin_index":node.get("skin")
+        })
     for si,skin in enumerate(skins):
         ns=[str(nodes[j].get("name","bone_"+str(j))) for j in skin.get("joints",[]) if j<len(nodes)]
         skin_names[si]=ns; bone_names.update(ns)
@@ -92,14 +116,19 @@ def inspect(glb,output):
                         x["weighted_vertices"]+=1; x["weight_sum"]+=float(w)
     slots={}
     def new_slot(slot):
-        return slots.setdefault(slot,{"bone_names":[],"weighted_vertices":0,"weight_sum":0.0,"separate_part_meshes":[],"part_instances":[]})
+        return slots.setdefault(slot,{"bone_names":[],"weighted_vertices":0,"weight_sum":0.0,
+            "bone_hierarchy":[],"separate_part_meshes":[],"part_instances":[]})
     for name in sorted(bone_names,key=str.casefold):
         m=EXTRA.match(name.strip())
         if m:
-            x=new_slot("extra_"+str(int(m.group(1)))); x["bone_names"].append(name)
+            slot="extra_"+str(int(m.group(1)))
+            x=new_slot(slot); x["bone_names"].append(name)
             u=weighted.get(name,{})
             x["weighted_vertices"]+=u.get("weighted_vertices",0); x["weight_sum"]+=u.get("weight_sum",0.0)
+            x["bone_hierarchy"].extend(extra_node_hierarchy.get(slot,[]))
     for slot,parts in part_meshes.items(): new_slot(slot)["separate_part_meshes"]=parts
+    for value in slots.values():
+        value["bone_hierarchy"].sort(key=lambda item:item["node_index"])
     parts=parse_parts(output)
     for part in parts:
         m=EXTRA.match(part["name"].strip())
