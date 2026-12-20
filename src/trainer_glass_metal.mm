@@ -24,6 +24,7 @@ struct GlassUniforms {
   float tints[kMaxGlassShapes][4];
   float radii[kMaxGlassShapes];
   float params[8];
+  float press[4];
 };
 
 static const char kGlassShader[] = R"METAL(
@@ -38,6 +39,7 @@ struct GlassUniforms {
   float4 tints[12];
   float radii[12];
   float params[8];
+  float4 press;
 };
 
 struct GlassVertexOut {
@@ -71,11 +73,21 @@ float smoothMin(float a, float b, float k) {
   return min(a, b) - h * h * k * 0.25;
 }
 
+float4 shapeRect(uint i, constant GlassUniforms& u) {
+  float4 rect = u.rects[i];
+  if (i == uint(max(u.press.x, 0.0)) && u.press.y > 1.0001) {
+    float2 center = rect.xy + rect.zw * 0.5;
+    rect.zw *= u.press.y;
+    rect.xy = center - rect.zw * 0.5;
+  }
+  return rect;
+}
+
 float shapeField(float2 p, constant GlassUniforms& u) {
   float d = 100000.0;
   for (uint i = 0; i < 12; ++i) {
     if (i >= u.count) break;
-    d = smoothMin(d, roundedRectSdf(p, u.rects[i], u.radii[i]), u.params[4]);
+    d = smoothMin(d, roundedRectSdf(p, shapeRect(i, u), u.radii[i]), u.params[4]);
   }
   return d;
 }
@@ -104,7 +116,7 @@ fragment float4 trainer_glass_fs(GlassVertexOut in [[stage_in]],
   uint nearest = 0;
   for (uint i = 0; i < 12; ++i) {
     if (i >= u.count) break;
-    float candidate = roundedRectSdf(p, u.rects[i], u.radii[i]);
+    float candidate = roundedRectSdf(p, shapeRect(i, u), u.radii[i]);
     if (candidate < nearestDistance) {
       nearestDistance = candidate;
       nearest = i;
@@ -117,7 +129,8 @@ fragment float4 trainer_glass_fs(GlassVertexOut in [[stage_in]],
     shapeField(p + float2(0.0, 1.0), u) - shapeField(p - float2(0.0, 1.0), u)
   );
   float2 normal = gx / max(length(gx), 0.00001);
-  float2 center = u.rects[nearest].xy + u.rects[nearest].zw * 0.5;
+  float4 nearestRect = shapeRect(nearest, u);
+  float2 center = nearestRect.xy + nearestRect.zw * 0.5;
 
   float t = clamp(insideDepth / max(u.params[1], 0.001), 0.0, 1.0);
   float2 offset = normal * u.params[0] * pow(1.0 - t, 2.5);
@@ -177,6 +190,10 @@ static void ReleaseCaptureToken(void* token) {
   id<MTLTexture> _sourceTexture;
   CGSize _sourceSize;
   std::vector<TrainerGlassShape> _shapes;
+  CGFloat _buttonScale = 1.0;
+  CGFloat _buttonVelocity = 0.0;
+  CFTimeInterval _lastButtonTick = 0.0;
+  BOOL _buttonPressed = NO;
 }
 @end
 
@@ -217,7 +234,6 @@ static void ReleaseCaptureToken(void* token) {
   metalLayer.contentsScale = scale;
   metalLayer.drawableSize = CGSizeMake(CGRectGetWidth(self.bounds) * scale,
                                        CGRectGetHeight(self.bounds) * scale);
-  [self renderLatestFrame];
 }
 
 - (BOOL)prepareMetalForDevice:(id<MTLDevice>)device queue:(id<MTLCommandQueue>)queue {
@@ -270,7 +286,28 @@ static void ReleaseCaptureToken(void* token) {
   _shapes = shapes;
   if (_shapes.size() > kMaxGlassShapes) _shapes.resize(kMaxGlassShapes);
   g_glass_has_shapes.store(!_shapes.empty(), std::memory_order_release);
-  [self renderLatestFrame];
+}
+
+- (void)setButtonPressed:(BOOL)pressed {
+  _buttonPressed = pressed;
+}
+
+- (CGFloat)advanceButtonSpring {
+  const CFTimeInterval now = CACurrentMediaTime();
+  const CGFloat dt = _lastButtonTick > 0.0
+      ? std::clamp<CGFloat>(now - _lastButtonTick, 1.0 / 240.0, 0.05)
+      : 1.0 / 60.0;
+  _lastButtonTick = now;
+  const CGFloat target = _buttonPressed ? 1.14 : 1.0;
+  const CGFloat acceleration = (target - _buttonScale) * 170.0 - _buttonVelocity * 11.0;
+  _buttonVelocity += acceleration * dt;
+  _buttonScale += _buttonVelocity * dt;
+  if (std::fabs(_buttonScale - target) < 0.0005 &&
+      std::fabs(_buttonVelocity) < 0.01) {
+    _buttonScale = target;
+    _buttonVelocity = 0.0;
+  }
+  return _buttonScale;
 }
 
 - (void)publishFrame:(id<MTLTexture>)texture
@@ -351,6 +388,8 @@ static void ReleaseCaptureToken(void* token) {
   uniforms.params[3] = 0.35f;
   uniforms.params[4] = 24.0f;
   uniforms.params[5] = 0.09f;
+  uniforms.press[0] = 0.0f;  // the IV shortcut is shape zero when visible
+  uniforms.press[1] = (float)[self advanceButtonSpring];
 
   [encoder setRenderPipelineState:_pipeline];
   [encoder setFragmentTexture:_sourceTexture atIndex:0];
@@ -361,16 +400,16 @@ static void ReleaseCaptureToken(void* token) {
 
   // The source is captured by the command buffer until its sampling has finished.
   id<MTLTexture> sourceForCommand = _sourceTexture;
+  _sourceTexture = nil;
   [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> completed) {
     (void)completed;
     (void)sourceForCommand;
+    // The game renderer owns a bounded capture ring. Return this slot only
+    // after the glass fragment shader has stopped sampling it.
+    ReleaseCaptureToken(releaseToken);
   }];
   [commandBuffer presentDrawable:drawable];
   [commandBuffer commit];
-
-  // Source capture slots are reused only after this overlay command has been
-  // queued on the same Metal command queue, preserving GPU command order.
-  ReleaseCaptureToken(releaseToken);
 }
 
 @end
