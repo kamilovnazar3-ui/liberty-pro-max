@@ -22,6 +22,7 @@
 
 #include "trainer_vehicles.h"
 #include "trainer_vehicle_extra_labels.h"
+#include "trainer_glass_metal.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
 extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask();
@@ -436,6 +437,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIButton* _larger;
   UIButton* _addButton; UIButton* _deleteButton; UIButton* _opacityDown; UIButton* _opacityUp; UIButton* _resetLayout;
   UIButton* _trainerButton;
+  GtaivTrainerGlassMetalView* _trainerGlassMetalView;
   UIView* _trainerButtonGlow;
   UIVisualEffectView* _trainerButtonGlass;
   CGPoint _trainerDragOffset;
@@ -505,6 +507,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _lastVehicleTractionLevel = -1;
     _lastVehicleExtraModelHash = 0;
     self.backgroundColor = UIColor.clearColor;
+    _trainerGlassMetalView = [[GtaivTrainerGlassMetalView alloc] initWithFrame:self.bounds];
+    _trainerGlassMetalView.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self insertSubview:_trainerGlassMetalView atIndex:0];
     self.multipleTouchEnabled = YES;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _buttons = [NSMutableArray array];
@@ -582,6 +588,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         [UIColor colorWithWhite:1 alpha:0.48].CGColor;
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
+    _trainerButtonGlass.hidden = YES;  // replaced by the live Metal refraction pass
     _trainerButton.alpha = 0.94;
     [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
@@ -626,6 +633,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerPanel.layer.shadowOpacity = 0.0;
     _trainerPanel.hidden = YES;
     [self addSubview:_trainerPanel];
+    _trainerGlass.hidden = YES;  // panel glass is rendered from the current GTA IV frame
 
     _trainerTitleLabel = [UILabel new];
     _trainerTitleLabel.text = @"LIBERTY PRO TRAINER • ULTIMATE EDITION";
@@ -862,6 +870,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerSelectionGlass.clipsToBounds = YES;
     _trainerSelectionGlass.alpha = 0.96;
     [_trainerCategoryScroll insertSubview:_trainerSelectionGlass atIndex:1];
+    _trainerSelectionGlass.hidden = YES;
     [_trainerPanel addSubview:_trainerCategoryScroll];
     _trainerCategoryPages = [NSMutableDictionary dictionary];
     _trainerCategoryButtons = [NSMutableArray array];
@@ -1366,6 +1375,48 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i = 0; i < tools.count; ++i)
     tools[i].frame = CGRectMake(12 + i * (available + 6), 58, available, 32);
+  [self updateMetalGlassGeometry];
+}
+
+- (void)updateMetalGlassGeometry {
+  if (!_trainerGlassMetalView) return;
+
+  std::vector<TrainerGlassShape> shapes;
+  shapes.reserve(5);
+
+  auto appendShape = [&](CGRect rect, CGFloat radius, UIColor* tint) {
+    if (CGRectIsNull(rect) || CGRectIsEmpty(rect)) return;
+    TrainerGlassShape shape{};
+    shape.rect = CGRectIntersection(rect, self.bounds);
+    if (CGRectIsEmpty(shape.rect)) return;
+    shape.radius = radius;
+    CGFloat red = 0, green = 0, blue = 0, alpha = 0;
+    [tint getRed:&red green:&green blue:&blue alpha:&alpha];
+    shape.tint[0] = (float)red;
+    shape.tint[1] = (float)green;
+    shape.tint[2] = (float)blue;
+    shape.tint[3] = (float)alpha;
+    shapes.push_back(shape);
+  };
+
+  if (_trainerButton && !_trainerButton.hidden) {
+    appendShape([self convertRect:_trainerButton.bounds fromView:_trainerButton],
+                13.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.20]);
+  }
+
+  if (_trainerPanel && !_trainerPanel.hidden && _trainerGlass) {
+    UIView* glassContent = _trainerGlass.contentView;
+    appendShape([self convertRect:_trainerHeaderGlass.frame fromView:glassContent],
+                13.0, [UIColor colorWithRed:0.15 green:0.45 blue:0.78 alpha:0.17]);
+    appendShape([self convertRect:_trainerSidebarGlass.frame fromView:glassContent],
+                18.0, [UIColor colorWithRed:0.14 green:0.36 blue:0.62 alpha:0.17]);
+    appendShape([self convertRect:_trainerMiddleGlass.frame fromView:glassContent],
+                18.0, [UIColor colorWithRed:0.16 green:0.38 blue:0.64 alpha:0.17]);
+    appendShape([self convertRect:_trainerDetailGlass.frame fromView:glassContent],
+                18.0, [UIColor colorWithRed:0.18 green:0.42 blue:0.72 alpha:0.17]);
+  }
+
+  [_trainerGlassMetalView setGlassShapes:shapes];
 }
 
 - (void)updateSensitivityLabel {
@@ -1496,6 +1547,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     return;
   }
   _trainerPanel.hidden = !_trainerPanel.hidden;
+  [self updateMetalGlassGeometry];
 }
 
 - (void)showTrainerDetail:(NSString*)title command:(NSInteger)command enabled:(BOOL)enabled {
@@ -1932,6 +1984,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerButtonGlow.hidden = _editing;
   if (_editing) _trainerPanel.hidden = YES;
   else [self revealTrainerButton];
+  [self updateMetalGlassGeometry];
   [self releaseAll];
   _tracks.clear();
   _ring.hidden = _knob.hidden = YES;
