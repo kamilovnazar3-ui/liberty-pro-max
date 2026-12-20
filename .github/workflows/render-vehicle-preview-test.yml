@@ -20,6 +20,12 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate the IPA workflow syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/build-ipa.yml
+
       - name: Download OpenRAGE CLI
         shell: bash
         run: |
