@@ -148,6 +148,9 @@ def main():
               ";".join(k for k,v in x.get("extras",{}).items() if v.get("part_instances")),x["source"]])
     (a.output/"README.md").write_text("# GTA IV vehicle extras audit\n\n"+json.dumps(summary,ensure_ascii=False,indent=2)+"\n\nextra_N entries are model-specific component slots. Geometry is confirmed only when weighted vertices, an exported mesh, or a separately listed WFT part is present. A slot alone is not proof of an in-game upgrade or compatibility.\n")
     print("AUDIT SUMMARY "+json.dumps(summary),flush=True)
+    failed=[row for row in results if row["status"]!="ok"]
+    for row in failed[:8]:
+        print("MODEL FAILURE "+json.dumps({"model":row["model"],"status":row["status"],"error":row.get("error","")},ensure_ascii=False),flush=True)
     return 0 if summary["models_exported"] else 1
 
 if __name__=="__main__": raise SystemExit(main())
