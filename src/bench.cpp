@@ -70,6 +70,7 @@ enum : uint32_t {
   GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
   GET_BLIP_COORDS = 0x4C1E75DB,
   GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
+  GET_MODEL_DIMENSIONS = 0x191B7021,
   SET_CAR_COORDINATES = 0x567B6C56,
   GET_CHAR_HEADING = 0x057A3AC7,
   SET_CHAR_COORDINATES = 0x689D0F5F,
@@ -637,12 +638,38 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t neonVehicle = Rd32(base + kOut);
       if (neonVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {neonVehicle}) & 0xFFu)) {
-        // Six underbody emitters. Snap each point to the road so the light
-        // does not float with the suspension or disappear into the chassis.
-        static constexpr float kNeonOffsets[6][3] = {
-            {-0.86f, -1.35f, -0.42f}, {0.86f, -1.35f, -0.42f},
-            {-0.92f,  0.00f, -0.46f}, {0.92f,  0.00f, -0.46f},
-            {-0.86f,  1.35f, -0.42f}, {0.86f,  1.35f, -0.42f}};
+        // Derive the six underbody emitters from this model's actual bounds.
+        // Fixed offsets put lights inside wide trucks or outside compact cars.
+        Wr32(base + kOut, 0);
+        Native(c, base, GET_CAR_MODEL, {neonVehicle, base + kOut});
+        const uint32_t neonModelHash = Rd32(base + kOut);
+        float minX = -0.90f, minY = -2.40f, minZ = -0.50f;
+        float maxX =  0.90f, maxY =  2.40f;
+        Native(c, base, GET_MODEL_DIMENSIONS,
+               {neonModelHash, base + kOut, base + kOut + 12});
+        const float readMinX = Float(Rd32(base + kOut));
+        const float readMinY = Float(Rd32(base + kOut + 4));
+        const float readMinZ = Float(Rd32(base + kOut + 8));
+        const float readMaxX = Float(Rd32(base + kOut + 12));
+        const float readMaxY = Float(Rd32(base + kOut + 16));
+        const float readMaxZ = Float(Rd32(base + kOut + 20));
+        if (std::isfinite(readMinX) && std::isfinite(readMinY) &&
+            std::isfinite(readMinZ) && std::isfinite(readMaxX) &&
+            std::isfinite(readMaxY) && std::isfinite(readMaxZ) &&
+            readMaxX - readMinX > 0.60f && readMaxY - readMinY > 1.0f) {
+          minX = readMinX; minY = readMinY; minZ = readMinZ;
+          maxX = readMaxX; maxY = readMaxY;
+        }
+        const float halfWidth = std::clamp((maxX - minX) * 0.43f, 0.55f, 1.35f);
+        const float length = maxY - minY;
+        const float frontY = maxY - length * 0.14f;
+        const float centreY = (minY + maxY) * 0.50f;
+        const float rearY = minY + length * 0.14f;
+        const float emitterZ = std::clamp(minZ + 0.20f, -1.10f, 0.15f);
+        const float kNeonOffsets[6][3] = {
+            {-halfWidth, frontY, emitterZ}, {halfWidth, frontY, emitterZ},
+            {-halfWidth, centreY, emitterZ}, {halfWidth, centreY, emitterZ},
+            {-halfWidth, rearY, emitterZ}, {halfWidth, rearY, emitterZ}};
         for (const auto& offset : kNeonOffsets) {
           Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
                  {neonVehicle, Bits(offset[0]), Bits(offset[1]), Bits(offset[2]),
@@ -651,20 +678,25 @@ void TrainerFrame(Ctx& c) {
           const float worldY = Float(Rd32(base + kOut + 4));
           const float modelZ = Float(Rd32(base + kOut + 8));
           Wr32(base + kOut + 12, 0);
+          // GTA IV's ground query searches down from the supplied Z. Start
+          // high enough to cover slopes, raised roads and vehicle suspension.
           const bool hasGround = (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                 {Bits(worldX), Bits(worldY), Bits(modelZ + 2.0f), base + kOut + 12}) & 0xFFu) != 0;
+                 {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12}) & 0xFFu) != 0;
           const float groundZ = Float(Rd32(base + kOut + 12));
+          if (!hasGround)
+            Native(c, base, REQUEST_COLLISION_AT_POSN,
+                   {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
           const float lightZ = hasGround && std::isfinite(groundZ)
-              ? groundZ + 0.055f : modelZ;
+              ? groundZ + 0.085f : modelZ - 0.12f;
           Native(c, base, DRAW_LIGHT_WITH_RANGE,
                  {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                  Bits(3.25f), Bits(1.35f)});
-          // Retail GTA IV supports per-frame corona intensity. A 200-unit
-          // radius is approximately one metre in the game's corona scale.
+                  Bits(4.25f), Bits(1.85f)});
+          // 200 corona units are roughly one metre in GTA IV. Wider coronas
+          // overlap into a continuous underbody wash instead of six pinpoints.
           Native(c, base, DRAW_CORONA_WITH_INTENSITY,
-                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(200.0f),
-                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(2.4f)});
+                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(420.0f),
+                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(3.6f)});
         }
       }
     }
