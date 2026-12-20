@@ -333,7 +333,7 @@ void ApplyTrainer(Ctx& c) {
             return value;
           }();
           constexpr float kDegreesToRadians = 0.01745329251994329577f;
-          constexpr float kSpawnForwardDistance = 4.0f;
+          constexpr float kSpawnForwardDistance = 2.5f;
           const float headingRadians = headingDegrees * kDegreesToRadians;
           float playerX = 0.0f, playerY = 0.0f;
           uint32_t playerXBits = Rd32(base + 0xA0), playerYBits = Rd32(base + 0xA4);
