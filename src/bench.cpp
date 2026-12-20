@@ -717,9 +717,9 @@ void TrainerFrame(Ctx& c) {
           const float groundZ = Float(Rd32(base + kOut + 12));
           // Reject stale/sentinel values and surfaces above the emitter. The
           // neon belongs on the road below the car, not on a bridge/roof.
-          const bool groundIsPlausible = groundResult != 0 &&
-              std::isfinite(groundZ) && groundZ < 99999.0f &&
-              groundZ <= modelZ + 0.20f && groundZ >= modelZ - 4.0f;
+          const bool groundIsPlausible = std::isfinite(groundZ) &&
+              groundZ < 99999.0f && groundZ <= modelZ + 0.20f &&
+              groundZ >= modelZ - 4.0f;
           if (!groundIsPlausible && !collisionRequested) {
             Native(c, base, REQUEST_COLLISION_AT_POSN,
                    {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
