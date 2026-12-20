@@ -91,7 +91,7 @@ jobs:
           from pathlib import Path
           for p in Path("vehicle-preview-test").glob("*.png"):
               data = p.read_bytes()
-              assert data[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"{p}: invalid PNG"
+              assert data[:8] == bytes.fromhex("89504e470d0a1a0a"), f"{p}: invalid PNG"
               width, height = struct.unpack(">II", data[16:24])
               print(f"{p}: {width}x{height}, {len(data)} bytes")
           PY
