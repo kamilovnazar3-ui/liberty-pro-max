@@ -69,7 +69,7 @@ new_present = """    [e endEncoding];
                                                                 height:sh
                                                              mipmapped:NO];
           capture_desc.storageMode = MTLStorageModePrivate;
-          capture_desc.usage = MTLTextureUsageShaderRead | MTLTextureUsageBlitDestination;
+          capture_desc.usage = MTLTextureUsageShaderRead;
           trainer_glass_capture_[glass_slot] = [dev_ newTextureWithDescriptor:capture_desc];
           trainer_glass_capture_width_[glass_slot] = sw;
           trainer_glass_capture_height_[glass_slot] = sh;
