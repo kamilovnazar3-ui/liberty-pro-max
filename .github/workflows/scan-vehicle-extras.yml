@@ -1,0 +1,71 @@
+name: Audit GTA IV embedded vehicle extras
+
+on:
+  push:
+    branches: [trainer-tuning-online]
+    paths:
+      - '.github/workflows/scan-vehicle-extras.yml'
+      - 'tools/scan_vehicle_extras.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        name: Check out source
+      - name: Download OpenRAGE CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://github.com/Two-Play/openRAGE/releases/download/v0.9.0/openrage-v0.9.0-linux-x86_64.tar.gz -o "$RUNNER_TEMP/openrage.tar.gz"
+          mkdir -p "$RUNNER_TEMP/openrage"
+          tar -xzf "$RUNNER_TEMP/openrage.tar.gz" -C "$RUNNER_TEMP/openrage"
+          OPENRAGE_BIN="$(find "$RUNNER_TEMP/openrage" -type f -name openrage -perm -u+x -print -quit)"
+          test -n "$OPENRAGE_BIN"
+          "$OPENRAGE_BIN" --version
+          echo "OPENRAGE_BIN=$OPENRAGE_BIN" >> "$GITHUB_ENV"
+      - name: Download GTA IV files from Dropbox
+        shell: bash
+        env:
+          DROPBOX_ACCESS_TOKEN: ${{ secrets.DROPBOX_ACCESS_TOKEN }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$DROPBOX_REFRESH_TOKEN" && -n "$DROPBOX_APP_KEY" && -n "$DROPBOX_APP_SECRET" ]]; then
+            response="$(curl --fail --silent --show-error --retry 3 -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" --data-urlencode "grant_type=refresh_token" --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" https://api.dropbox.com/oauth2/token)"
+            DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$response")"
+          fi
+          test -n "$DROPBOX_ACCESS_TOKEN"
+          GAME_DIR="$RUNNER_TEMP/gtaiv-game"
+          mkdir -p "$GAME_DIR/pc"
+          for name in GTAIV.exe vehicles.img; do
+            output="$RUNNER_TEMP/$name"
+            arg="$(python3 -c 'import json,sys; print(json.dumps({"path":"/"+sys.argv[1]}))' "$name")"
+            code="$(curl --silent --show-error --retry 3 --output "$output" --write-out '%{http_code}' -X POST -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" -H "Dropbox-API-Arg: $arg" https://content.dropboxapi.com/2/files/download || true)"
+            test "$code" = 200
+            if [[ "$name" == GTAIV.exe ]]; then
+              mv "$output" "$GAME_DIR/GTAIV.exe"
+              test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = MZ
+            else
+              mv "$output" "$GAME_DIR/pc/vehicles.img"
+              test "$(stat -c %s "$GAME_DIR/pc/vehicles.img")" -eq 90306560
+            fi
+          done
+          echo "GAME_DIR=$GAME_DIR" >> "$GITHUB_ENV"
+      - name: Inspect every WFT in vehicles.img
+        run: |
+          python3 tools/scan_vehicle_extras.py --openrage "$OPENRAGE_BIN" --game-dir "$GAME_DIR" --output vehicle-extras-audit --jobs 4
+      - uses: actions/upload-artifact@v4
+        name: Upload vehicle extras audit
+        with:
+          name: GTAIV-Vehicle-Extras-Audit-${{ github.sha }}
+          path: vehicle-extras-audit/
+          if-no-files-found: error
+          retention-days: 14
