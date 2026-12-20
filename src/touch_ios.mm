@@ -1188,6 +1188,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerPanel.clipsToBounds = NO;
 
   // All text is positioned in header-local coordinates; none overlaps the content panes.
+  // Native Liquid Glass uses a shared 24pt container merge, following the reference's liquid union.
   // Extend the effect container above the panel so the header joins the same glass group.
   _trainerGlass.frame = CGRectMake(0, -38.0 * s, panelW, panelH + 38.0 * s);
   if (_trainerGlassContainer) _trainerGlassContainer.spacing = 24.0 * s;
