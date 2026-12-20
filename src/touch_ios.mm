@@ -1128,7 +1128,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 72, 16, 70, 30);
+  _trainerButton.frame = CGRectMake(right - 92, 16, 90, 30);
   _trainerButtonGlass.frame = _trainerButton.bounds;
   _trainerButtonGlass.layer.cornerRadius = 15;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
@@ -1308,16 +1308,24 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
 - (void)fadeTrainerButton {
   if (!_trainerButton || _trainerButton.hidden) return;
-  [UIView animateWithDuration:0.55 delay:5.0
+  [UIView animateWithDuration:0.85 delay:2.8
       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-      animations:^{ self->_trainerButton.alpha = 0.045; } completion:nil];
+      animations:^{
+        self->_trainerButton.alpha = 0.045;
+        self->_trainerButton.layer.shadowOpacity = 0.08;
+        self->_trainerButton.layer.shadowRadius = 7.0;
+      } completion:nil];
 }
 
 - (void)revealTrainerButton {
-  if (!_trainerButton) return;
-  [UIView animateWithDuration:0.12 delay:0
-      options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-      animations:^{ self->_trainerButton.alpha = 0.94; } completion:nil];
+  if (!_trainerButton || _trainerButton.hidden) return;
+
+  // Restart the complete highlight cycle on every touch-down.
+  [_trainerButton.layer removeAllAnimations];
+  _trainerButton.alpha = 1.0;
+  _trainerButton.layer.shadowOpacity = 0.88;
+  _trainerButton.layer.shadowRadius = 19.0;
+  _trainerButton.layer.shadowOffset = CGSizeMake(0, 3);
   [self fadeTrainerButton];
 }
 
