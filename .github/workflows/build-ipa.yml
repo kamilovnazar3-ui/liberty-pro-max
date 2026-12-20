@@ -42,7 +42,7 @@ permissions:
 
 concurrency:
   group: liberty-pro-max-ios-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   render-vehicles:
