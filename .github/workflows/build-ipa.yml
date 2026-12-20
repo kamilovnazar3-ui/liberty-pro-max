@@ -146,7 +146,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 360
     env:
-      CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171' || github.ref == 'refs/heads/trainer-tuning-online') && 'pc-touch' || 'gamepad') }}
+      CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171' || github.ref == 'refs/heads/trainer-tuning-online' || github.ref == 'refs/heads/trainer-neon-glass-fix-296') && 'pc-touch' || 'gamepad') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -349,7 +349,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Liberty-Pro-Max-${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171' || github.ref == 'refs/heads/trainer-tuning-online') && 'pc-touch' || 'gamepad') }}-iOS-IPA
+          name: Liberty-Pro-Max-${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171' || github.ref == 'refs/heads/trainer-tuning-online' || github.ref == 'refs/heads/trainer-neon-glass-fix-296') && 'pc-touch' || 'gamepad') }}-iOS-IPA
           path: LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
