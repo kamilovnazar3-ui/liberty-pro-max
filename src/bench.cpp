@@ -812,7 +812,7 @@ void TrainerFrame(Ctx& c) {
               // lighting doors, wheel arches or a broad fog-like corona.
               const float lightZ = groundZ + 0.018f;
               if (lastNeonDiagnosticModel != neonModelHash) {
-                WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d range=0.95 intensity=0.32\n",
+                WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d range=1.05 intensity=0.40\n",
                       neonModelHash, groundResult, groundZ, modelZ, lightZ,
                       neonRed, neonGreen, neonBlue);
                 lastNeonDiagnosticModel = neonModelHash;
@@ -820,7 +820,7 @@ void TrainerFrame(Ctx& c) {
               natives::Call(c, base, neonLightNative,
                   {Bits(worldX), Bits(worldY), Bits(lightZ),
                    uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                   Bits(0.95f), Bits(0.32f)});
+                   Bits(1.05f), Bits(0.40f)});
             }
           }
         }
