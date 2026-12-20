@@ -37,6 +37,7 @@ void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // PC touch o
 void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu);  // trainer overlay
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
 extern "C" int GtaivTrainerTakeVehicleCommand();  // touch_ios.mm
+extern "C" void GtaivTrainerQueueVehicleModel(uint32_t model_hash);  // gameplay_misc2.cpp
 extern "C" int GtaivTrainerLoadSetting(int key, int fallback);  // touch_ios.mm
 extern "C" void GtaivTrainerSaveSetting(int key, int value);  // touch_ios.mm
 #endif
@@ -175,13 +176,10 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 // main thread, where the script-native context and guest stack are valid.
 void TrainerFrame(Ctx& c) {
   static bool invincible = false;
-  static bool sultanModelPending = false;
-  static unsigned sultanLoadFrames = 0;
   static bool teleportPending = false;
   static float teleportX = 0.0f, teleportY = 0.0f;
   static float teleportProbeZ = 800.0f;
   static unsigned teleportProbeFrames = 0;
-  static uint32_t pendingVehicleModel = 0x39DA2754;
   static unsigned selectedVehicleIndex = 0;
   static bool trainerSettingsLoaded = false;
   static bool applySavedInvincibility = false;
@@ -363,8 +361,7 @@ void TrainerFrame(Ctx& c) {
   if (spawnSelectedVehicle)
     WarnF("gtaiv: trainer: main-loop consumed vehicle command=%d index=%u\\n",
           queuedVehicleCommand, requestedVehicleIndex);
-  if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
-  bool requestedModelThisFrame = false;
+  if (!command && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -400,30 +397,17 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
       if (vehicle) Native(c, base, FIX_CAR, {vehicle});
-    } else if (command == 15 && !sultanModelPending) {
+    } else if (command == 15) {
       constexpr unsigned vehicleCount = sizeof(trainerVehicles) / sizeof(trainerVehicles[0]);
       if (requestedVehicleIndex >= vehicleCount) {
-        WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
+        WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\\n", requestedVehicleIndex, vehicleCount);
       } else {
         selectedVehicleIndex = requestedVehicleIndex;
         ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
-        pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
-        const bool inImage = (Native(c, base, IS_MODEL_IN_CDIMAGE, {pendingVehicleModel}) & 0xFFu) != 0;
-        const bool isCar = (Native(c, base, IS_THIS_MODEL_A_CAR, {pendingVehicleModel}) & 0xFFu) != 0;
-        const bool isBike = (Native(c, base, IS_THIS_MODEL_A_BIKE, {pendingVehicleModel}) & 0xFFu) != 0;
-        if (!inImage || (!isCar && !isBike)) {
-          WarnF("gtaiv: trainer: rejected vehicle model %08X (inImage=%u car=%u bike=%u)\n",
-                pendingVehicleModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u);
-        } else {
-          WarnF("gtaiv: trainer: validated vehicle %u model %08X; requesting model on the same game frame\n",
-                selectedVehicleIndex, pendingVehicleModel);
-          // Keep the request in the same live game-thread context as model validation.
-          // The previous one-frame deferred path crashed inside the game's streaming handler.
-          Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
-          sultanModelPending = true;
-          sultanLoadFrames = 0;
-          requestedModelThisFrame = true;
-        }
+        const uint32_t model = trainerVehicles[selectedVehicleIndex];
+        ::GtaivTrainerQueueVehicleModel(model);
+        WarnF("gtaiv: trainer: queued model=%08X for script-VM streaming (index=%u)\\n",
+              model, selectedVehicleIndex);
       }
     } else if (command == 8) {
       // GTA IV weather IDs: extra sunny, sunny, windy, cloudy, rain,
@@ -884,44 +868,6 @@ void TrainerFrame(Ctx& c) {
   }
 
   // Model streaming is polled once per game frame; never stall the render loop.
-  if (sultanModelPending && playerChar && !requestedModelThisFrame)
-    if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
-      WarnF("gtaiv: trainer: model %08X loaded; reading player coordinates\n", pendingVehicleModel);
-      Native(c, base, GET_CHAR_COORDINATES,
-             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
-      const float px = Float(Rd32(base + kOut));
-      const float py = Float(Rd32(base + kOut + 4));
-      const float pz = Float(Rd32(base + kOut + 8));
-      if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz) ||
-          std::fabs(px) > 10000.0f || std::fabs(py) > 10000.0f || std::fabs(pz) > 10000.0f) {
-        WarnF("gtaiv: trainer: invalid player coordinates; cancelling vehicle spawn\n");
-        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-        sultanModelPending = false;
-        sultanLoadFrames = 0;
-      } else {
-        WarnF("gtaiv: trainer: creating vehicle %08X at %.1f,%.1f,%.1f\n",
-              pendingVehicleModel, px, py, pz);
-        Native(c, base, CREATE_CAR,
-               {pendingVehicleModel, Bits(px), Bits(py), Bits(pz + 0.75f), base + kOut, 0u});
-        const uint32_t vehicle = Rd32(base + kOut);
-        WarnF("gtaiv: trainer: CREATE_CAR returned handle %08X\n", vehicle);
-        if (!vehicle) {
-          WarnF("gtaiv: trainer: CREATE_CAR did not return a vehicle handle\n");
-        } else {
-          WarnF("gtaiv: trainer: vehicle created; player remains on foot\n");
-        }
-        Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-        sultanModelPending = false;
-        sultanLoadFrames = 0;
-      }
-    } else if (++sultanLoadFrames > 600) {
-      // Cancel the pending request after ~10 seconds at 60 fps.
-      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
-      sultanModelPending = false;
-      sultanLoadFrames = 0;
-      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n", pendingVehicleModel);
-    }
-
   c.eax = eax; c.ebx = ebx; c.ecx = ecx; c.edx = edx;
   c.esi = esi; c.edi = edi; c.ebp = ebp; c.esp = esp;
 }
