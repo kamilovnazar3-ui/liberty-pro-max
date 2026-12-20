@@ -24,6 +24,7 @@
 #include "trainer_vehicle_extra_labels.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
+extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask();
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash();
 
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
@@ -476,6 +477,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIButton* _vehicleSpawnCardButton;
   UILabel* _vehicleIndexLabel;
   NSInteger _lastVehicleExtraMask;
+  NSInteger _lastVehicleExtraActiveMask;
   uint32_t _lastVehicleExtraModelHash;
   // Vehicle selection is stored until the user confirms spawning.
 }
@@ -483,6 +485,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (instancetype)initWithFrame:(CGRect)frame {
   if ((self = [super initWithFrame:frame])) {
     _lastVehicleExtraMask = -1;
+    _lastVehicleExtraActiveMask = -1;
     _lastVehicleExtraModelHash = 0;
     self.backgroundColor = UIColor.clearColor;
     self.multipleTouchEnabled = YES;
@@ -897,6 +900,31 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           _trainerTuningPartsStatus.adjustsFontSizeToFitWidth = YES;
           _trainerTuningPartsStatus.minimumScaleFactor = 0.80;
           [page addSubview:_trainerTuningPartsStatus];
+        }
+        if (c == 5 && command >= 84 && command <= 92) {
+          UIView* row = [UIView new];
+          row.tag = command;
+          row.backgroundColor = [UIColor colorWithWhite:1 alpha:0.045];
+          row.layer.cornerRadius = 12;
+          row.layer.borderWidth = 1;
+          row.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+          UILabel* label = [UILabel new];
+          label.text = title;
+          label.textColor = [UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1];
+          label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+          label.adjustsFontSizeToFitWidth = YES;
+          label.minimumScaleFactor = 0.78;
+          label.numberOfLines = 1;
+          [row addSubview:label];
+          GtaivGlassSwitch* partSwitch =
+              [[GtaivGlassSwitch alloc] initWithFrame:CGRectMake(0,0,58,36)];
+          partSwitch.tag = command;
+          [partSwitch setOn:NO animated:NO];
+          [partSwitch addTarget:self action:@selector(handleVehicleExtraToggle:)
+               forControlEvents:UIControlEventValueChanged];
+          [row addSubview:partSwitch];
+          [page addSubview:row];
+          continue;
         }
         // Persistent effects use an actual iOS switch styled to match the
         // trainer panel. One-shot actions remain push buttons.
@@ -1403,6 +1431,28 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _vehicleIndexLabel.hidden = !showVehicle;
   _vehicleSpawnCardButton.hidden = !showVehicle;
   if (showVehicle) [self updateVehicleCard];
+}
+
+- (void)handleVehicleExtraToggle:(GtaivGlassSwitch*)sender {
+  const NSInteger command = sender.tag;
+  const BOOL accepted = GtaivTrainerQueueCommand((int)command);
+  UIView* row = sender.superview;
+  UILabel* label = row.subviews.count > 0 && [row.subviews[0] isKindOfClass:[UILabel class]]
+      ? (UILabel*)row.subviews[0] : nil;
+  if (!accepted) {
+    [sender setOn:!sender.isOn animated:YES];
+    _trainerStatusLabel.text = @"Очередь заполнена — повторите";
+    _trainerStatusLabel.textColor = UIColor.systemRedColor;
+    return;
+  }
+  row.layer.borderColor = sender.isOn
+      ? [UIColor colorWithRed:0.20 green:0.63 blue:1 alpha:0.92].CGColor
+      : [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+  NSString* title = label.text ?: [NSString stringWithFormat:@"Extra %ld", (long)(command - 83)];
+  _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  ·  %@",
+      title, sender.isOn ? @"ВКЛЮЧЕНИЕ" : @"ОТКЛЮЧЕНИЕ"];
+  _trainerStatusLabel.textColor = [UIColor colorWithRed:0.48 green:0.78 blue:1 alpha:1];
+  [self showTrainerDetail:title command:command enabled:sender.isOn];
 }
 
 - (void)handleTrainerToggle:(GtaivGlassSwitch*)sender {
@@ -2292,9 +2342,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)updateAvailableVehicleExtras {
   if (!_trainerCategoryPages) return;
   const NSInteger mask = GtaivTrainerCurrentVehicleExtraMask();
+  const NSInteger activeMask = GtaivTrainerCurrentVehicleExtraActiveMask();
   const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
-  if (mask == _lastVehicleExtraMask && modelHash == _lastVehicleExtraModelHash) return;
+  if (mask == _lastVehicleExtraMask &&
+      activeMask == _lastVehicleExtraActiveMask &&
+      modelHash == _lastVehicleExtraModelHash) return;
   _lastVehicleExtraMask = mask;
+  _lastVehicleExtraActiveMask = activeMask;
   _lastVehicleExtraModelHash = modelHash;
   UIScrollView* page = _trainerCategoryPages[@"ТЮНИНГ"];
   if (!page) return;
@@ -2329,25 +2383,33 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   changed = YES;
 
   for (UIView* item in page.subviews) {
-    if (![item isKindOfClass:[UIButton class]]) continue;
-    UIButton* button = (UIButton*)item;
-    if (button.tag < 84 || button.tag > 92) continue;
-    const unsigned extra = (unsigned)(button.tag - 83);
-    const BOOL supported = modelHash && (mask & (1 << (extra - 1))) != 0;
+    if (item.tag < 84 || item.tag > 92 || item.subviews.count != 2) continue;
+    if (![item.subviews[0] isKindOfClass:[UILabel class]] ||
+        ![item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]]) continue;
+    const unsigned extra = (unsigned)(item.tag - 83);
+    const uint16_t bit = uint16_t(1u) << (extra - 1);
+    const BOOL supported = modelHash && (mask & bit) != 0;
     const BOOL shouldHide = !supported;
-    if (button.hidden != shouldHide) {
-      button.hidden = shouldHide;
+    if (item.hidden != shouldHide) {
+      item.hidden = shouldHide;
       changed = YES;
     }
     const char* rawContext =
         recomp::gen::trainer::VehicleExtraContext(modelHash, extra);
     NSString* context = [NSString stringWithUTF8String:rawContext ?: "кузовной элемент"];
     NSString* title = [NSString stringWithFormat:@"%@ · Extra %u", context, extra];
-    NSString* previousTitle = [button titleForState:UIControlStateNormal] ?: @"";
-    if (![previousTitle isEqualToString:title]) {
-      [button setTitle:title forState:UIControlStateNormal];
+    UILabel* label = (UILabel*)item.subviews[0];
+    if (![label.text isEqualToString:title]) {
+      label.text = title;
       changed = YES;
     }
+    GtaivGlassSwitch* partSwitch = (GtaivGlassSwitch*)item.subviews[1];
+    const BOOL isActive = (activeMask & bit) != 0;
+    if (partSwitch.isOn != isActive)
+      [partSwitch setOn:isActive animated:YES];
+    item.layer.borderColor = isActive
+        ? [UIColor colorWithRed:0.20 green:0.63 blue:1 alpha:0.92].CGColor
+        : [UIColor colorWithWhite:1 alpha:0.22].CGColor;
   }
   if (changed) {
     [self setNeedsLayout];

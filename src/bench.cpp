@@ -33,11 +33,16 @@
 
 namespace {
 std::atomic<int> gTrainerCurrentVehicleExtraMask{0};
+std::atomic<int> gTrainerCurrentVehicleExtraActiveMask{0};
 std::atomic<uint32_t> gTrainerCurrentVehicleModelHash{0};
 }
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask() {
   return gTrainerCurrentVehicleExtraMask.load(std::memory_order_relaxed);
+}
+
+extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask() {
+  return gTrainerCurrentVehicleExtraActiveMask.load(std::memory_order_relaxed);
 }
 
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash() {
@@ -647,6 +652,7 @@ void TrainerFrame(Ctx& c) {
 
   if (refreshExtraMask) {
     int availableMask = 0;
+    int activeMask = 0;
     uint32_t currentModelHash = 0;
     if (playerChar) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
@@ -658,9 +664,16 @@ void TrainerFrame(Ctx& c) {
         currentModelHash = Rd32(base + kOut);
         availableMask = int(recomp::gen::trainer::VehicleExtraMaskForModel(
             currentModelHash));
+        for (unsigned extra = 1; extra <= 9; ++extra) {
+          const uint16_t bit = uint16_t(1u) << (extra - 1);
+          if ((availableMask & bit) &&
+              TrainerVehicleExtraIsOn(c, base, currentVehicle, extra))
+            activeMask |= bit;
+        }
       }
     }
     gTrainerCurrentVehicleExtraMask.store(availableMask, std::memory_order_relaxed);
+    gTrainerCurrentVehicleExtraActiveMask.store(activeMask, std::memory_order_relaxed);
     gTrainerCurrentVehicleModelHash.store(currentModelHash, std::memory_order_relaxed);
   }
 
