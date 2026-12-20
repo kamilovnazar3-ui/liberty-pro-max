@@ -84,7 +84,7 @@ enum : uint32_t {
   GET_CAR_CHAR_IS_USING = 0x1B067237,
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
   DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
-  DRAW_CORONA_WITH_INTENSITY = 0xB663683C,
+  DRAW_CORONA = 0x39ED0C43,
   GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
@@ -580,9 +580,12 @@ void TrainerFrame(Ctx& c) {
                  {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
                   Bits(3.25f), Bits(1.35f)});
-          Native(c, base, DRAW_CORONA_WITH_INTENSITY,
-                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(220.0f),
-                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(2.4f)});
+          // DRAW_CORONA is a stock GTA IV native. The similarly named
+          // DRAW_CORONA_WITH_INTENSITY belongs to custom multiplayer APIs
+          // and is not registered by the retail 1.0.8.0 script VM.
+          Native(c, base, DRAW_CORONA,
+                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(200.0f),
+                  0u, 0u, uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue)});
         }
       }
     }
