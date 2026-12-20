@@ -5,6 +5,8 @@ on:
     branches: [trainer-liquid-glass-171]
     paths:
       - '.github/workflows/render-vehicle-preview-test.yml'
+      - 'tools/render_gtaiv_vehicle_previews.py'
+      - 'src/trainer_vehicles.h'
   workflow_dispatch:
 
 permissions:
