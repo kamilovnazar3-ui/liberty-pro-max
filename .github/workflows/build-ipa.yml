@@ -2,7 +2,7 @@ name: Build Liberty Pro Max iOS IPA
 
 on:
   push:
-    branches: [main, pc-native-touch, trainer-on-55, sharp-image, trainer-liquid-glass-171]
+    branches: [main, pc-native-touch, trainer-on-55, sharp-image, trainer-liquid-glass-171, trainer-tuning-online]
     paths:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
@@ -143,7 +143,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 360
     env:
-      CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171') && 'pc-touch' || 'gamepad') }}
+      CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171' || github.ref == 'refs/heads/trainer-tuning-online') && 'pc-touch' || 'gamepad') }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
