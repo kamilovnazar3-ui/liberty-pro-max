@@ -210,7 +210,7 @@ bool TrainerGuestRangeReadable(uint32_t address, uint32_t size) {
 // into the live CVehicle pointer, rejecting freed/reused slots.
 uint32_t TrainerVehiclePointer(uint32_t handle) {
   const uint32_t pool = Rd32(kTrainerVehiclePool);
-  if (!pool || handle == ~0u) return 0;
+  if (!pool || !handle || handle == ~0u) return 0;
   const uint32_t slot = handle >> 8;
   const uint32_t count = Rd32(pool + 8);
   const uint32_t stride = Rd32(pool + 0xC);
@@ -287,8 +287,11 @@ bool TrainerApplyPerformanceStage(Ctx& c, uint32_t base, uint32_t handle,
                                   uint32_t stage) {
   if (stage > 3) stage = 3;
   if (stage == 0) {
+    // Reset traction while the private clone is still installed. If the
+    // native writes through m_pHandling, it must never touch shared stock data.
+    if (Rd32(vehicle + kTrainerHandlingOffset) == slot.clone)
+      Native(c, base, SET_CAR_TRACTION, {handle, Bits(1.0f)});
     Wr32(vehicle + kTrainerHandlingOffset, slot.original);
-    Native(c, base, SET_CAR_TRACTION, {handle, Bits(1.0f)});
     slot.stage = 0;
     WarnF("gtaiv: trainer: factory handling restored handle=%08X\n", handle);
     return true;
