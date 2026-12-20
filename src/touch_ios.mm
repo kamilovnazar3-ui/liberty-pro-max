@@ -1293,13 +1293,18 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerDetailTitle.text = name;
   _trainerDetailText.text = @"GTA IV · ОРИГИНАЛЬНАЯ МОДЕЛЬ\nВыберите стрелками нужный автомобиль. Спавн выполняется игровой очередью.";
   _trainerDetailHint.text = [NSString stringWithFormat:@"MODEL ID  %08X", vehicle.model_hash];
-  _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
+  NSString* vehicleImageName = [NSString stringWithFormat:@"%08X", vehicle.model_hash];
+  NSString* vehicleImagePath = [[NSBundle mainBundle] pathForResource:vehicleImageName
+                                                               ofType:@"png"
+                                                          inDirectory:@"VehicleImages"];
+  UIImage* vehiclePreview = vehicleImagePath ? [UIImage imageWithContentsOfFile:vehicleImagePath] : nil;
+  _trainerDetailIcon.image = vehiclePreview ?: [UIImage systemImageNamed:@"car.side.fill"];
   _trainerDetailIcon.contentMode = UIViewContentModeScaleAspectFit;
   _vehiclePrevButton.hidden = NO;
   _vehicleNextButton.hidden = NO;
   _vehicleIndexLabel.hidden = NO;
   _vehicleSpawnCardButton.hidden = NO;
-  _trainerDetailIcon.backgroundColor = [UIColor colorWithWhite:1 alpha:0.055];
+  _trainerDetailIcon.backgroundColor = vehiclePreview ? UIColor.clearColor : [UIColor colorWithWhite:1 alpha:0.055];
   _trainerDetailIcon.layer.cornerRadius = 12;
   _trainerDetailIcon.layer.borderWidth = 1;
   _trainerDetailIcon.layer.borderColor = [UIColor colorWithRed:0.28 green:0.62 blue:1 alpha:0.32].CGColor;
