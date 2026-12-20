@@ -24,6 +24,7 @@ on:
       - 'tools/render_gtaiv_vehicle_previews.py'
       - 'src/trainer_vehicles.h'
       - 'src/trainer_vehicle_extras.h'
+      - 'src/trainer_vehicle_extra_labels.h'
       - 'Resources/VehicleImages/**'
       - 'port/ios/Info.plist'
   workflow_dispatch:
@@ -42,7 +43,7 @@ permissions:
 
 concurrency:
   group: liberty-pro-max-ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   render-vehicles:

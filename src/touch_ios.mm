@@ -581,7 +581,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [self addSubview:_trainerPanel];
 
     _trainerTitleLabel = [UILabel new];
-    _trainerTitleLabel.text = @"LIBERTY PRO   /   GTA IV   /   ULTIMATE EDITION";
+    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER • ULTIMATE EDITION";
     _trainerTitleLabel.textColor = [UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1.0];
     _trainerTitleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
     _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
