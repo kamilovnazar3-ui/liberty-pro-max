@@ -76,30 +76,28 @@ jobs:
           echo "GAME_DIR=$GAME_DIR" >> "$GITHUB_ENV"
           ls -lh "$GAME_DIR" "$GAME_DIR/pc"
 
-      - name: Render two sample vehicles
+      - name: Install image processing dependency
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p vehicle-preview-test
-          "$OPENRAGE_BIN" --game "$GAME_DIR" model pc/vehicles.img/comet.wft --render vehicle-preview-test/comet.png
-          "$OPENRAGE_BIN" --game "$GAME_DIR" model pc/vehicles.img/admiral.wft --render vehicle-preview-test/admiral.png
-          file vehicle-preview-test/*.png
-          test -s vehicle-preview-test/comet.png
-          test -s vehicle-preview-test/admiral.png
-          python3 - <<'PY'
-          import struct
-          from pathlib import Path
-          for p in Path("vehicle-preview-test").glob("*.png"):
-              data = p.read_bytes()
-              assert data[:8] == bytes.fromhex("89504e470d0a1a0a"), f"{p}: invalid PNG"
-              width, height = struct.unpack(">II", data[16:24])
-              print(f"{p}: {width}x{height}, {len(data)} bytes")
-          PY
+          python3 -m venv "$RUNNER_TEMP/vehicle-render-venv"
+          "$RUNNER_TEMP/vehicle-render-venv/bin/pip" install --disable-pip-version-check Pillow
 
-      - name: Upload sample renders
+      - name: Render the complete trainer vehicle catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/vehicle-render-venv/bin/python" tools/render_gtaiv_vehicle_previews.py \
+            --openrage "$OPENRAGE_BIN" \
+            --game-dir "$GAME_DIR" \
+            --catalog src/trainer_vehicles.h \
+            --output vehicle-previews \
+            --jobs 4
+
+      - name: Upload all vehicle previews
         uses: actions/upload-artifact@v4
         with:
-          name: gtaiv-vehicle-render-test
-          path: vehicle-preview-test/*.png
+          name: gtaiv-vehicle-previews-test
+          path: vehicle-previews/
           if-no-files-found: error
           retention-days: 7
