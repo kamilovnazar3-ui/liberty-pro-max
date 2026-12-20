@@ -591,7 +591,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlass.hidden = YES;  // replaced by the live Metal refraction pass
     _trainerButton.alpha = 0.94;
     [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
+    [_trainerButton addTarget:self action:@selector(pressTrainerButtonGlass) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
+    [_trainerButton addTarget:self action:@selector(releaseTrainerButtonGlass)
+             forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
     trainerHold.minimumPressDuration = 0.38;
@@ -869,6 +872,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         [UIColor colorWithWhite:1 alpha:0.50].CGColor;
     _trainerSelectionGlass.clipsToBounds = YES;
     _trainerSelectionGlass.alpha = 0.96;
+    _trainerSelectionGlass.hidden = YES;  // the live Metal refraction pass draws this shape
     [_trainerCategoryScroll insertSubview:_trainerSelectionGlass atIndex:1];
     _trainerSelectionGlass.hidden = YES;
     [_trainerPanel addSubview:_trainerCategoryScroll];
@@ -1382,7 +1386,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   if (!_trainerGlassMetalView) return;
 
   std::vector<TrainerGlassShape> shapes;
-  shapes.reserve(5);
+  shapes.reserve(6);
 
   auto appendShape = [&](CGRect rect, CGFloat radius, UIColor* tint) {
     if (CGRectIsNull(rect) || CGRectIsEmpty(rect)) return;
@@ -1401,7 +1405,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   if (_trainerButton && !_trainerButton.hidden) {
     appendShape([self convertRect:_trainerButton.bounds fromView:_trainerButton],
-                13.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.20]);
+                13.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.17]);
   }
 
   if (_trainerPanel && !_trainerPanel.hidden && _trainerGlass) {
@@ -1414,6 +1418,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
                 18.0, [UIColor colorWithRed:0.16 green:0.38 blue:0.64 alpha:0.17]);
     appendShape([self convertRect:_trainerDetailGlass.frame fromView:glassContent],
                 18.0, [UIColor colorWithRed:0.18 green:0.42 blue:0.72 alpha:0.17]);
+    if (_trainerSelectionGlass && !_trainerSelectionGlass.hidden) {
+      appendShape([self convertRect:_trainerSelectionGlass.frame fromView:_trainerCategoryScroll],
+                  10.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.17]);
+    }
   }
 
   [_trainerGlassMetalView setGlassShapes:shapes];
@@ -1457,6 +1465,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         self->_trainerButtonGlow.layer.shadowOpacity = 0.0;
         [self setTrainerButtonGlassTintAlpha:0.17];
       } completion:nil];
+}
+
+- (void)pressTrainerButtonGlass {
+  [_trainerGlassMetalView setButtonPressed:YES];
+}
+
+- (void)releaseTrainerButtonGlass {
+  [_trainerGlassMetalView setButtonPressed:NO];
 }
 
 - (void)revealTrainerButton {
