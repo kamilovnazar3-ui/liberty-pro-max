@@ -6,9 +6,6 @@ on:
     paths:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
-      - 'src/trainer_glass_metal.h'
-      - 'src/trainer_glass_metal.mm'
-      - 'tools/patch_trainer_glass.py'
       - 'src/trainer_glass_metal.mm'
       - 'src/trainer_glass_metal.h'
       - 'tools/apply_trainer_glass_runtime.py'
@@ -311,12 +308,6 @@ jobs:
           git clone https://github.com/Awis13/x86recomp.git vendor/x86recomp
           git -C vendor/x86recomp checkout 94d677cb5347886ca95f2a0b63f505468d90b2ab
           test "$(git -C vendor/x86recomp rev-parse HEAD)" = "94d677cb5347886ca95f2a0b63f505468d90b2ab"
-
-      - name: Patch the Metal presenter for Liquid Glass frame capture
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/patch_trainer_glass.py
 
       - name: Syntax-check native PC keyboard and mouse touch controls
         shell: bash
