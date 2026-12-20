@@ -341,6 +341,9 @@ void ApplyTrainer(Ctx& c) {
           std::memcpy(&playerY, &playerYBits, sizeof(playerY));
           const float spawnX = playerX - std::sin(headingRadians) * kSpawnForwardDistance;
           const float spawnY = playerY + std::cos(headingRadians) * kSpawnForwardDistance;
+          uint32_t spawnXBits = 0, spawnYBits = 0;
+          std::memcpy(&spawnXBits, &spawnX, sizeof(spawnXBits));
+          std::memcpy(&spawnYBits, &spawnY, sizeof(spawnYBits));
           uint32_t zBits = Rd32(base + 0xA8);
           float z = 0.0f;
           std::memcpy(&z, &zBits, sizeof(z));
@@ -348,9 +351,7 @@ void ApplyTrainer(Ctx& c) {
           std::memcpy(&zBits, &z, sizeof(zBits));
           Wr32(base + 0xAC, 0);
           CallNative(c, base, CREATE_CAR,
-                     {pendingModel, [&]() { uint32_t v; std::memcpy(&v, &spawnX, sizeof(v)); return v; }(),
-                      [&]() { uint32_t v; std::memcpy(&v, &spawnY, sizeof(v)); return v; }(),
-                      zBits, base + 0xAC, 0u});
+                     {pendingModel, spawnXBits, spawnYBits, zBits, base + 0xAC, 0u});
           const uint32_t vehicle = Rd32(base + 0xAC);
           std::fprintf(stderr,
                        "gtaiv: trainer: CREATE_CAR script-thread result model=%08X handle=%08X\\n",
