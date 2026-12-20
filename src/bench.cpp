@@ -476,6 +476,8 @@ void TrainerFrame(Ctx& c) {
   static int32_t savedOutfitProps[11] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   static bool neonEnabled = false;
   static int neonRed = 48, neonGreen = 142, neonBlue = 255;
+  static bool neonCoronaNativeResolved = false;
+  static gaddr neonCoronaNative = 0;
   static unsigned extraMaskRefreshTicks = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
@@ -729,7 +731,7 @@ void TrainerFrame(Ctx& c) {
           // previous negative offset could bury the corona in tyres/road.
           const float lightZ = groundIsPlausible ? groundZ + 0.085f : modelZ + 0.12f;
           if (lastNeonDiagnosticModel != neonModelHash) {
-            WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\\n",
+            WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\n",
                   neonModelHash, groundResult, groundZ, modelZ, lightZ,
                   neonRed, neonGreen, neonBlue);
             lastNeonDiagnosticModel = neonModelHash;
@@ -740,9 +742,20 @@ void TrainerFrame(Ctx& c) {
                   Bits(4.25f), Bits(1.85f)});
           // 200 corona units are roughly one metre in GTA IV. Wider coronas
           // overlap into a continuous underbody wash instead of six pinpoints.
-          Native(c, base, DRAW_CORONA_WITH_INTENSITY,
-                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(420.0f),
-                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(3.6f)});
+          // DRAW_CORONA is present in GTA IV's script-native table. The
+          // intensity variant is not exposed by this runtime and produced
+          // one missing-native warning per emitter per frame.
+          if (!neonCoronaNativeResolved) {
+            neonCoronaNative = natives::Find(c, DRAW_CORONA);
+            neonCoronaNativeResolved = true;
+            if (!neonCoronaNative)
+              WarnF("gtaiv: trainer neon: DRAW_CORONA native unavailable; vehicle lights remain active\n");
+          }
+          if (neonCoronaNative) {
+            natives::Call(c, base, neonCoronaNative,
+                {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(420.0f),
+                 0u, 0u, uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue)});
+          }
         }
       }
     }

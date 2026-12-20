@@ -468,6 +468,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   NSInteger _selectedTrainerCategory;
   NSMutableDictionary<NSString*, UIScrollView*>* _trainerCategoryPages;
   NSMutableArray<UIButton*>* _trainerCategoryButtons;
+  UILabel* _trainerTuningPartsHeading;
+  UILabel* _trainerTuningPartsStatus;
   UIView* _trainerHeader;
   UIButton* _vehiclePrevButton;
   UIButton* _vehicleNextButton;
@@ -559,7 +561,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerPanel.layer.borderWidth = 1.0;
     _trainerPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
     _trainerGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.10 green:0.38 blue:0.78 alpha:0.18], NO)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.14 green:0.40 blue:0.78 alpha:0.32], NO)];
     _trainerGlass.frame = _trainerPanel.bounds;
     _trainerGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerGlass.layer.cornerRadius = 20;
@@ -764,7 +766,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerHeader.layer.borderColor = [UIColor colorWithRed:0.42 green:0.72 blue:1 alpha:0.34].CGColor;
     _trainerHeader.clipsToBounds = YES;
     _trainerHeaderGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.30 blue:0.62 alpha:0.12], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.12 green:0.38 blue:0.74 alpha:0.26], YES)];
     _trainerHeaderGlass.frame = _trainerHeader.bounds;
     _trainerHeaderGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerHeaderGlass.userInteractionEnabled = NO;
@@ -772,7 +774,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerHeader sendSubviewToBack:_trainerHeaderGlass];
     [_trainerTitleLabel removeFromSuperview];
     [_trainerStatusLabel removeFromSuperview];
-    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER  •  ULTIMATE EDITION";
+    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER • ULTIMATE EDITION";
     _trainerTitleLabel.textColor = [UIColor colorWithRed:0.92 green:0.97 blue:1 alpha:1];
     _trainerTitleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightHeavy];
     _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
@@ -792,7 +794,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerCategoryScroll.showsVerticalScrollIndicator = NO;
     _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
     _trainerSidebarGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.16 green:0.43 blue:0.78 alpha:0.20], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.20 green:0.48 blue:0.82 alpha:0.34], YES)];
     _trainerSidebarGlass.frame = _trainerCategoryScroll.bounds;
     _trainerSidebarGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerSidebarGlass.userInteractionEnabled = NO;
@@ -860,7 +862,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       page.alwaysBounceVertical = YES;
       page.backgroundColor = UIColor.clearColor;
       UIVisualEffectView* pageGlass = [[UIVisualEffectView alloc] initWithEffect:
-          TrainerLiquidGlassEffect([UIColor colorWithWhite:0.16 alpha:0.10], NO)];
+          TrainerLiquidGlassEffect([UIColor colorWithRed:0.18 green:0.34 blue:0.56 alpha:0.30], NO)];
       pageGlass.frame = page.bounds;
       pageGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
       pageGlass.userInteractionEnabled = NO;
@@ -871,6 +873,31 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       for (NSArray* entry in categoryItems[c]) {
         NSString* title = entry[0];
         NSInteger command = [entry[1] integerValue];
+        if (c == 5 && command == 84) {
+          _trainerTuningPartsHeading = [UILabel new];
+          _trainerTuningPartsHeading.tag = 8401;
+          _trainerTuningPartsHeading.text = @"ДЕТАЛИ КУЗОВА И ОБВЕСЫ";
+          _trainerTuningPartsHeading.textColor =
+              [UIColor colorWithRed:0.62 green:0.83 blue:1 alpha:1];
+          _trainerTuningPartsHeading.font =
+              [UIFont systemFontOfSize:10 weight:UIFontWeightHeavy];
+          _trainerTuningPartsHeading.numberOfLines = 1;
+          _trainerTuningPartsHeading.adjustsFontSizeToFitWidth = YES;
+          _trainerTuningPartsHeading.minimumScaleFactor = 0.78;
+          [page addSubview:_trainerTuningPartsHeading];
+
+          _trainerTuningPartsStatus = [UILabel new];
+          _trainerTuningPartsStatus.tag = 8402;
+          _trainerTuningPartsStatus.text =
+              @"Сядьте в автомобиль — список деталей зависит от конкретной модели.";
+          _trainerTuningPartsStatus.textColor = [UIColor colorWithWhite:0.88 alpha:0.84];
+          _trainerTuningPartsStatus.font =
+              [UIFont systemFontOfSize:9 weight:UIFontWeightMedium];
+          _trainerTuningPartsStatus.numberOfLines = 2;
+          _trainerTuningPartsStatus.adjustsFontSizeToFitWidth = YES;
+          _trainerTuningPartsStatus.minimumScaleFactor = 0.80;
+          [page addSubview:_trainerTuningPartsStatus];
+        }
         // Persistent effects use an actual iOS switch styled to match the
         // trainer panel. One-shot actions remain push buttons.
         // Only effects with a real game-thread implementation are
@@ -934,7 +961,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.38].CGColor;
     _trainerDetailPanel.clipsToBounds = YES;
     _trainerDetailGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.12 green:0.38 blue:0.76 alpha:0.18], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.16 green:0.42 blue:0.82 alpha:0.32], YES)];
     _trainerDetailGlass.frame = _trainerDetailPanel.bounds;
     _trainerDetailGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerDetailGlass.userInteractionEnabled = NO;
@@ -1203,9 +1230,21 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
           [item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]];
       const BOOL actionButton = [item isKindOfClass:[UIButton class]];
-      if (!toggleRow && !actionButton) continue;
+      const BOOL tuningSectionLabel =
+          [item isKindOfClass:[UILabel class]] &&
+          (item == _trainerTuningPartsHeading || item == _trainerTuningPartsStatus);
+      if (!toggleRow && !actionButton && !tuningSectionLabel) continue;
 
       item.frame = CGRectMake(rowInset, 9.0 * s + rowIndex * (rowH + rowGap), cellW, rowH);
+      if (tuningSectionLabel) {
+        UILabel* sectionLabel = (UILabel*)item;
+        sectionLabel.textAlignment = NSTextAlignmentLeft;
+        sectionLabel.font = [UIFont systemFontOfSize:
+            (item == _trainerTuningPartsHeading ? 10.0 : 9.0) * s
+            weight:item == _trainerTuningPartsHeading ? UIFontWeightHeavy : UIFontWeightMedium];
+        ++rowIndex;
+        continue;
+      }
       item.layer.cornerRadius = 10.0 * s;
       if (toggleRow) {
         UILabel* label = (UILabel*)item.subviews[0];
@@ -1310,7 +1349,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     const char* rawContext = recomp::gen::trainer::VehicleExtraContext(modelHash, extra);
     NSString* context = [NSString stringWithUTF8String:rawContext ?: "кузовной элемент"];
     _trainerDetailTitle.text = [NSString stringWithFormat:@"%@ · Extra %u", context, extra];
-    _trainerDetailText.text = @"Встроенный элемент именно этой модели автомобиля. Трейнер учитывает вложенные Extra и переключает родительские элементы в правильном порядке. Чтобы не повредить кузов и не вызвать автоматический ремонт, включение на повреждённой машине блокируется, когда игра не предоставляет безопасный способ переключения.";
+    _trainerDetailText.text = @"Реальная съёмная деталь, встроенная в геометрию этой модели GTA IV. Переключение учитывает вложенные Extra и порядок родительских элементов. На повреждённой машине включение блокируется, когда игра не предоставляет безопасный режим без автоматического ремонта.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"wrench.and.screwdriver.fill"];
   } else if (command == 6 || command == 24 || command == 33 || command == 41 ||
              (command >= 61 && command <= 71) || command == 82 || command == 83) {
@@ -2260,12 +2299,38 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIScrollView* page = _trainerCategoryPages[@"ТЮНИНГ"];
   if (!page) return;
   BOOL changed = NO;
+
+  NSUInteger availableParts = 0;
+  for (unsigned extra = 1; extra <= 9; ++extra)
+    if (modelHash && (mask & (1 << (extra - 1)))) ++availableParts;
+
+  if (_trainerTuningPartsHeading && _trainerTuningPartsStatus) {
+    if (!modelHash) {
+      _trainerTuningPartsHeading.hidden = YES;
+      _trainerTuningPartsStatus.hidden = NO;
+      _trainerTuningPartsStatus.text =
+          @"Сядьте в автомобиль — покажу реальные детали, встроенные в эту модель.";
+    } else if (!availableParts) {
+      _trainerTuningPartsHeading.hidden = NO;
+      _trainerTuningPartsHeading.text = @"ДЕТАЛИ КУЗОВА И ОБВЕСЫ";
+      _trainerTuningPartsStatus.hidden = NO;
+      _trainerTuningPartsStatus.text =
+          @"У этой модели нет переключаемых деталей Extra. Доступны окраска, ливрея и настройки характеристик.";
+    } else {
+      _trainerTuningPartsHeading.hidden = NO;
+      _trainerTuningPartsHeading.text = [NSString stringWithFormat:
+          @"ДЕТАЛИ КУЗОВА И ОБВЕСЫ  ·  %lu",
+          (unsigned long)availableParts];
+      _trainerTuningPartsStatus.hidden = YES;
+    }
+  }
+
   for (UIView* item in page.subviews) {
     if (![item isKindOfClass:[UIButton class]]) continue;
     UIButton* button = (UIButton*)item;
     if (button.tag < 84 || button.tag > 92) continue;
     const unsigned extra = (unsigned)(button.tag - 83);
-    const BOOL supported = (mask & (1 << (extra - 1))) != 0;
+    const BOOL supported = modelHash && (mask & (1 << (extra - 1))) != 0;
     const BOOL shouldHide = !supported;
     if (button.hidden != shouldHide) {
       button.hidden = shouldHide;
