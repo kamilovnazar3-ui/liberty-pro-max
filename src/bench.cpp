@@ -700,6 +700,8 @@ void TrainerFrame(Ctx& c) {
             {-halfWidth, frontY, emitterZ}, {halfWidth, frontY, emitterZ},
             {-halfWidth, centreY, emitterZ}, {halfWidth, centreY, emitterZ},
             {-halfWidth, rearY, emitterZ}, {halfWidth, rearY, emitterZ}};
+        bool collisionRequested = false;
+        static uint32_t lastNeonDiagnosticModel = 0;
         for (const auto& offset : kNeonOffsets) {
           Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
                  {neonVehicle, Bits(offset[0]), Bits(offset[1]), Bits(offset[2]),
@@ -707,17 +709,31 @@ void TrainerFrame(Ctx& c) {
           const float worldX = Float(Rd32(base + kOut));
           const float worldY = Float(Rd32(base + kOut + 4));
           const float modelZ = Float(Rd32(base + kOut + 8));
-          Wr32(base + kOut + 12, 0);
-          // GTA IV's ground query searches down from the supplied Z. Start
-          // high enough to cover slopes, raised roads and vehicle suspension.
-          const bool hasGround = (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                 {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12}) & 0xFFu) != 0;
+          // Initialize the output to a sentinel: some native implementations
+          // leave the pointer untouched when no collision is found.
+          Wr32(base + kOut + 12, Bits(100000.0f));
+          const uint32_t groundResult = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                 {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
           const float groundZ = Float(Rd32(base + kOut + 12));
-          if (!hasGround)
+          // Reject stale/sentinel values and surfaces above the emitter. The
+          // neon belongs on the road below the car, not on a bridge/roof.
+          const bool groundIsPlausible = groundResult != 0 &&
+              std::isfinite(groundZ) && groundZ < 99999.0f &&
+              groundZ <= modelZ + 0.20f && groundZ >= modelZ - 4.0f;
+          if (!groundIsPlausible && !collisionRequested) {
             Native(c, base, REQUEST_COLLISION_AT_POSN,
                    {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
-          const float lightZ = hasGround && std::isfinite(groundZ)
-              ? groundZ + 0.085f : modelZ - 0.12f;
+            collisionRequested = true;
+          }
+          // Keep the fallback just outside the lowest model geometry. The
+          // previous negative offset could bury the corona in tyres/road.
+          const float lightZ = groundIsPlausible ? groundZ + 0.085f : modelZ + 0.12f;
+          if (lastNeonDiagnosticModel != neonModelHash) {
+            WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\\n",
+                  neonModelHash, groundResult, groundZ, modelZ, lightZ,
+                  neonRed, neonGreen, neonBlue);
+            lastNeonDiagnosticModel = neonModelHash;
+          }
           Native(c, base, DRAW_LIGHT_WITH_RANGE,
                  {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
