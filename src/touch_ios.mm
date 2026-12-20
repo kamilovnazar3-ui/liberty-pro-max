@@ -1304,6 +1304,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   } else if ((command >= 50 && command <= 60) || (command >= 72 && command <= 80)) {
     _trainerDetailText.text = @"Одежда, текстуры и аксессуары, доступные текущей модели Нико. GTA IV одновременно отображает не более двух аксессуаров.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"tshirt.fill"];
+  } else if (command >= 84 && command <= 92) {
+    const unsigned extra = (unsigned)(command - 83);
+    const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
+    const char* rawContext = recomp::gen::trainer::VehicleExtraContext(modelHash, extra);
+    NSString* context = [NSString stringWithUTF8String:rawContext ?: "кузовной элемент"];
+    _trainerDetailTitle.text = [NSString stringWithFormat:@"%@ · Extra %u", context, extra];
+    _trainerDetailText.text = @"Встроенный элемент именно этой модели автомобиля. Трейнер учитывает вложенные Extra и переключает родительские элементы в правильном порядке. Чтобы не повредить кузов и не вызвать автоматический ремонт, включение на повреждённой машине блокируется, когда игра не предоставляет безопасный способ переключения.";
+    if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"wrench.and.screwdriver.fill"];
   } else if (command == 6 || command == 24 || command == 33 || command == 41 ||
              (command >= 61 && command <= 71) || command == 82 || command == 83) {
     _trainerDetailText.text = enabled
