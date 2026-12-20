@@ -763,9 +763,8 @@ void TrainerFrame(Ctx& c) {
           maxX = readMaxX; maxY = readMaxY;
         }
         // Draw the underbody light from the vehicle's own dimensions.
-        // Do not make light rendering depend on GET_GROUND_Z_FOR_3D_COORD:
-        // when collision is not ready that native can return false for every
-        // sample, which previously skipped every single light.
+        // Ground probing is optional: if collision is not ready, use the
+        // vehicle's lower model bound instead of skipping all light calls.
         const float halfWidth = std::clamp((maxX - minX) * 0.16f, 0.22f, 0.42f);
         const float length = maxY - minY;
         const float emitterZ = std::clamp(minZ + 0.25f, -1.10f, 0.20f);
@@ -774,18 +773,24 @@ void TrainerFrame(Ctx& c) {
 
         static uint32_t lastNeonDiagnosticModel = 0;
         static bool neonLightNativesResolved = false;
-        static gaddr neonSpotLightNative = 0;
         static gaddr neonPointLightNative = 0;
+        static gaddr neonSpotLightNative = 0;
+        static gaddr neonGroundNative = 0;
         if (!neonLightNativesResolved) {
-          neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
           neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
+          neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
+          neonGroundNative = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
           neonLightNativesResolved = true;
-          WarnF("gtaiv: trainer neon: DRAW_SPOT_LIGHT %s; DRAW_LIGHT_WITH_RANGE %s\n",
+          WarnF("gtaiv: trainer neon natives: point=%s spot=%s ground=%s\n",
+                neonPointLightNative ? "available" : "unavailable",
                 neonSpotLightNative ? "available" : "unavailable",
-                neonPointLightNative ? "available" : "unavailable");
+                neonGroundNative ? "available" : "unavailable");
         }
 
-        if (neonSpotLightNative || neonPointLightNative) {
+        unsigned groundHits = 0;
+        unsigned fallbackHeights = 0;
+        bool collisionRequested = false;
+        if (neonPointLightNative || neonSpotLightNative) {
           for (const float row : kNeonRows) {
             const float offsetY = minY + length * row;
             for (const float column : kNeonColumns) {
@@ -801,31 +806,57 @@ void TrainerFrame(Ctx& c) {
                   std::fabs(worldY) > 20000.0f || std::fabs(modelZ) > 5000.0f)
                 continue;
 
-              // Vehicle bounds place the anchor just above the lower edge.
-              // Put the spotlight above it and aim straight at the road.
-              const float lightZ = modelZ + 0.70f;
-              if (neonSpotLightNative) {
+              // emitterZ is minZ + 0.25 m, so modelZ - 0.20 m is a safe
+              // near-ground fallback when the collision query has no result.
+              float surfaceZ = modelZ - 0.20f;
+              if (neonGroundNative) {
+                Wr32(base + kOut + 12, Bits(100000.0f));
+                const uint32_t groundResult = natives::Call(c, base, neonGroundNative,
+                    {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
+                const float groundZ = Float(Rd32(base + kOut + 12));
+                if ((groundResult & 0xFFu) != 0 && std::isfinite(groundZ) &&
+                    groundZ < 99999.0f && groundZ <= modelZ + 0.35f &&
+                    groundZ >= modelZ - 4.0f) {
+                  surfaceZ = groundZ;
+                  ++groundHits;
+                } else {
+                  ++fallbackHeights;
+                  if (!collisionRequested) {
+                    Native(c, base, REQUEST_COLLISION_AT_POSN,
+                           {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
+                    collisionRequested = true;
+                  }
+                }
+              } else {
+                ++fallbackHeights;
+              }
+
+              if (neonPointLightNative) {
+                // A compact point source placed just above the road produces
+                // the continuous pool below the chassis without an upward beam.
+                natives::Call(c, base, neonPointLightNative,
+                    {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.035f),
+                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                     Bits(1.80f), Bits(1.25f)});
+              } else {
+                // Reserve the downward spot light for native tables which do
+                // not expose DRAW_LIGHT_WITH_RANGE.
                 natives::Call(c, base, neonSpotLightNative,
-                    {Bits(worldX), Bits(worldY), Bits(lightZ),
+                    {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.65f),
                      Bits(0.0f), Bits(0.0f), Bits(-1.0f),
                      uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
                      Bits(2.40f), Bits(1.35f), Bits(34.0f), Bits(72.0f)});
-              } else {
-                // Older/limited native tables may omit DRAW_SPOT_LIGHT.
-                // Keep a point-light fallback, still anchored below the car.
-                natives::Call(c, base, neonPointLightNative,
-                    {Bits(worldX), Bits(worldY), Bits(modelZ + 0.06f),
-                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                     Bits(1.65f), Bits(1.10f)});
               }
             }
           }
         }
 
         if (lastNeonDiagnosticModel != neonModelHash) {
-          WarnF("gtaiv: trainer neon: model=%08X spot=%s point=%s emitters=15 rgb=%d,%d,%d\n",
-                neonModelHash, neonSpotLightNative ? "yes" : "no",
-                neonPointLightNative ? "yes" : "no", neonRed, neonGreen, neonBlue);
+          WarnF("gtaiv: trainer neon: model=%08X point=%s spot=%s ground=%s hits=%u fallback=%u rgb=%d,%d,%d\n",
+                neonModelHash, neonPointLightNative ? "yes" : "no",
+                neonSpotLightNative ? "yes" : "no",
+                neonGroundNative ? "yes" : "no", groundHits, fallbackHeights,
+                neonRed, neonGreen, neonBlue);
           lastNeonDiagnosticModel = neonModelHash;
         }
       }
