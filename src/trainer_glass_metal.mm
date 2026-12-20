@@ -190,6 +190,10 @@ static void ReleaseCaptureToken(void* token) {
   id<MTLTexture> _sourceTexture;
   CGSize _sourceSize;
   std::vector<TrainerGlassShape> _shapes;
+  CGFloat _buttonScale;
+  CGFloat _buttonScaleVelocity;
+  CGFloat _buttonScaleTarget;
+  CFTimeInterval _lastSpringTime;
   CGFloat _buttonScale = 1.0;
   CGFloat _buttonVelocity = 0.0;
   CFTimeInterval _lastButtonTick = 0.0;
@@ -216,6 +220,10 @@ static void ReleaseCaptureToken(void* token) {
     metalLayer.maximumDrawableCount = 2;
     metalLayer.contentsScale = self.contentScaleFactor;
     metalLayer.backgroundColor = UIColor.clearColor.CGColor;
+    _buttonScale = 1.0;
+    _buttonScaleVelocity = 0.0;
+    _buttonScaleTarget = 1.0;
+    _lastSpringTime = CACurrentMediaTime();
     g_activeGlassView = self;
   }
   return self;
@@ -280,6 +288,31 @@ static void ReleaseCaptureToken(void* token) {
   samplerDescriptor.tAddressMode = MTLSamplerAddressModeClampToEdge;
   _sampler = [_device newSamplerStateWithDescriptor:samplerDescriptor];
   return _sampler != nil;
+}
+
+- (void)setButtonPressed:(BOOL)pressed {
+  _buttonScaleTarget = pressed ? 1.14 : 1.0;
+  [self renderLatestFrame];
+}
+
+- (void)updateButtonSpring {
+  CFTimeInterval now = CACurrentMediaTime();
+  CGFloat remaining = (CGFloat)std::clamp<CFTimeInterval>(now - _lastSpringTime, 0.0, 0.05);
+  _lastSpringTime = now;
+  // Substeps preserve the reference k=170 / c=11 spring at 24 FPS.
+  while (remaining > 0.0) {
+    CGFloat dt = std::min<CGFloat>(remaining, 1.0 / 120.0);
+    CGFloat acceleration = (_buttonScaleTarget - _buttonScale) * 170.0
+        - _buttonScaleVelocity * 11.0;
+    _buttonScaleVelocity += acceleration * dt;
+    _buttonScale += _buttonScaleVelocity * dt;
+    remaining -= dt;
+  }
+  if (std::abs(_buttonScale - _buttonScaleTarget) < 0.0005 &&
+      std::abs(_buttonScaleVelocity) < 0.01) {
+    _buttonScale = _buttonScaleTarget;
+    _buttonScaleVelocity = 0.0;
+  }
 }
 
 - (void)setGlassShapes:(const std::vector<TrainerGlassShape>&)shapes {
@@ -363,6 +396,7 @@ static void ReleaseCaptureToken(void* token) {
     return;
   }
 
+  [self updateButtonSpring];
   GlassUniforms uniforms{};
   uniforms.size[0] = (float)CGRectGetWidth(self.bounds);
   uniforms.size[1] = (float)CGRectGetHeight(self.bounds);
@@ -371,12 +405,22 @@ static void ReleaseCaptureToken(void* token) {
 
   for (uint32_t i = 0; i < uniforms.count; ++i) {
     const TrainerGlassShape& shape = _shapes[i];
-    uniforms.rects[i][0] = (float)shape.rect.origin.x;
-    uniforms.rects[i][1] = (float)shape.rect.origin.y;
-    uniforms.rects[i][2] = (float)shape.rect.size.width;
-    uniforms.rects[i][3] = (float)shape.rect.size.height;
+    CGRect rect = shape.rect;
+    CGFloat radius = shape.radius;
+    // The button is inserted first in the shape list; its glass expands with
+    // the same spring as the visible IV capsule.
+    if (i == 0) {
+      CGFloat w = rect.size.width * _buttonScale;
+      CGFloat h = rect.size.height * _buttonScale;
+      rect = CGRectMake(rect.midX - w * 0.5, rect.midY - h * 0.5, w, h);
+      radius *= _buttonScale;
+    }
+    uniforms.rects[i][0] = (float)rect.origin.x;
+    uniforms.rects[i][1] = (float)rect.origin.y;
+    uniforms.rects[i][2] = (float)rect.size.width;
+    uniforms.rects[i][3] = (float)rect.size.height;
     std::memcpy(uniforms.tints[i], shape.tint, sizeof(shape.tint));
-    uniforms.radii[i] = (float)shape.radius;
+    uniforms.radii[i] = (float)radius;
   }
 
   // Reference values from Liquid Glass_ жидкое стекло.html:
