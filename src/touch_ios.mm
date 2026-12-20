@@ -1241,7 +1241,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         sectionLabel.textAlignment = NSTextAlignmentLeft;
         sectionLabel.font = [UIFont systemFontOfSize:
             (item == _trainerTuningPartsHeading ? 10.0 : 9.0) * s
-            weight:item == _trainerTuningPartsHeading ? UIFontWeightHeavy : UIFontWeightMedium];
+            weight:(item == _trainerTuningPartsHeading ? UIFontWeightHeavy : UIFontWeightMedium)];
         ++rowIndex;
         continue;
       }
@@ -2324,6 +2324,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       _trainerTuningPartsStatus.hidden = YES;
     }
   }
+  // A changed model may reveal only the status label and no Extra buttons.
+  // Force the page's content size and frames to be recalculated in that case.
+  changed = YES;
 
   for (UIView* item in page.subviews) {
     if (![item isKindOfClass:[UIButton class]]) continue;
