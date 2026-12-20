@@ -134,6 +134,11 @@ enum : uint32_t {
   GET_NUM_CAR_COLOURS = 0x5AA025C2,
   GET_CAR_COLOURS = 0x6CAC3D62,
   CHANGE_CAR_COLOUR = 0x06441EAF,
+  GET_EXTRA_CAR_COLOURS = 0x25B87BCA,
+  SET_EXTRA_CAR_COLOURS = 0x6CB14354,
+  GET_NUM_CAR_LIVERIES = 0x0A632BB4,
+  GET_CAR_LIVERY = 0x10237666,
+  SET_CAR_LIVERY = 0x2E9E149D,
   SET_ENGINE_HEALTH = 0x3F413561,
   SET_CAR_TRACTION = 0x278F2D0A,
   SET_PLAYER_FAST_RELOAD = 0x29B53DFF,
@@ -173,6 +178,163 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 }
 
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
+// GTA IV 1.0.8.0 CVehicle::m_pHandling and tHandlingData layout,
+// cross-checked against the IV-SDK and this port's vehicles_misc.cpp.
+constexpr uint32_t kTrainerVehiclePool = 0x01252CD0;
+constexpr uint32_t kTrainerHandlingOffset = 0xE18;
+constexpr uint32_t kTrainerHandlingSize = 0x110;
+constexpr unsigned kTrainerHandlingSlots = 128;
+
+struct TrainerHandlingSlot {
+  uint32_t handle = 0;
+  uint32_t original = 0;
+  uint32_t clone = 0;
+  uint8_t stage = 0;
+};
+
+TrainerHandlingSlot g_trainerHandlingSlots[kTrainerHandlingSlots]{};
+uint32_t g_trainerHandlingPool = 0;
+unsigned g_trainerHandlingPoolUsed = 0;
+
+bool TrainerGuestRangeReadable(uint32_t address, uint32_t size) {
+  if (!g_proc || !address || !size || address + size < address) return false;
+  const uint32_t last = address + size - 1;
+  const auto readable = [](uint32_t va) {
+    return g_proc->mem.IsCommitted(va) &&
+           (uint8_t(g_proc->mem.QueryProt(va)) & uint8_t(Prot::R)) != 0;
+  };
+  return readable(address) && readable(last);
+}
+
+// Convert GTA IV's vehicle pool handle (slot << 8 | generation byte)
+// into the live CVehicle pointer, rejecting freed/reused slots.
+uint32_t TrainerVehiclePointer(uint32_t handle) {
+  const uint32_t pool = Rd32(kTrainerVehiclePool);
+  if (!pool || handle == ~0u) return 0;
+  const uint32_t slot = handle >> 8;
+  const uint32_t count = Rd32(pool + 8);
+  const uint32_t stride = Rd32(pool + 0xC);
+  const uint32_t flags = Rd32(pool + 4);
+  const uint32_t objects = Rd32(pool);
+  if (!objects || !flags || !stride || slot >= count) return 0;
+  if (Rd8(flags + slot) != (handle & 0xFFu)) return 0;
+  return objects + slot * stride;
+}
+
+uint32_t TrainerAllocateHandlingClone() {
+  if (!g_trainerHandlingPool) {
+    constexpr uint32_t kPoolBytes = 0x10000;
+    const uint64_t address = g_proc->vm.Reserve(0, kPoolBytes);
+    if (!address || !g_proc->vm.Commit(address, kPoolBytes, Prot::RW)) return 0;
+    g_trainerHandlingPool = uint32_t(address);
+  }
+  if (g_trainerHandlingPoolUsed >= kTrainerHandlingSlots) return 0;
+  const uint32_t address =
+      g_trainerHandlingPool + g_trainerHandlingPoolUsed * kTrainerHandlingSize;
+  ++g_trainerHandlingPoolUsed;
+  return address;
+}
+
+TrainerHandlingSlot* TrainerGetHandlingSlot(uint32_t handle, uint32_t vehicle) {
+  if (!handle || !vehicle) return nullptr;
+  const uint32_t currentHandling = Rd32(vehicle + kTrainerHandlingOffset);
+  if (!TrainerGuestRangeReadable(currentHandling, kTrainerHandlingSize)) {
+    WarnF("gtaiv: trainer: invalid handling pointer %08X for vehicle %08X\n",
+          currentHandling, handle);
+    return nullptr;
+  }
+
+  TrainerHandlingSlot* slot = nullptr;
+  for (auto& candidate : g_trainerHandlingSlots) {
+    if (candidate.handle == handle) {
+      slot = &candidate;
+      break;
+    }
+  }
+  if (!slot) {
+    for (auto& candidate : g_trainerHandlingSlots) {
+      if (!candidate.handle || !TrainerVehiclePointer(candidate.handle)) {
+        slot = &candidate;
+        break;
+      }
+    }
+    if (!slot) {
+      WarnF("gtaiv: trainer: per-vehicle handling pool is full\n");
+      return nullptr;
+    }
+    if (!slot->clone) slot->clone = TrainerAllocateHandlingClone();
+    if (!slot->clone) {
+      WarnF("gtaiv: trainer: unable to allocate private handling data\n");
+      return nullptr;
+    }
+    slot->handle = handle;
+    slot->original = currentHandling;
+    slot->stage = 0;
+  } else if (currentHandling != slot->clone) {
+    // The game restored/replaced the vehicle's handling pointer. Treat the
+    // newly installed pointer as its stock data and reset only this instance.
+    slot->original = currentHandling;
+    slot->stage = 0;
+  }
+
+  if (!TrainerGuestRangeReadable(slot->original, kTrainerHandlingSize))
+    return nullptr;
+  return slot;
+}
+
+bool TrainerApplyPerformanceStage(Ctx& c, uint32_t base, uint32_t handle,
+                                  uint32_t vehicle, TrainerHandlingSlot& slot,
+                                  uint32_t stage) {
+  if (stage > 3) stage = 3;
+  if (stage == 0) {
+    Wr32(vehicle + kTrainerHandlingOffset, slot.original);
+    Native(c, base, SET_CAR_TRACTION, {handle, Bits(1.0f)});
+    slot.stage = 0;
+    WarnF("gtaiv: trainer: factory handling restored handle=%08X\n", handle);
+    return true;
+  }
+
+  // Never write into the shared model handling table. Copy the full 0x110-byte
+  // 1.0.8.0 structure into a private guest-memory block for this vehicle.
+  std::memcpy(GPtr(slot.clone), GPtr(slot.original), kTrainerHandlingSize);
+  constexpr float kDriveFactor[] = {1.0f, 1.10f, 1.20f, 1.30f};
+  constexpr float kInertiaFactor[] = {1.0f, 0.96f, 0.92f, 0.88f};
+  constexpr float kSpeedFactor[] = {1.0f, 1.05f, 1.10f, 1.15f};
+  constexpr float kBrakeFactor[] = {1.0f, 1.08f, 1.16f, 1.24f};
+  constexpr float kSuspensionFactor[] = {1.0f, 1.04f, 1.08f, 1.12f};
+  constexpr float kDampingFactor[] = {1.0f, 1.03f, 1.06f, 1.09f};
+  constexpr float kTractionFactor[] = {1.0f, 1.05f, 1.10f, 1.15f};
+
+  const auto scaleField = [&](uint32_t offset, float factor,
+                              float minimum, float maximum) {
+    const float value = Float(Rd32(slot.clone + offset));
+    if (!std::isfinite(value) || value <= 0.0f) return;
+    Wr32(slot.clone + offset,
+         Bits(std::clamp(value * factor, minimum, maximum)));
+  };
+
+  scaleField(0x44, kDriveFactor[stage], 0.001f, 2.0f);       // drive force
+  scaleField(0x48, kInertiaFactor[stage], 0.05f, 10.0f);     // engine inertia
+  // m_fV_times12, m_fV and the per-gear speed limits are derived together.
+  for (uint32_t offset = 0x4C; offset < 0x74; offset += 4)
+    scaleField(offset, kSpeedFactor[stage], 1.0f, 400.0f);
+  for (uint32_t offset = 0x74; offset <= 0x7C; offset += 4)
+    scaleField(offset, kBrakeFactor[stage], 0.001f, 3.0f);
+  scaleField(0xB4, kSuspensionFactor[stage], 0.001f, 10.0f);
+  scaleField(0xB8, kDampingFactor[stage], 0.001f, 10.0f);
+  scaleField(0xBC, kDampingFactor[stage], 0.001f, 10.0f);
+
+  Wr32(vehicle + kTrainerHandlingOffset, slot.clone);
+  Native(c, base, SET_CAR_TRACTION,
+         {handle, Bits(kTractionFactor[stage])});
+  slot.stage = uint8_t(stage);
+  WarnF("gtaiv: trainer: performance stage=%u handle=%08X drive=%.2f speed=%.2f brake=%.2f\n",
+        stage, handle, kDriveFactor[stage], kSpeedFactor[stage],
+        kBrakeFactor[stage]);
+  return true;
+}
+#endif
+
 // iOS invincibility toggle: command 1 calls SET_CHAR_INVINCIBLE on the game thread.
 // Commands are queued by the UIKit overlay and executed here on GTA IV's
 // main thread, where the script-native context and guest stack are valid.
@@ -687,6 +849,60 @@ void TrainerFrame(Ctx& c) {
               command == 65 ? "primary" : "secondary", primary, secondary);
       } else {
         WarnF("gtaiv: trainer: paint channel change requires current vehicle\n");
+      }
+    } else if (command == 67 || command == 68) {
+      // The third and fourth GTA IV paint channels are model-dependent.
+      constexpr uint32_t kVehicleColourCount = 134;
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        Native(c, base, GET_EXTRA_CAR_COLOURS,
+               {vehicle, base + kOut, base + kOut + 4});
+        uint32_t third = Rd32(base + kOut);
+        uint32_t fourth = Rd32(base + kOut + 4);
+        if (third >= kVehicleColourCount) third = 0;
+        if (fourth >= kVehicleColourCount) fourth = 0;
+        if (command == 67)
+          third = (third + 1) % kVehicleColourCount;
+        else
+          fourth = (fourth + 1) % kVehicleColourCount;
+        Native(c, base, SET_EXTRA_CAR_COLOURS, {vehicle, third, fourth});
+        WarnF("gtaiv: trainer: extra paint channels third=%u fourth=%u\n",
+              third, fourth);
+      } else {
+        WarnF("gtaiv: trainer: extra paint requires current vehicle\n");
+      }
+    } else if (command == 69) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        Native(c, base, GET_NUM_CAR_LIVERIES, {vehicle, base + kOut + 4});
+        const uint32_t count = Rd32(base + kOut + 4);
+        if (count > 1 && count <= 4) {
+          Native(c, base, GET_CAR_LIVERY, {vehicle, base + kOut + 4});
+          uint32_t current = Rd32(base + kOut + 4);
+          if (current >= count) current = 0;
+          const uint32_t next = (current + 1) % count;
+          Native(c, base, SET_CAR_LIVERY, {vehicle, next});
+          WarnF("gtaiv: trainer: vehicle livery %u/%u\n", next + 1, count);
+        } else {
+          WarnF("gtaiv: trainer: this model has no alternate livery\n");
+        }
+      } else {
+        WarnF("gtaiv: trainer: livery change requires current vehicle\n");
+      }
+    } else if (command == 70 || command == 71) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t handle = Rd32(base + kOut);
+      const uint32_t vehicle = TrainerVehiclePointer(handle);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {handle}) & 0xFFu)) {
+        TrainerHandlingSlot* slot = TrainerGetHandlingSlot(handle, vehicle);
+        if (slot) {
+          const uint32_t stage = command == 70 ? (uint32_t(slot->stage) + 1) % 4 : 0;
+          TrainerApplyPerformanceStage(c, base, handle, vehicle, *slot, stage);
+        }
+      } else {
+        WarnF("gtaiv: trainer: performance tuning requires current vehicle\n");
       }
     } else if (command == 45) {
       chaosMode = !chaosMode;
