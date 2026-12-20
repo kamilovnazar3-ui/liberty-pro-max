@@ -1418,7 +1418,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
                 18.0, [UIColor colorWithRed:0.16 green:0.38 blue:0.64 alpha:0.17]);
     appendShape([self convertRect:_trainerDetailGlass.frame fromView:glassContent],
                 18.0, [UIColor colorWithRed:0.18 green:0.42 blue:0.72 alpha:0.17]);
-    if (_trainerSelectionGlass && !_trainerSelectionGlass.hidden) {
+    if (_trainerSelectionGlass) {
       appendShape([self convertRect:_trainerSelectionGlass.frame fromView:_trainerCategoryScroll],
                   10.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.17]);
     }
@@ -1631,11 +1631,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   }
   if (_trainerSelectionGlass && sender && !CGRectIsEmpty(sender.frame)) {
     const CGRect target = CGRectInset(sender.frame, 0.5, 0.5);
-    [UIView animateWithDuration:0.42 delay:0
-        usingSpringWithDamping:0.78 initialSpringVelocity:0.24
-        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-        animations:^{ self->_trainerSelectionGlass.frame = target; }
-        completion:nil];
+    _trainerSelectionGlass.frame = target;
   }
   for (NSString* name in _trainerCategoryPages)
     _trainerCategoryPages[name].hidden = ![name isEqualToString:selected];
@@ -1648,6 +1644,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _vehicleIndexLabel.hidden = !showVehicle;
   _vehicleSpawnCardButton.hidden = !showVehicle;
   if (showVehicle) [self updateVehicleCard];
+  [self updateMetalGlassGeometry];
 }
 
 - (void)handleVehicleExtraToggle:(GtaivGlassSwitch*)sender {
