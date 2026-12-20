@@ -436,6 +436,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIButton* _larger;
   UIButton* _addButton; UIButton* _deleteButton; UIButton* _opacityDown; UIButton* _opacityUp; UIButton* _resetLayout;
   UIButton* _trainerButton;
+  UIView* _trainerButtonGlow;
   UIVisualEffectView* _trainerButtonGlass;
   CGPoint _trainerDragOffset;
   BOOL _trainerDragging;
@@ -542,13 +543,27 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_editToggle addTarget:self action:@selector(toggleEditing) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_editToggle];
 
+    _trainerButtonGlow = [UIView new];
+    _trainerButtonGlow.userInteractionEnabled = NO;
+    _trainerButtonGlow.backgroundColor = UIColor.clearColor;
+    _trainerButtonGlow.layer.cornerRadius = 13;
+    _trainerButtonGlow.layer.borderWidth = 1.0;
+    _trainerButtonGlow.layer.borderColor =
+        [UIColor colorWithRed:0.28 green:0.66 blue:1 alpha:0.0].CGColor;
+    _trainerButtonGlow.layer.shadowColor =
+        [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
+    _trainerButtonGlow.layer.shadowOpacity = 0.0;
+    _trainerButtonGlow.layer.shadowRadius = 22;
+    _trainerButtonGlow.layer.shadowOffset = CGSizeZero;
+    [self addSubview:_trainerButtonGlow];
+
     _trainerButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_trainerButton setTitle:@"IV" forState:UIControlStateNormal];
-    _trainerButton.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightHeavy];
+    _trainerButton.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightHeavy];
     _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerButton setTitleColor:[UIColor colorWithRed:0.88 green:0.96 blue:1 alpha:1] forState:UIControlStateNormal];
     _trainerButton.backgroundColor = UIColor.clearColor;
-    _trainerButton.layer.cornerRadius = 16;
+    _trainerButton.layer.cornerRadius = 13;
     _trainerButton.layer.borderWidth = 1.0;
     _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.62].CGColor;
     _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
@@ -560,10 +575,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlass.frame = _trainerButton.bounds;
     _trainerButtonGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerButtonGlass.userInteractionEnabled = NO;
-    _trainerButtonGlass.layer.cornerRadius = 16;
+    _trainerButtonGlass.layer.cornerRadius = 13;
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
     _trainerButton.alpha = 0.94;
+    [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
@@ -1153,9 +1169,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 166, 15, 164, 32);
+  _trainerButton.frame = CGRectMake(right - 150, 16, 150, 26);
   _trainerButtonGlass.frame = _trainerButton.bounds;
-  _trainerButtonGlass.layer.cornerRadius = 16;
+  _trainerButtonGlass.layer.cornerRadius = 13;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -1166,6 +1182,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         std::clamp<CGFloat>(cx, halfW, std::max<CGFloat>(halfW, width - halfW)),
         std::clamp<CGFloat>(cy, halfH, std::max<CGFloat>(halfH, height - halfH)));
   }
+  _trainerButtonGlow.frame = _trainerButton.frame;
+  _trainerButtonGlow.layer.cornerRadius = 13;
+  _trainerButtonGlow.layer.shadowPath =
+      [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:13].CGPath;
 
   // Three-column Liquid Glass layout: reference canvas is 926x428 pt.
   // The content block targets 666x261 pt (126 + 14 + 254 + 14 + 256).
@@ -1351,16 +1371,18 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)fadeTrainerButton {
   if (!_trainerButton || _trainerButton.hidden) return;
   const NSUInteger generation = _trainerButtonPulseGeneration;
-  [UIView animateWithDuration:0.72 delay:2.4
+  [UIView animateWithDuration:0.55 delay:0.95
       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
       animations:^{
         if (generation != self->_trainerButtonPulseGeneration) return;
-        self->_trainerButton.alpha = 0.22;
-        self->_trainerButton.layer.shadowOpacity = 0.10;
-        self->_trainerButton.layer.shadowRadius = 8.0;
+        self->_trainerButton.alpha = 0.68;
+        self->_trainerButton.layer.shadowOpacity = 0.12;
+        self->_trainerButton.layer.shadowRadius = 7.0;
         self->_trainerButton.layer.borderColor =
-            [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.48].CGColor;
-        self->_trainerButton.layer.borderWidth = 1.0;
+            [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.40].CGColor;
+        self->_trainerButton.layer.borderWidth = 0.8;
+        self->_trainerButtonGlow.alpha = 0.0;
+        self->_trainerButtonGlow.layer.shadowOpacity = 0.0;
         [self setTrainerButtonGlassTintAlpha:0.17];
       } completion:nil];
 }
@@ -1372,7 +1394,16 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   ++_trainerButtonPulseGeneration;
   const NSUInteger generation = _trainerButtonPulseGeneration;
   [_trainerButton.layer removeAllAnimations];
+  [_trainerButtonGlow.layer removeAllAnimations];
   _trainerButton.alpha = 1.0;
+  _trainerButtonGlow.alpha = 1.0;
+  _trainerButtonGlow.transform = CGAffineTransformIdentity;
+  _trainerButtonGlow.layer.borderColor =
+      [UIColor colorWithRed:0.44 green:0.82 blue:1 alpha:0.98].CGColor;
+  _trainerButtonGlow.layer.shadowOpacity = 1.0;
+  _trainerButtonGlow.layer.shadowRadius = 24.0;
+  _trainerButtonGlow.layer.shadowPath =
+      [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:13].CGPath;
   _trainerButton.transform = CGAffineTransformIdentity;
   _trainerButton.layer.borderColor =
       [UIColor colorWithRed:0.38 green:0.78 blue:1 alpha:0.98].CGColor;
@@ -1383,17 +1414,19 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerButton.layer.shadowOffset = CGSizeZero;
   [self setTrainerButtonGlassTintAlpha:0.42];
 
-  [UIView animateWithDuration:0.16 delay:0
-      usingSpringWithDamping:0.42 initialSpringVelocity:0.85
+  [UIView animateWithDuration:0.15 delay:0
+      usingSpringWithDamping:0.48 initialSpringVelocity:0.95
       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
       animations:^{
-        self->_trainerButton.transform = CGAffineTransformMakeScale(1.09, 1.08);
+        self->_trainerButton.transform = CGAffineTransformMakeScale(1.10, 1.08);
+        self->_trainerButtonGlow.transform = CGAffineTransformMakeScale(1.16, 1.30);
       } completion:^(BOOL finished) {
         if (generation != self->_trainerButtonPulseGeneration) return;
         [UIView animateWithDuration:0.22 delay:0
             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
             animations:^{
               self->_trainerButton.transform = CGAffineTransformIdentity;
+               self->_trainerButtonGlow.transform = CGAffineTransformIdentity;
             } completion:nil];
       }];
   [self fadeTrainerButton];
@@ -1415,6 +1448,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButton.center = CGPointMake(
         std::clamp<CGFloat>(p.x + _trainerDragOffset.x, halfW, std::max<CGFloat>(halfW, self.bounds.size.width - halfW)),
         std::clamp<CGFloat>(p.y + _trainerDragOffset.y, halfH, std::max<CGFloat>(halfH, self.bounds.size.height - halfH)));
+    _trainerButtonGlow.center = _trainerButton.center;
     _trainerMoved = YES;
   } else if ((gesture.state == UIGestureRecognizerStateEnded ||
               gesture.state == UIGestureRecognizerStateCancelled ||
@@ -1438,7 +1472,6 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerMoved = NO;
     return;
   }
-  [self revealTrainerButton];
   _trainerPanel.hidden = !_trainerPanel.hidden;
 }
 
@@ -2272,7 +2305,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
   if (!g_trainer_only) return [super pointInside:point withEvent:event];
-  if (_trainerButton && !_trainerButton.hidden && CGRectContainsPoint(_trainerButton.frame, point)) return YES;
+  if (_trainerButton && !_trainerButton.hidden &&
+      CGRectContainsPoint(CGRectInset(_trainerButton.frame, -8, -9), point)) return YES;
   return _trainerPanel && !_trainerPanel.hidden && CGRectContainsPoint(_trainerPanel.frame, point);
 }
 
