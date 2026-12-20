@@ -811,7 +811,7 @@ void TrainerFrame(Ctx& c) {
           Native(c, base, DRAW_LIGHT_WITH_RANGE,
                  {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                  Bits(4.25f), Bits(1.85f)});
+                  Bits(1.80f), Bits(0.42f)});
           // 200 corona units are roughly one metre in GTA IV. Wider coronas
           // overlap into a continuous underbody wash instead of six pinpoints.
           // DRAW_CORONA is present in GTA IV's script-native table. The
@@ -825,7 +825,7 @@ void TrainerFrame(Ctx& c) {
           }
           if (neonCoronaNative) {
             natives::Call(c, base, neonCoronaNative,
-                {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(420.0f),
+                {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(125.0f),
                  0u, 0u, uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue)});
           }
         }
