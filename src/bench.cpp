@@ -82,6 +82,8 @@ enum : uint32_t {
   ADD_AMMO_TO_CHAR = 0x1ADA0C3A,
   FIX_CAR = 0x3D562F78,
   GET_CAR_CHAR_IS_USING = 0x1B067237,
+  GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
+  DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -381,7 +383,9 @@ void TrainerFrame(Ctx& c) {
   static bool savedOutfitValid = false;
   static uint32_t savedOutfitDrawable[5] = {};
   static uint32_t savedOutfitTexture[5] = {};
-  static int32_t savedOutfitProps[2] = {-1, -1};
+  static int32_t savedOutfitProps[11] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+  static bool neonEnabled = false;
+  static int neonRed = 48, neonGreen = 142, neonBlue = 255;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
   constexpr uint32_t trainerVehicles[] = {
@@ -502,8 +506,13 @@ void TrainerFrame(Ctx& c) {
       savedOutfitDrawable[i] = uint32_t(std::max(0, ::GtaivTrainerLoadSetting(100 + int(i) * 2, 0)));
       savedOutfitTexture[i] = uint32_t(std::max(0, ::GtaivTrainerLoadSetting(101 + int(i) * 2, 0)));
     }
-    for (unsigned i = 0; i < 2; ++i)
-      savedOutfitProps[i] = ::GtaivTrainerLoadSetting(110 + int(i), -1);
+    for (unsigned i = 0; i < 11; ++i) {
+      const int legacy = i < 2 ? ::GtaivTrainerLoadSetting(110 + int(i), -1) : -1;
+      savedOutfitProps[i] = ::GtaivTrainerLoadSetting(130 + int(i), legacy);
+    }
+    neonRed = std::clamp(::GtaivTrainerLoadSetting(120, 48), 0, 255);
+    neonGreen = std::clamp(::GtaivTrainerLoadSetting(121, 142), 0, 255);
+    neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, 255), 0, 255);
     trainerSettingsLoaded = true;
     applySavedInvincibility = true;
   }
@@ -528,7 +537,8 @@ void TrainerFrame(Ctx& c) {
   if (spawnSelectedVehicle)
     WarnF("gtaiv: trainer: main-loop consumed vehicle command=%d index=%u\n",
           queuedVehicleCommand, requestedVehicleIndex);
-  if (!command && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
+  if (!command && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload &&
+      !neonEnabled) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -542,6 +552,25 @@ void TrainerFrame(Ctx& c) {
   const uint32_t playerChar = Rd32(base + kOut);
 
   if (playerChar) {
+    if (neonEnabled) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t neonVehicle = Rd32(base + kOut);
+      if (neonVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {neonVehicle}) & 0xFFu)) {
+        static constexpr float kNeonOffsets[6][3] = {
+            {-0.78f, -1.48f, -0.48f}, {0.78f, -1.48f, -0.48f},
+            {-0.82f,  0.00f, -0.50f}, {0.82f,  0.00f, -0.50f},
+            {-0.78f,  1.48f, -0.48f}, {0.78f,  1.48f, -0.48f}};
+        for (const auto& offset : kNeonOffsets) {
+          Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
+                 {neonVehicle, Bits(offset[0]), Bits(offset[1]), Bits(offset[2]),
+                  base + kOut, base + kOut + 4, base + kOut + 8});
+          Native(c, base, DRAW_LIGHT_WITH_RANGE,
+                 {Rd32(base + kOut), Rd32(base + kOut + 4), Rd32(base + kOut + 8),
+                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                  Bits(2.8f), Bits(1.15f)});
+        }
+      }
+    }
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;
@@ -798,6 +827,16 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 44) {
       Native(c, base, TASK_COMBAT_HATED_TARGETS_AROUND_CHAR,
              {playerChar, Bits(35.0f)});
+    } else if (command == 82) {
+      neonEnabled = !neonEnabled;
+      WarnF("gtaiv: trainer: underbody neon %s rgb=%d,%d,%d\n",
+            neonEnabled ? "enabled" : "disabled", neonRed, neonGreen, neonBlue);
+    } else if (command == 83) {
+      neonRed = std::clamp(::GtaivTrainerLoadSetting(120, neonRed), 0, 255);
+      neonGreen = std::clamp(::GtaivTrainerLoadSetting(121, neonGreen), 0, 255);
+      neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, neonBlue), 0, 255);
+      WarnF("gtaiv: trainer: underbody neon colour rgb=%d,%d,%d\n",
+            neonRed, neonGreen, neonBlue);
     } else if (command == 61) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
@@ -919,55 +958,101 @@ void TrainerFrame(Ctx& c) {
       WarnF("gtaiv: trainer: chaos traffic %s (mad drivers, cars %.2f, peds %.2f)\n",
             chaosMode ? "enabled" : "disabled", carDensity, pedDensity);
     } else if (command >= 50 && command <= 54) {
-      // GTA IV clothing components: upper body, lower body, feet, jacket, hair.
-      // Query the live Niko model rather than assuming every drawable exists.
+      // Enumerate the live player's complete drawable range and every texture.
+      // The stock player data contains upper-body drawable index 16.
       constexpr uint32_t clothingComponents[] = {1u, 2u, 5u, 6u, 7u};
+      constexpr uint32_t kMaxDrawableVariations = 256;
       const uint32_t component = clothingComponents[unsigned(command - 50)];
       const uint32_t drawableCount =
           Native(c, base, GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS, {playerChar, component});
-      if (drawableCount > 0 && drawableCount <= 16) {
-        const uint32_t currentDrawable =
+      if (drawableCount > 0 && drawableCount <= kMaxDrawableVariations) {
+        uint32_t currentDrawable =
             Native(c, base, GET_CHAR_DRAWABLE_VARIATION, {playerChar, component});
-        uint32_t nextDrawable = currentDrawable;
-        uint32_t textureCount = 0;
-        // Probe every documented drawable index, skipping the current one so
-        // a single-variation jacket is not reported as a successful change.
-        for (uint32_t candidate = 0; candidate < 16; ++candidate) {
-          if (candidate == currentDrawable) continue;
-          const uint32_t candidateTextures =
-              Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
-                     {playerChar, component, candidate});
-          if (candidateTextures) {
-            nextDrawable = candidate;
-            textureCount = candidateTextures;
-            break;
+        if (currentDrawable >= drawableCount) currentDrawable %= drawableCount;
+        uint32_t currentTexture =
+            Native(c, base, GET_CHAR_TEXTURE_VARIATION, {playerChar, component});
+        const uint32_t currentTextureCount =
+            Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
+                   {playerChar, component, currentDrawable});
+        if (currentTextureCount == 0) {
+          WarnF("gtaiv: trainer: Niko component %u current drawable %u has no textures\n",
+                component, currentDrawable);
+        } else {
+          if (currentTexture >= currentTextureCount) currentTexture = 0;
+          uint32_t nextDrawable = currentDrawable;
+          uint32_t nextTexture = currentTexture;
+          bool foundNext = false;
+          if (currentTexture + 1 < currentTextureCount) {
+            nextTexture = currentTexture + 1;
+            foundNext = true;
+          } else {
+            for (uint32_t step = 1; step < drawableCount; ++step) {
+              const uint32_t candidate = (currentDrawable + step) % drawableCount;
+              const uint32_t candidateTextures =
+                  Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
+                         {playerChar, component, candidate});
+              if (candidateTextures > 0) {
+                nextDrawable = candidate;
+                nextTexture = 0;
+                foundNext = true;
+                break;
+              }
+            }
+            if (!foundNext && currentTextureCount > 1) {
+              nextTexture = 0;
+              foundNext = true;
+            }
+          }
+          if (foundNext) {
+            Native(c, base, SET_CHAR_COMPONENT_VARIATION,
+                   {playerChar, component, nextDrawable, nextTexture});
+            const uint32_t appliedDrawable =
+                Native(c, base, GET_CHAR_DRAWABLE_VARIATION, {playerChar, component});
+            const uint32_t appliedTexture =
+                Native(c, base, GET_CHAR_TEXTURE_VARIATION, {playerChar, component});
+            WarnF("gtaiv: trainer: Niko component %u -> drawable %u/%u texture %u/%u (applied %u/%u)\n",
+                  component, nextDrawable + 1, drawableCount, nextTexture + 1,
+                  Native(c, base, GET_NUMBER_OF_CHAR_TEXTURE_VARIATIONS,
+                         {playerChar, component, nextDrawable}),
+                  appliedDrawable, appliedTexture);
+          } else {
+            WarnF("gtaiv: trainer: Niko component %u has no additional drawable or texture (count %u)\n",
+                  component, drawableCount);
           }
         }
-        if (textureCount) {
-          uint32_t texture =
-              Native(c, base, GET_CHAR_TEXTURE_VARIATION, {playerChar, component});
-          if (texture >= textureCount) texture = 0;
-          Native(c, base, SET_CHAR_COMPONENT_VARIATION,
-                 {playerChar, component, nextDrawable, texture});
-          WarnF("gtaiv: trainer: Niko component %u changed %u -> %u (drawable count %u, texture %u/%u)\n",
-                component, currentDrawable, nextDrawable, drawableCount, texture, textureCount);
-        } else {
-          WarnF("gtaiv: trainer: Niko component %u has no alternate drawable (count %u, current %u)\n",
-                component, drawableCount, currentDrawable);
-        }
       } else {
-        WarnF("gtaiv: trainer: Niko component %u has no drawable variations (count %u)\n",
+        WarnF("gtaiv: trainer: Niko component %u invalid drawable count %u\n",
               component, drawableCount);
       }
-    } else if (command == 55 || command == 56) {
-      // GTA IV supports at most two props. Position 0 is headwear; 1 is glasses.
-      const uint32_t position = command == 55 ? 0u : 1u;
+    } else if (command == 55 || command == 56 || (command >= 72 && command <= 80)) {
+      // GTA IV prop anchors: head, eyes, ears, mouth, hands, wrists, hip and feet.
+      // The game allows at most two accessories on a character at once.
+      const uint32_t position = (command == 55) ? 0u :
+          ((command == 56) ? 1u : uint32_t(command - 70));
       Native(c, base, GET_CHAR_PROP_INDEX, {playerChar, position, base + kOut});
-      int32_t currentProp = static_cast<int32_t>(Rd32(base + kOut));
-      const uint32_t nextProp = currentProp < 0 || currentProp >= 7
-          ? 0u : static_cast<uint32_t>(currentProp + 1);
-      Native(c, base, SET_CHAR_PROP_INDEX, {playerChar, position, nextProp});
-      WarnF("gtaiv: trainer: Niko prop position %u -> %u\n", position, nextProp);
+      const int32_t currentProp = static_cast<int32_t>(Rd32(base + kOut));
+      bool applied = false;
+      uint32_t appliedProp = 0;
+      for (uint32_t step = 1; step <= 8; ++step) {
+        const uint32_t candidate = currentProp < 0
+            ? step - 1u : (uint32_t(currentProp) + step) % 8u;
+        if (currentProp >= 0 && candidate == uint32_t(currentProp)) continue;
+        Native(c, base, SET_CHAR_PROP_INDEX, {playerChar, position, candidate});
+        Native(c, base, GET_CHAR_PROP_INDEX, {playerChar, position, base + kOut});
+        const int32_t observed = static_cast<int32_t>(Rd32(base + kOut));
+        if (observed == static_cast<int32_t>(candidate)) {
+          applied = true;
+          appliedProp = candidate;
+          break;
+        }
+      }
+      if (applied) {
+        WarnF("gtaiv: trainer: Niko prop anchor %u -> variation %u\n",
+              position, appliedProp);
+      } else {
+        WarnF("gtaiv: trainer: Niko prop anchor %u has no further available variation; two-prop limit may be reached\n",
+              position);
+      }
     } else if (command == 57 || command == 58) {
       const uint32_t position = command == 57 ? 0u : 1u;
       Native(c, base, CLEAR_CHAR_PROP, {playerChar, position});
@@ -979,7 +1064,7 @@ void TrainerFrame(Ctx& c) {
         savedOutfitTexture[i] = Native(c, base, GET_CHAR_TEXTURE_VARIATION,
                                        {playerChar, outfitComponents[i]});
       }
-      for (unsigned i = 0; i < 2; ++i) {
+      for (unsigned i = 0; i < 11; ++i) {
         Native(c, base, GET_CHAR_PROP_INDEX, {playerChar, i, base + kOut + i * 4});
         savedOutfitProps[i] = static_cast<int32_t>(Rd32(base + kOut + i * 4));
       }
@@ -989,16 +1074,16 @@ void TrainerFrame(Ctx& c) {
         ::GtaivTrainerSaveSetting(100 + int(i) * 2, int(savedOutfitDrawable[i]));
         ::GtaivTrainerSaveSetting(101 + int(i) * 2, int(savedOutfitTexture[i]));
       }
-      for (unsigned i = 0; i < 2; ++i)
-        ::GtaivTrainerSaveSetting(110 + int(i), savedOutfitProps[i]);
-      WarnF("gtaiv: trainer: Niko outfit saved\n");
+      for (unsigned i = 0; i < 11; ++i)
+        ::GtaivTrainerSaveSetting(130 + int(i), savedOutfitProps[i]);
+      WarnF("gtaiv: trainer: Niko outfit saved (all accessory anchors)\n");
     } else if (command == 60) {
       if (savedOutfitValid) {
         constexpr uint32_t outfitComponents[] = {1u, 2u, 5u, 6u, 7u};
         for (unsigned i = 0; i < 5; ++i)
           Native(c, base, SET_CHAR_COMPONENT_VARIATION,
                  {playerChar, outfitComponents[i], savedOutfitDrawable[i], savedOutfitTexture[i]});
-        for (unsigned i = 0; i < 2; ++i) {
+        for (unsigned i = 0; i < 11; ++i) {
           if (savedOutfitProps[i] >= 0)
             Native(c, base, SET_CHAR_PROP_INDEX,
                    {playerChar, i, static_cast<uint32_t>(savedOutfitProps[i])});
