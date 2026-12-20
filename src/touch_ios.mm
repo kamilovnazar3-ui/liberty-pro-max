@@ -960,6 +960,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)layoutSubviews {
   [super layoutSubviews];
   const CGFloat width = CGRectGetWidth(self.bounds);
+  const CGFloat height = CGRectGetHeight(self.bounds);
   const CGFloat right = width - 12;
   const CGFloat groupWidth = 42 + 6 + 54 + 6 + 42;
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
@@ -969,97 +970,139 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
-    const CGFloat cy = [trainerDefaults doubleForKey:@"GtaivTrainerButtonY"] * self.bounds.size.height;
+    const CGFloat cy = [trainerDefaults doubleForKey:@"GtaivTrainerButtonY"] * height;
     _trainerButton.center = CGPointMake(
         std::clamp<CGFloat>(cx, 18, std::max<CGFloat>(18, width - 18)),
-        std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, self.bounds.size.height - 18)));
+        std::clamp<CGFloat>(cy, 18, std::max<CGFloat>(18, height - 18)));
   }
-  // Compact floating trainer footprint tuned for iPhone 13 Pro Max landscape (926x428 pt).
-  // Keep the GTA IV scene visible around the interface instead of covering the display.
-  const CGFloat screenH = CGRectGetHeight(self.bounds);
-  const CGFloat panelWidth = std::min<CGFloat>(width * 0.91, width - 36);
-  const CGFloat panelHeight = std::min<CGFloat>(screenH * 0.76, screenH - 36);
-  const CGFloat panelX = (width - panelWidth) * 0.5;
-  const CGFloat panelY = (screenH - panelHeight) * 0.5;
-  _trainerPanel.frame = CGRectMake(panelX, panelY, panelWidth, panelHeight);
-  const CGFloat panelW = CGRectGetWidth(_trainerPanel.bounds);
-  const CGFloat headerH = std::clamp<CGFloat>(panelHeight * 0.16, 42, 54);
-  const CGFloat contentH = panelHeight - headerH - 8;
-  const CGFloat sidebarW = panelW * 0.19;
-  const CGFloat detailW = panelW * 0.34;
-  const CGFloat columnGap = 8;
-  const CGFloat middleW = panelW - sidebarW - detailW - columnGap * 2;
-  _trainerHeader.frame = CGRectMake(0, 0, panelW, headerH);
-  [_trainerPanel sendSubviewToBack:_trainerHeader];
-  _trainerTitleLabel.text = @"LIBERTY PRO";
-  _trainerTitleLabel.frame = CGRectMake(14, 8, sidebarW - 24, headerH - 14);
-  _trainerStatusLabel.frame = CGRectMake(sidebarW + 12, headerH - 27,
-      std::max<CGFloat>(100, middleW - 24), 22);
-  _trainerCategoryScroll.frame = CGRectMake(0, headerH, sidebarW, contentH);
+
+  // Three-column Liquid Glass layout: reference canvas is 926x428 pt.
+  // The content block targets 666x261 pt (126 + 14 + 254 + 14 + 256).
+  const CGFloat scale = std::min<CGFloat>(1.0,
+      std::min((width - 24) / 666.0, (height - 82) / 261.0));
+  const CGFloat panelW = 666.0 * std::max<CGFloat>(0.62, scale);
+  const CGFloat panelH = 261.0 * std::max<CGFloat>(0.62, scale);
+  const CGFloat panelX = (width - panelW) * 0.5;
+  const CGFloat panelY = std::max<CGFloat>(54, (height - panelH) * 0.5 + 14);
+  _trainerPanel.frame = CGRectMake(panelX, panelY, panelW, panelH);
+
+  const CGFloat s = panelW / 666.0;
+  const CGFloat sidebarW = 126.0 * s;
+  const CGFloat middleW = 254.0 * s;
+  const CGFloat detailW = 256.0 * s;
+  const CGFloat gap = 14.0 * s;
+  const CGFloat contentH = panelH;
+  _trainerPanel.backgroundColor = UIColor.clearColor;
+  _trainerPanel.layer.borderWidth = 0;
+  _trainerPanel.layer.cornerRadius = 0;
+  _trainerPanel.clipsToBounds = NO;
+
+  // Brand header floats above the three glass panes, as in the supplied sketch.
+  _trainerHeader.frame = CGRectZero;
+  _trainerTitleLabel.text = @"LIBERTY PRO  ·  TRAINER ULTIMATE EDITION";
+  _trainerTitleLabel.textColor = [UIColor colorWithRed:0.80 green:0.88 blue:1 alpha:1];
+  _trainerTitleLabel.font = [UIFont systemFontOfSize:11.5 * s weight:UIFontWeightHeavy];
+  _trainerTitleLabel.frame = CGRectMake(panelX, panelY - 34.0 * s,
+      std::min<CGFloat>(300.0 * s, panelW * 0.48), 25.0 * s);
+  _trainerStatusLabel.text = @"GTA IV  ·  v1.0  ·  Build 171+";
+  _trainerStatusLabel.font = [UIFont systemFontOfSize:9.5 * s weight:UIFontWeightSemibold];
+  _trainerStatusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.96];
+  _trainerStatusLabel.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.50];
+  _trainerStatusLabel.layer.cornerRadius = 13.0 * s;
+  _trainerStatusLabel.frame = CGRectMake(panelX + panelW - 156.0 * s,
+      panelY - 32.0 * s, 156.0 * s, 25.0 * s);
+
+  _trainerCategoryScroll.frame = CGRectMake(0, 0, sidebarW, contentH);
   _trainerCategoryScroll.clipsToBounds = YES;
+  _trainerCategoryScroll.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.34];
+  _trainerCategoryScroll.layer.cornerRadius = 18.0 * s;
+  _trainerCategoryScroll.layer.borderWidth = 1.0;
+  _trainerCategoryScroll.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
+
   for (UIScrollView* page in _trainerCategoryPages.allValues) {
-    page.frame = CGRectMake(sidebarW + columnGap, headerH, middleW, contentH);
+    page.frame = CGRectMake(sidebarW + gap, 0, middleW, contentH);
     page.clipsToBounds = YES;
-    page.contentInset = UIEdgeInsetsMake(2, 0, 4, 0);
-    page.scrollIndicatorInsets = UIEdgeInsetsMake(2, 0, 2, 0);
+    page.contentInset = UIEdgeInsetsMake(2 * s, 0, 4 * s, 0);
+    page.scrollIndicatorInsets = UIEdgeInsetsMake(2 * s, 0, 2 * s, 0);
+    page.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.34];
+    page.layer.cornerRadius = 18.0 * s;
+    page.layer.borderWidth = 1.0;
+    page.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
   }
-  _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + columnGap * 2,
-      headerH + 2, detailW, contentH - 4);
-  const CGFloat detailPanelW = CGRectGetWidth(_trainerDetailPanel.bounds);
-  const CGFloat detailPanelH = CGRectGetHeight(_trainerDetailPanel.bounds);
-  const CGFloat cardInset = 12;
-  const CGFloat cardBottom = detailPanelH - 48;
-  _trainerDetailIcon.frame = CGRectMake(cardInset, 12, detailPanelW - cardInset * 2,
-      std::max<CGFloat>(54, detailPanelH * 0.38));
-  _trainerDetailTitle.frame = CGRectMake(cardInset, detailPanelH * 0.43,
-      detailPanelW - cardInset * 2, 30);
-  _trainerDetailText.frame = CGRectMake(cardInset, detailPanelH * 0.56,
-      detailPanelW - cardInset * 2, std::max<CGFloat>(28, detailPanelH * 0.16));
-  _trainerDetailHint.frame = CGRectMake(cardInset, cardBottom - 2,
-      detailPanelW - cardInset * 2, 14);
-  _vehiclePrevButton.frame = CGRectMake(cardInset, cardBottom - 34, 34, 30);
-  _vehicleIndexLabel.frame = CGRectMake(cardInset + 38, cardBottom - 34,
-      detailPanelW - cardInset * 2 - 76, 30);
-  _vehicleNextButton.frame = CGRectMake(detailPanelW - cardInset - 34, cardBottom - 34, 34, 30);
-  _vehicleSpawnCardButton.frame = CGRectMake(cardInset, detailPanelH - 38,
-      detailPanelW - cardInset * 2, 32);
-  const CGFloat catInset = 8;
-  const CGFloat catW = sidebarW - 16;
-  const CGFloat catRowH = std::clamp<CGFloat>(contentH * 0.17, 34, 42);
-  const CGFloat catGap = std::clamp<CGFloat>(contentH * 0.025, 5, 8);
-  for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i)
-    _trainerCategoryButtons[i].frame = CGRectMake(catInset, 8 + i * (catRowH + catGap), catW, catRowH);
-  // Keep the category rail scrollable on shorter screens as well as landscape phones.
-  _trainerCategoryScroll.contentSize = CGSizeMake(sidebarW, 16 + _trainerCategoryButtons.count * (catRowH + catGap));
+
+  _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + gap * 2,
+      0, detailW, contentH);
+  _trainerDetailPanel.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.34];
+  _trainerDetailPanel.layer.cornerRadius = 18.0 * s;
+  _trainerDetailPanel.layer.borderWidth = 1.0;
+  _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
+
+  const CGFloat inset = 10.0 * s;
+  const CGFloat imageH = 98.0 * s;
+  _trainerDetailIcon.frame = CGRectMake(inset, 34.0 * s,
+      detailW - inset * 2, imageH);
+  _trainerDetailTitle.frame = CGRectMake(inset, 5.0 * s,
+      detailW - inset * 2, 26.0 * s);
+  _trainerDetailTitle.font = [UIFont systemFontOfSize:14.0 * s weight:UIFontWeightBold];
+  _trainerDetailText.frame = CGRectMake(inset, 139.0 * s,
+      detailW - inset * 2, 25.0 * s);
+  _trainerDetailText.font = [UIFont systemFontOfSize:9.5 * s weight:UIFontWeightMedium];
+  _trainerDetailText.numberOfLines = 1;
+  _trainerDetailHint.frame = CGRectMake(inset, 164.0 * s,
+      detailW - inset * 2, 14.0 * s);
+  _trainerDetailHint.font = [UIFont systemFontOfSize:8.5 * s weight:UIFontWeightBold];
+  _vehiclePrevButton.frame = CGRectMake(inset, 34.0 * s, 30.0 * s, imageH);
+  _vehicleNextButton.frame = CGRectMake(detailW - inset - 30.0 * s,
+      34.0 * s, 30.0 * s, imageH);
+  _vehicleIndexLabel.frame = CGRectMake(inset + 32.0 * s, 110.0 * s,
+      detailW - inset * 2 - 64.0 * s, 17.0 * s);
+  _vehicleSpawnCardButton.frame = CGRectMake(inset, 205.0 * s,
+      detailW - inset * 2, 42.0 * s);
+  _vehicleSpawnCardButton.titleLabel.font = [UIFont systemFontOfSize:12.0 * s weight:UIFontWeightHeavy];
+
+  const CGFloat catInset = 7.0 * s;
+  const CGFloat catW = sidebarW - catInset * 2;
+  const CGFloat catRowH = 35.0 * s;
+  const CGFloat catGap = 7.0 * s;
+  for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i) {
+    UIButton* tab = _trainerCategoryButtons[i];
+    tab.frame = CGRectMake(catInset, 9.0 * s + i * (catRowH + catGap), catW, catRowH);
+    tab.titleLabel.font = [UIFont systemFontOfSize:10.0 * s weight:UIFontWeightBold];
+    tab.layer.cornerRadius = 10.0 * s;
+  }
+  _trainerCategoryScroll.contentSize = CGSizeMake(sidebarW,
+      18.0 * s + _trainerCategoryButtons.count * (catRowH + catGap));
+
   for (UIScrollView* page in _trainerCategoryPages.allValues) {
     const CGFloat pageW = CGRectGetWidth(page.bounds);
-    const CGFloat gap = 10;
-    const CGFloat cellW = std::max<CGFloat>(120, pageW - 2 * gap);
+    const CGFloat rowInset = 8.0 * s;
+    const CGFloat cellW = pageW - rowInset * 2;
+    const CGFloat rowH = 35.0 * s;
+    const CGFloat rowGap = 7.0 * s;
     for (NSUInteger i = 0; i < page.subviews.count; ++i) {
       UIView* item = page.subviews[i];
-      const NSUInteger row = i;
-      const CGFloat rowH = std::clamp<CGFloat>(contentH * 0.18, 38, 44);
-      const CGFloat rowGap = 6;
-      const CGRect cell = CGRectMake(gap, 8 + row * (rowH + rowGap), cellW, rowH);
-      item.frame = cell;
-      if ([item isKindOfClass:[UIView class]] && item.subviews.count == 2 &&
+      item.frame = CGRectMake(rowInset, 9.0 * s + i * (rowH + rowGap), cellW, rowH);
+      item.layer.cornerRadius = 10.0 * s;
+      if (item.subviews.count == 2 &&
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
           [item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]]) {
         UILabel* label = (UILabel*)item.subviews[0];
         GtaivGlassSwitch* toggleSwitch = (GtaivGlassSwitch*)item.subviews[1];
-        const CGFloat switchW = 58;
-        label.frame = CGRectMake(10, 0, std::max<CGFloat>(40, cellW - switchW - 24), rowH);
-        toggleSwitch.frame = CGRectMake(cellW - switchW - 7, (rowH - 32) * 0.5, switchW, 32);
+        label.frame = CGRectMake(10.0 * s, 0, std::max<CGFloat>(40, cellW - 66.0 * s), rowH);
+        label.font = [UIFont systemFontOfSize:9.5 * s weight:UIFontWeightSemibold];
+        toggleSwitch.frame = CGRectMake(cellW - 58.0 * s, (rowH - 30.0 * s) * 0.5,
+            54.0 * s, 30.0 * s);
+      } else {
+        UIButton* action = (UIButton*)item;
+        action.titleLabel.font = [UIFont systemFontOfSize:9.5 * s weight:UIFontWeightSemibold];
       }
     }
-    const NSUInteger rows = page.subviews.count;
-    const CGFloat rowH = std::clamp<CGFloat>(contentH * 0.18, 38, 44);
-    const CGFloat rowGap = 6;
-    page.contentSize = CGSizeMake(pageW, 16 + rows * (rowH + rowGap));
+    page.contentSize = CGSizeMake(pageW, 18.0 * s + page.subviews.count * (rowH + rowGap));
   }
+
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
-  for (NSUInteger i=0; i<tools.count; ++i)
+  for (NSUInteger i = 0; i < tools.count; ++i)
     tools[i].frame = CGRectMake(12 + i * (available + 6), 58, available, 32);
 }
 
