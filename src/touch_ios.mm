@@ -394,6 +394,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)suspendForRealController;
 - (void)fadeTrainerButton;
 - (void)revealTrainerButton;
+- (void)setTrainerButtonGlassTintAlpha:(CGFloat)alpha;
 - (void)updateVehicleCard;
 - (void)previousVehicleCard;
 - (void)nextVehicleCard;
@@ -547,7 +548,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerButton setTitleColor:[UIColor colorWithRed:0.88 green:0.96 blue:1 alpha:1] forState:UIControlStateNormal];
     _trainerButton.backgroundColor = UIColor.clearColor;
-    _trainerButton.layer.cornerRadius = 17;
+    _trainerButton.layer.cornerRadius = 16;
     _trainerButton.layer.borderWidth = 1.0;
     _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.62].CGColor;
     _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
@@ -559,7 +560,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlass.frame = _trainerButton.bounds;
     _trainerButtonGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerButtonGlass.userInteractionEnabled = NO;
-    _trainerButtonGlass.layer.cornerRadius = 17;
+    _trainerButtonGlass.layer.cornerRadius = 16;
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
     _trainerButton.alpha = 0.94;
@@ -1152,9 +1153,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 150, 14, 148, 34);
+  _trainerButton.frame = CGRectMake(right - 166, 15, 164, 32);
   _trainerButtonGlass.frame = _trainerButton.bounds;
-  _trainerButtonGlass.layer.cornerRadius = 17;
+  _trainerButtonGlass.layer.cornerRadius = 16;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -1338,6 +1339,15 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   [self updateSensitivityLabel];
 }
 
+- (void)setTrainerButtonGlassTintAlpha:(CGFloat)alpha {
+  if (!_trainerButtonGlass) return;
+  if (@available(iOS 26.0, *)) {
+    UIGlassEffect* glass = (UIGlassEffect*)_trainerButtonGlass.effect;
+    glass.tintColor = [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:alpha];
+    _trainerButtonGlass.effect = glass;
+  }
+}
+
 - (void)fadeTrainerButton {
   if (!_trainerButton || _trainerButton.hidden) return;
   const NSUInteger generation = _trainerButtonPulseGeneration;
@@ -1351,6 +1361,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         self->_trainerButton.layer.borderColor =
             [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.48].CGColor;
         self->_trainerButton.layer.borderWidth = 1.0;
+        [self setTrainerButtonGlassTintAlpha:0.17];
       } completion:nil];
 }
 
@@ -1370,6 +1381,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerButton.layer.shadowOpacity = 1.0;
   _trainerButton.layer.shadowRadius = 24.0;
   _trainerButton.layer.shadowOffset = CGSizeZero;
+  [self setTrainerButtonGlassTintAlpha:0.42];
 
   [UIView animateWithDuration:0.16 delay:0
       usingSpringWithDamping:0.42 initialSpringVelocity:0.85
