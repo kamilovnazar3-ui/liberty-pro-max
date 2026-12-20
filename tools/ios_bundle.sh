@@ -49,6 +49,18 @@ rsync -a --delete --exclude Frameworks $BUILD/gtaiv.app/ $app/
 mkdir -p $app/Frameworks
 rsync -a --delete $BUILD/x86recomp/librecomp_*.dylib $PREFIX/lib/libSDL3.0.dylib $app/Frameworks/
 
+vehicle_images=$here/Resources/VehicleImages
+[[ -d $vehicle_images ]] || { echo "missing generated vehicle previews: $vehicle_images" >&2; exit 1; }
+expected_vehicle_images=$(grep -c '    {"' $here/src/trainer_vehicles.h)
+actual_vehicle_images=$(find $vehicle_images -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')
+[[ $expected_vehicle_images -gt 0 && $actual_vehicle_images -eq $expected_vehicle_images ]] || {
+  echo "vehicle preview count mismatch: expected $expected_vehicle_images, found $actual_vehicle_images" >&2
+  exit 1
+}
+mkdir -p $app/VehicleImages
+rsync -a --delete $vehicle_images/ $app/VehicleImages/
+echo "Bundled $actual_vehicle_images original GTA IV vehicle previews."
+
 if [[ ${PLATFORM:-ios} == tvos ]]; then
   [[ -f $ICONS/icon1024.png ]] && cp $ICONS/icon1024.png $app/LauncherLogo.png
 else
