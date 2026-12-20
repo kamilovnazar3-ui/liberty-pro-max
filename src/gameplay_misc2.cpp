@@ -35,6 +35,14 @@
 extern "C" int GtaivTrainerTakeCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
 extern "C" int GtaivTrainerTakeVehicleCommand() __attribute__((weak));  // touch_ios.mm (iOS only)
 
+namespace {
+std::atomic<uint32_t> gTrainerVehicleModelRequest{0};
+}
+
+extern "C" void GtaivTrainerQueueVehicleModel(uint32_t model_hash) {
+  gTrainerVehicleModelRequest.store(model_hash, std::memory_order_release);
+}
+
 namespace recomp::gen {
 
 void f_00B51C70_lifted(Ctx& c);
@@ -109,6 +117,14 @@ enum : uint32_t {
   GET_PLAYER_ID = 0x62E319C6,
   CONVERT_INT_TO_PLAYERINDEX = 0x5996315E,
   GET_PLAYER_CHAR = 0x511454A9,
+  IS_MODEL_IN_CDIMAGE = 0x771C2838,
+  IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
+  IS_THIS_MODEL_A_BIKE = 0x57F46B33,
+  REQUEST_MODEL = 0x502B5185,
+  HAS_MODEL_LOADED = 0x4E61480A,
+  MARK_MODEL_AS_NO_LONGER_NEEDED = 0x00FA0E33,
+  CREATE_CAR = 0x2F1D6843,
+  GET_CHAR_COORDINATES = 0x2B5C06E6,
   GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS = 0x3C293296,
   GET_CHAR_DRAWABLE_VARIATION = 0x1A1A6D83,
   SET_CHAR_COMPONENT_VARIATION = 0x71A52973,
@@ -230,15 +246,100 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
   c.esp = esp;
 }
 
-// Apply optional player cheats once per game frame, from the script VM's
-// GET_FRAME_TIME native. This keeps every guest call on the game's own
-// script thread; the iOS/UI threads never touch guest state.
+// Run streaming natives only from GET_FRAME_TIME, while the script VM has
+// installed its current scrThread. TrainerFrame consumes the UI queue on the
+// reliable main-loop path and posts one model into the atomic mailbox above;
+// it never calls REQUEST_MODEL itself.
 void ApplyTrainer(Ctx& c) {
-  // Vehicle spawning is owned exclusively by TrainerFrame in bench.cpp.
-  // That path is guaranteed to run from the main game loop and is the sole
-  // consumer of the UI vehicle SPSC queue. Keeping a second consumer here
-  // (GET_FRAME_TIME) races the queue and can strand requests in some states.
-  (void)c;
+  static uint32_t pendingModel = 0;
+  static uint32_t replacedModel = 0;
+  static unsigned loadPolls = 0;
+  static bool modelRequested = false;
+
+  const uint32_t queuedModel =
+      gTrainerVehicleModelRequest.exchange(0, std::memory_order_acq_rel);
+  if (queuedModel) {
+    if (modelRequested) replacedModel = pendingModel;
+    pendingModel = queuedModel;
+    modelRequested = false;
+    loadPolls = 0;
+    std::fprintf(stderr, "gtaiv: trainer: script-thread accepted model=%08X thread=%08X\\n",
+                 pendingModel, Rd32(kCurrentThread));
+  }
+  if (!pendingModel || !Rd32(kCurrentThread)) return;
+
+  const uint32_t savedEsp = c.esp;
+  c.esp -= 0xE0;
+  const uint32_t base = uint32_t(c.esp) & ~0xFu;
+  c.esp = base;
+  {
+    KeepRegs keep(c);
+    if (replacedModel) {
+      CallNative(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {replacedModel});
+      replacedModel = 0;
+    }
+
+    const uint32_t playerIndex =
+        CallNative(c, base, CONVERT_INT_TO_PLAYERINDEX, {CallNative(c, base, GET_PLAYER_ID, {})});
+    Wr32(base + 0xA0, 0);
+    CallNative(c, base, GET_PLAYER_CHAR, {playerIndex, base + 0xA0});
+    const uint32_t ped = Rd32(base + 0xA0);
+
+    if (ped) {
+      if (!modelRequested) {
+        const bool inImage =
+            (CallNative(c, base, IS_MODEL_IN_CDIMAGE, {pendingModel}) & 0xFFu) != 0;
+        const bool isCar =
+            (CallNative(c, base, IS_THIS_MODEL_A_CAR, {pendingModel}) & 0xFFu) != 0;
+        const bool isBike =
+            (CallNative(c, base, IS_THIS_MODEL_A_BIKE, {pendingModel}) & 0xFFu) != 0;
+        if (!inImage || (!isCar && !isBike)) {
+          std::fprintf(stderr,
+                       "gtaiv: trainer: script-thread rejected model=%08X (inImage=%u car=%u bike=%u)\\n",
+                       pendingModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u);
+          pendingModel = 0;
+        } else {
+          CallNative(c, base, REQUEST_MODEL, {pendingModel});
+          modelRequested = true;
+          std::fprintf(stderr, "gtaiv: trainer: REQUEST_MODEL issued on script thread model=%08X\\n",
+                       pendingModel);
+        }
+      }
+
+      if (pendingModel && modelRequested) {
+        if (CallNative(c, base, HAS_MODEL_LOADED, {pendingModel}) & 0xFFu) {
+          Wr32(base + 0xA0, 0);
+          Wr32(base + 0xA4, 0);
+          Wr32(base + 0xA8, 0);
+          CallNative(c, base, GET_CHAR_COORDINATES,
+                     {ped, base + 0xA0, base + 0xA4, base + 0xA8});
+          uint32_t zBits = Rd32(base + 0xA8);
+          float z = 0.0f;
+          std::memcpy(&z, &zBits, sizeof(z));
+          z += 0.75f;
+          std::memcpy(&zBits, &z, sizeof(zBits));
+          Wr32(base + 0xAC, 0);
+          CallNative(c, base, CREATE_CAR,
+                     {pendingModel, Rd32(base + 0xA0), Rd32(base + 0xA4), zBits, base + 0xAC, 0u});
+          const uint32_t vehicle = Rd32(base + 0xAC);
+          std::fprintf(stderr,
+                       "gtaiv: trainer: CREATE_CAR script-thread result model=%08X handle=%08X\\n",
+                       pendingModel, vehicle);
+          CallNative(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingModel});
+          pendingModel = 0;
+          modelRequested = false;
+          loadPolls = 0;
+        } else if (++loadPolls > 900) {
+          std::fprintf(stderr, "gtaiv: trainer: model load timed out model=%08X\\n", pendingModel);
+          CallNative(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingModel});
+          pendingModel = 0;
+          modelRequested = false;
+          loadPolls = 0;
+        }
+      }
+    }
+  }
+  c.esp = savedEsp;
 }
 
 }  // namespace
