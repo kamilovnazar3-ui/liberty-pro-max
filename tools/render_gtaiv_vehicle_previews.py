@@ -92,8 +92,7 @@ def main() -> int:
         def render(item: tuple[str, int]) -> tuple[str, int, str]:
             label, model_hash = item
             model_file = models[model_hash]
-            relative = model_file.relative_to(extracted).as_posix()
-            virtual_path = f"pc/vehicles.img/{relative}"
+            virtual_path = f"pc/vehicles.img/{model_file.name}"
             raw = args.output / f".{model_hash:08X}.raw.png"
             final = args.output / f"{model_hash:08X}.png"
             run = subprocess.run(
