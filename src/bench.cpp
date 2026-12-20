@@ -780,11 +780,14 @@ void TrainerFrame(Ctx& c) {
           neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
           neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
           neonGroundNative = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
-          neonLightNativesResolved = true;
-          WarnF("gtaiv: trainer neon natives: point=%s spot=%s ground=%s\n",
-                neonPointLightNative ? "available" : "unavailable",
-                neonSpotLightNative ? "available" : "unavailable",
-                neonGroundNative ? "available" : "unavailable");
+          // Retry after startup if the game has not registered these handlers yet.
+          neonLightNativesResolved = neonPointLightNative || neonSpotLightNative;
+          if (neonLightNativesResolved) {
+            WarnF("gtaiv: trainer neon natives: point=%s spot=%s ground=%s\n",
+                  neonPointLightNative ? "available" : "unavailable",
+                  neonSpotLightNative ? "available" : "unavailable",
+                  neonGroundNative ? "available" : "unavailable");
+          }
         }
 
         unsigned groundHits = 0;
