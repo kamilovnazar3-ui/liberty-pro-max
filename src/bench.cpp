@@ -354,14 +354,14 @@ void TrainerFrame(Ctx& c) {
     if (nextVehicleCommand >= 1000 && nextVehicleCommand < 1000 + (int)(sizeof(trainerVehicles) / sizeof(trainerVehicles[0])))
       queuedVehicleCommand = nextVehicleCommand;  // coalesce taps; spawn latest selection
     else
-      WarnF("gtaiv: trainer: rejected vehicle queue command=%d\\n", nextVehicleCommand);
+      WarnF("gtaiv: trainer: rejected vehicle queue command=%d\n", nextVehicleCommand);
   }
   const bool spawnSelectedVehicle = queuedVehicleCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
   const unsigned requestedVehicleIndex = spawnSelectedVehicle
       ? unsigned(queuedVehicleCommand - 1000) : 0;
   if (spawnSelectedVehicle)
-    WarnF("gtaiv: trainer: main-loop consumed vehicle command=%d index=%u\\n",
+    WarnF("gtaiv: trainer: main-loop consumed vehicle command=%d index=%u\n",
           queuedVehicleCommand, requestedVehicleIndex);
   if (!command && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
 
@@ -402,13 +402,13 @@ void TrainerFrame(Ctx& c) {
     } else if (command == 15) {
       constexpr unsigned vehicleCount = sizeof(trainerVehicles) / sizeof(trainerVehicles[0]);
       if (requestedVehicleIndex >= vehicleCount) {
-        WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\\n", requestedVehicleIndex, vehicleCount);
+        WarnF("gtaiv: trainer: rejected vehicle index %u (count %u)\n", requestedVehicleIndex, vehicleCount);
       } else {
         selectedVehicleIndex = requestedVehicleIndex;
         ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
         const uint32_t model = trainerVehicles[selectedVehicleIndex];
         ::GtaivTrainerQueueVehicleModel(model);
-        WarnF("gtaiv: trainer: queued model=%08X for script-VM streaming (index=%u)\\n",
+        WarnF("gtaiv: trainer: queued model=%08X for script-VM streaming (index=%u)\n",
               model, selectedVehicleIndex);
       }
     } else if (command == 8) {
@@ -664,8 +664,8 @@ void TrainerFrame(Ctx& c) {
       if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
         const float traction = command == 63 ? 1.25f : 1.0f;
         Native(c, base, SET_CAR_TRACTION, {vehicle, Bits(traction)});
-        WarnF("gtaiv: trainer: vehicle traction set %.2f\\n", traction);
-      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\\n");
+        WarnF("gtaiv: trainer: vehicle traction set %.2f\n", traction);
+      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\n");
     } else if (command == 65 || command == 66) {
       // The base-game carcols.dat defines 134 paint colours (IDs 0..133).
       // Read both live channels first so changing one never overwrites the other.
@@ -683,12 +683,12 @@ void TrainerFrame(Ctx& c) {
         else
           secondary = (secondary + 1) % kVehicleColourCount;
         Native(c, base, CHANGE_CAR_COLOUR, {vehicle, primary, secondary});
-        WarnF("gtaiv: trainer: vehicle %s colour set primary=%u secondary=%u\\n",
+        WarnF("gtaiv: trainer: vehicle %s colour set primary=%u secondary=%u\n",
               command == 65 ? "primary" : "secondary", primary, secondary);
       } else {
-        WarnF("gtaiv: trainer: paint channel change requires current vehicle\\n");
+        WarnF("gtaiv: trainer: paint channel change requires current vehicle\n");
       }
-    }    } else if (command == 45) {
+    } else if (command == 45) {
       chaosMode = !chaosMode;
       const float carDensity = chaosMode ? 1.5f : 1.0f;
       const float pedDensity = chaosMode ? 1.35f : 1.0f;
