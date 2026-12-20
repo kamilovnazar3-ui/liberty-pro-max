@@ -132,7 +132,6 @@ enum : uint32_t {
   TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
   DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
-  DRAW_SPOT_LIGHT = 0xBDBC410C,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -765,35 +764,38 @@ void TrainerFrame(Ctx& c) {
         // Draw the underbody light from the vehicle's own dimensions.
         // Ground probing is optional: if collision is not ready, use the
         // vehicle's lower model bound instead of skipping all light calls.
-        const float halfWidth = std::clamp((maxX - minX) * 0.16f, 0.22f, 0.42f);
+        const float halfWidth = std::clamp((maxX - minX) * 0.34f, 0.38f, 0.85f);
         const float length = maxY - minY;
         const float emitterZ = std::clamp(minZ + 0.25f, -1.10f, 0.20f);
         const float kNeonRows[5] = {0.12f, 0.31f, 0.50f, 0.69f, 0.88f};
-        const float kNeonColumns[3] = {-1.0f, 0.0f, 1.0f};
+        const float kNeonColumns[2] = {-1.0f, 1.0f};
 
         static uint32_t lastNeonDiagnosticModel = 0;
         static bool neonLightNativesResolved = false;
         static gaddr neonPointLightNative = 0;
-        static gaddr neonSpotLightNative = 0;
         static gaddr neonGroundNative = 0;
         if (!neonLightNativesResolved) {
+          // GTA IV's proven ScriptHook.NET GTA.Light path calls
+          // DRAW_LIGHT_WITH_RANGE (0x30D27EB1) every frame.
+          // Underglow uses broad surface illumination, not spotlight cones.
           neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
-          neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
           neonGroundNative = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
-          // Retry after startup if the game has not registered these handlers yet.
-          neonLightNativesResolved = neonPointLightNative || neonSpotLightNative;
+          neonLightNativesResolved = neonPointLightNative != 0;
           if (neonLightNativesResolved) {
-            WarnF("gtaiv: trainer neon natives: point=%s spot=%s ground=%s\n",
-                  neonPointLightNative ? "available" : "unavailable",
-                  neonSpotLightNative ? "available" : "unavailable",
-                  neonGroundNative ? "available" : "unavailable");
+            WarnF("gtaiv: trainer neon natives: point=%s ground=%s\n",
+                  neonPointLightNative ? "yes" : "no",
+                  neonGroundNative ? "yes" : "no");
           }
         }
 
         unsigned groundHits = 0;
         unsigned fallbackHeights = 0;
+        unsigned drawCalls = 0;
         bool collisionRequested = false;
-        if (neonPointLightNative || neonSpotLightNative) {
+        if (neonPointLightNative) {
+          // Ten-point carpet layout: five ground-level lights along each
+          // side of the vehicle. This mirrors GTA IV PC underglow scripts'
+          // GTA.Light / DRAW_LIGHT_WITH_RANGE implementation.
           for (const float row : kNeonRows) {
             const float offsetY = minY + length * row;
             for (const float column : kNeonColumns) {
@@ -809,8 +811,8 @@ void TrainerFrame(Ctx& c) {
                   std::fabs(worldY) > 20000.0f || std::fabs(modelZ) > 5000.0f)
                 continue;
 
-              // emitterZ is minZ + 0.25 m, so modelZ - 0.20 m is a safe
-              // near-ground fallback when the collision query has no result.
+              // Snap each source to the road directly below it. If collision
+              // data is not ready yet, keep a conservative underbody fallback.
               float surfaceZ = modelZ - 0.20f;
               if (neonGroundNative) {
                 Wr32(base + kOut + 12, Bits(100000.0f));
@@ -834,31 +836,23 @@ void TrainerFrame(Ctx& c) {
                 ++fallbackHeights;
               }
 
-              if (neonSpotLightNative) {
-                // Prefer a directional cone aimed at the asphalt: this keeps
-                // the underbody pool visible without washing the body panels.
-                natives::Call(c, base, neonSpotLightNative,
-                    {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.65f),
-                     Bits(0.0f), Bits(0.0f), Bits(-1.0f),
-                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                     Bits(2.40f), Bits(1.35f), Bits(34.0f), Bits(72.0f)});
-              } else if (neonPointLightNative) {
-                // Point light is the fallback for builds without the spot native.
-                natives::Call(c, base, neonPointLightNative,
-                    {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.035f),
-                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                     Bits(1.80f), Bits(1.25f)});
-              }
+              // GTA.Light's reference defaults are a 3.0 m range and
+              // 50.0 intensity. Use this same native scale instead of the
+              // previous near-zero 1.25 intensity fallback.
+              natives::Call(c, base, neonPointLightNative,
+                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.035f),
+                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                   Bits(3.0f), Bits(50.0f)});
+              ++drawCalls;
             }
           }
         }
 
         if (lastNeonDiagnosticModel != neonModelHash) {
-          WarnF("gtaiv: trainer neon: model=%08X point=%s spot=%s ground=%s hits=%u fallback=%u rgb=%d,%d,%d\n",
+          WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u rgb=%d,%d,%d\n",
                 neonModelHash, neonPointLightNative ? "yes" : "no",
-                neonSpotLightNative ? "yes" : "no",
-                neonGroundNative ? "yes" : "no", groundHits, fallbackHeights,
-                neonRed, neonGreen, neonBlue);
+                neonGroundNative ? "yes" : "no", drawCalls, groundHits,
+                fallbackHeights, neonRed, neonGreen, neonBlue);
           lastNeonDiagnosticModel = neonModelHash;
         }
       }
