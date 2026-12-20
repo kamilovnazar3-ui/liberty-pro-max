@@ -84,6 +84,8 @@ enum : uint32_t {
   GET_CAR_CHAR_IS_USING = 0x1B067237,
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
   DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
+  DRAW_CORONA_WITH_INTENSITY = 0xB663683C,
+  GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -556,18 +558,31 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t neonVehicle = Rd32(base + kOut);
       if (neonVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {neonVehicle}) & 0xFFu)) {
+        // Six underbody emitters. Snap each point to the road so the light
+        // does not float with the suspension or disappear into the chassis.
         static constexpr float kNeonOffsets[6][3] = {
-            {-0.78f, -1.48f, -0.48f}, {0.78f, -1.48f, -0.48f},
-            {-0.82f,  0.00f, -0.50f}, {0.82f,  0.00f, -0.50f},
-            {-0.78f,  1.48f, -0.48f}, {0.78f,  1.48f, -0.48f}};
+            {-0.86f, -1.35f, -0.42f}, {0.86f, -1.35f, -0.42f},
+            {-0.92f,  0.00f, -0.46f}, {0.92f,  0.00f, -0.46f},
+            {-0.86f,  1.35f, -0.42f}, {0.86f,  1.35f, -0.42f}};
         for (const auto& offset : kNeonOffsets) {
           Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
                  {neonVehicle, Bits(offset[0]), Bits(offset[1]), Bits(offset[2]),
                   base + kOut, base + kOut + 4, base + kOut + 8});
+          const float worldX = Float(Rd32(base + kOut));
+          const float worldY = Float(Rd32(base + kOut + 4));
+          const float modelZ = Float(Rd32(base + kOut + 8));
+          const bool hasGround = (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                 {Bits(worldX), Bits(worldY), Bits(modelZ + 2.0f), 1u, base + kOut + 12}) & 0xFFu) != 0;
+          const float groundZ = Float(Rd32(base + kOut + 12));
+          const float lightZ = hasGround && std::isfinite(groundZ)
+              ? groundZ + 0.055f : modelZ;
           Native(c, base, DRAW_LIGHT_WITH_RANGE,
-                 {Rd32(base + kOut), Rd32(base + kOut + 4), Rd32(base + kOut + 8),
+                 {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                  Bits(2.8f), Bits(1.15f)});
+                  Bits(3.25f), Bits(1.35f)});
+          Native(c, base, DRAW_CORONA_WITH_INTENSITY,
+                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(0.34f),
+                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(0.85f)});
         }
       }
     }
