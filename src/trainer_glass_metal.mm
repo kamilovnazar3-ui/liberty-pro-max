@@ -1,6 +1,7 @@
 #import "trainer_glass_metal.h"
 
 #import <QuartzCore/CAMetalLayer.h>
+#import <QuartzCore/QuartzCore.h>
 #import <Metal/Metal.h>
 
 #include <algorithm>
