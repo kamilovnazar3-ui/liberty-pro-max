@@ -1,6 +1,10 @@
 name: Test GTA IV vehicle model rendering
 
 on:
+  push:
+    branches: [trainer-liquid-glass-171]
+    paths:
+      - '.github/workflows/render-vehicle-preview-test.yml'
   workflow_dispatch:
 
 permissions:
