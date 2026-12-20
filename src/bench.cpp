@@ -827,7 +827,6 @@ void TrainerFrame(Ctx& c) {
                 neonPointLightNative ? "yes" : "no", neonRed, neonGreen, neonBlue);
           lastNeonDiagnosticModel = neonModelHash;
         }
-        }
       }
     }
     if (applySavedInvincibility) {
