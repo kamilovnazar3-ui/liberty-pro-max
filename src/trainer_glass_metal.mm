@@ -191,10 +191,6 @@ static void ReleaseCaptureToken(void* token) {
   id<MTLTexture> _sourceTexture;
   CGSize _sourceSize;
   std::vector<TrainerGlassShape> _shapes;
-  CGFloat _buttonScale;
-  CGFloat _buttonScaleVelocity;
-  CGFloat _buttonScaleTarget;
-  CFTimeInterval _lastSpringTime;
   CGFloat _buttonScale = 1.0;
   CGFloat _buttonVelocity = 0.0;
   CFTimeInterval _lastButtonTick = 0.0;
@@ -289,31 +285,6 @@ static void ReleaseCaptureToken(void* token) {
   samplerDescriptor.tAddressMode = MTLSamplerAddressModeClampToEdge;
   _sampler = [_device newSamplerStateWithDescriptor:samplerDescriptor];
   return _sampler != nil;
-}
-
-- (void)setButtonPressed:(BOOL)pressed {
-  _buttonScaleTarget = pressed ? 1.14 : 1.0;
-  [self renderLatestFrame];
-}
-
-- (void)updateButtonSpring {
-  CFTimeInterval now = CACurrentMediaTime();
-  CGFloat remaining = (CGFloat)std::clamp<CFTimeInterval>(now - _lastSpringTime, 0.0, 0.05);
-  _lastSpringTime = now;
-  // Substeps preserve the reference k=170 / c=11 spring at 24 FPS.
-  while (remaining > 0.0) {
-    CGFloat dt = std::min<CGFloat>(remaining, 1.0 / 120.0);
-    CGFloat acceleration = (_buttonScaleTarget - _buttonScale) * 170.0
-        - _buttonScaleVelocity * 11.0;
-    _buttonScaleVelocity += acceleration * dt;
-    _buttonScale += _buttonScaleVelocity * dt;
-    remaining -= dt;
-  }
-  if (std::abs(_buttonScale - _buttonScaleTarget) < 0.0005 &&
-      std::abs(_buttonScaleVelocity) < 0.01) {
-    _buttonScale = _buttonScaleTarget;
-    _buttonScaleVelocity = 0.0;
-  }
 }
 
 - (void)setGlassShapes:(const std::vector<TrainerGlassShape>&)shapes {
