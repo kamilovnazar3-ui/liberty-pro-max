@@ -234,49 +234,11 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
 // GET_FRAME_TIME native. This keeps every guest call on the game's own
 // script thread; the iOS/UI threads never touch guest state.
 void ApplyTrainer(Ctx& c) {
-  // Vehicle requests use their own SPSC queue. The legacy TrainerFrame
-  // remains the sole consumer of ordinary trainer commands, preserving all
-  // existing cheats while this handler owns only script-thread vehicle work.
-  static trainer::VehicleSpawner vehicle_spawner;
-
-  // GET_FRAME_TIME can be requested by several scripts in one frame.
-  static std::atomic<uint32_t> last_frame{~0u};
-  constexpr uint32_t kFrameCounter = 0x010FCC30;
-  const uint32_t frame = Rd32(kFrameCounter);
-  if (last_frame.exchange(frame, std::memory_order_relaxed) == frame) return;
-
-  while (GtaivTrainerTakeVehicleCommand) {
-    const int command = GtaivTrainerTakeVehicleCommand();
-    if (!command) break;
-    if (command >= trainer::kVehicleSpawnCommandBase &&
-        command < trainer::kVehicleSpawnCommandBase +
-                      static_cast<int>(trainer::kVehicleModelCount)) {
-      const size_t index = static_cast<size_t>(
-          command - trainer::kVehicleSpawnCommandBase);
-      const uint32_t model = trainer::kVehicleModels[index].model_hash;
-      const bool started = vehicle_spawner.Start(model, frame);
-      std::fprintf(stderr,
-                   "gtaiv: trainer: vehicle command=%d model=%08X start=%s frame=%u\n",
-                   command, model, started ? "ok" : "rejected", frame);
-    } else {
-      std::fprintf(stderr, "gtaiv: trainer: unknown vehicle command=%d\n", command);
-    }
-  }
-  if (!vehicle_spawner.Pending()) return;
-
-  const uint32_t saved_esp = c.esp;
-  c.esp -= natives::kSize;
-  {
-    KeepRegs keep(c);
-    trainer::Player player(c, c.esp);
-    uint32_t ped = 0;
-    if (player.GetPed(0, &ped)) {
-      vehicle_spawner.Tick(c, c.esp, ped, frame);
-    } else if ((frame % 120u) == 0) {
-      std::fprintf(stderr, "gtaiv: trainer: spawn waiting for player ped frame=%u\n", frame);
-    }
-  }
-  c.esp = saved_esp;
+  // Vehicle spawning is owned exclusively by TrainerFrame in bench.cpp.
+  // That path is guaranteed to run from the main game loop and is the sole
+  // consumer of the UI vehicle SPSC queue. Keeping a second consumer here
+  // (GET_FRAME_TIME) races the queue and can strand requests in some states.
+  (void)c;
 }
 
 }  // namespace
