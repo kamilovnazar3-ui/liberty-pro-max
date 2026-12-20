@@ -132,6 +132,8 @@ enum : uint32_t {
   SET_CAR_CAN_BE_DAMAGED = 0x394E733E,
   SET_CAR_COLOUR_COMBINATION = 0x0B823C8D,
   GET_NUM_CAR_COLOURS = 0x5AA025C2,
+  GET_CAR_COLOURS = 0x6CAC3D62,
+  CHANGE_CAR_COLOUR = 0x06441EAF,
   SET_ENGINE_HEALTH = 0x3F413561,
   SET_CAR_TRACTION = 0x278F2D0A,
   SET_PLAYER_FAST_RELOAD = 0x29B53DFF,
@@ -662,9 +664,31 @@ void TrainerFrame(Ctx& c) {
       if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
         const float traction = command == 63 ? 1.25f : 1.0f;
         Native(c, base, SET_CAR_TRACTION, {vehicle, Bits(traction)});
-        WarnF("gtaiv: trainer: vehicle traction set %.2f\n", traction);
-      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\n");
-    } else if (command == 45) {
+        WarnF("gtaiv: trainer: vehicle traction set %.2f\\n", traction);
+      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\\n");
+    } else if (command == 65 || command == 66) {
+      // The base-game carcols.dat defines 134 paint colours (IDs 0..133).
+      // Read both live channels first so changing one never overwrites the other.
+      constexpr uint32_t kVehicleColourCount = 134;
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        Native(c, base, GET_CAR_COLOURS, {vehicle, base + kOut, base + kOut + 4});
+        uint32_t primary = Rd32(base + kOut);
+        uint32_t secondary = Rd32(base + kOut + 4);
+        if (primary >= kVehicleColourCount) primary = 0;
+        if (secondary >= kVehicleColourCount) secondary = 0;
+        if (command == 65)
+          primary = (primary + 1) % kVehicleColourCount;
+        else
+          secondary = (secondary + 1) % kVehicleColourCount;
+        Native(c, base, CHANGE_CAR_COLOUR, {vehicle, primary, secondary});
+        WarnF("gtaiv: trainer: vehicle %s colour set primary=%u secondary=%u\\n",
+              command == 65 ? "primary" : "secondary", primary, secondary);
+      } else {
+        WarnF("gtaiv: trainer: paint channel change requires current vehicle\\n");
+      }
+    }    } else if (command == 45) {
       chaosMode = !chaosMode;
       const float carDensity = chaosMode ? 1.5f : 1.0f;
       const float pedDensity = chaosMode ? 1.35f : 1.0f;
