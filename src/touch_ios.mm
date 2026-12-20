@@ -1079,13 +1079,20 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     const CGFloat cellW = pageW - rowInset * 2;
     const CGFloat rowH = 35.0 * s;
     const CGFloat rowGap = 7.0 * s;
-    for (NSUInteger i = 0; i < page.subviews.count; ++i) {
-      UIView* item = page.subviews[i];
-      item.frame = CGRectMake(rowInset, 9.0 * s + i * (rowH + rowGap), cellW, rowH);
-      item.layer.cornerRadius = 10.0 * s;
-      if (item.subviews.count == 2 &&
+    // UIScrollView inserts private scroll-indicator views into subviews.
+    // Only lay out trainer-owned rows/buttons; never cast system indicators to UIButton.
+    NSUInteger rowIndex = 0;
+    for (UIView* item in page.subviews) {
+      const BOOL toggleRow =
+          item.subviews.count == 2 &&
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
-          [item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]]) {
+          [item.subviews[1] isKindOfClass:[GtaivGlassSwitch class]];
+      const BOOL actionButton = [item isKindOfClass:[UIButton class]];
+      if (!toggleRow && !actionButton) continue;
+
+      item.frame = CGRectMake(rowInset, 9.0 * s + rowIndex * (rowH + rowGap), cellW, rowH);
+      item.layer.cornerRadius = 10.0 * s;
+      if (toggleRow) {
         UILabel* label = (UILabel*)item.subviews[0];
         GtaivGlassSwitch* toggleSwitch = (GtaivGlassSwitch*)item.subviews[1];
         label.frame = CGRectMake(10.0 * s, 0, std::max<CGFloat>(40, cellW - 66.0 * s), rowH);
@@ -1096,8 +1103,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         UIButton* action = (UIButton*)item;
         action.titleLabel.font = [UIFont systemFontOfSize:9.5 * s weight:UIFontWeightSemibold];
       }
+      ++rowIndex;
     }
-    page.contentSize = CGSizeMake(pageW, 18.0 * s + page.subviews.count * (rowH + rowGap));
+    page.contentSize = CGSizeMake(pageW, 18.0 * s + rowIndex * (rowH + rowGap));
   }
 
   const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
