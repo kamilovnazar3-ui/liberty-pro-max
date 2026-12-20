@@ -160,7 +160,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected="$(grep -Ec '^    \{"[^"]+", 0x[0-9A-Fa-f]+u\},?
+          expected="$(grep -c '    {"' src/trainer_vehicles.h)"
+          actual="$(find Resources/VehicleImages -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')"
+          test "$expected" -gt 0
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Expected $expected vehicle previews, found $actual."
+            exit 1
+          fi
+          echo "Verified $actual vehicle previews for the trainer catalog."
+
       - name: Verify runner and install host build tools
         shell: bash
         run: |
