@@ -23,6 +23,7 @@ on:
       - 'tools/ios_bundle.sh'
       - 'tools/render_gtaiv_vehicle_previews.py'
       - 'src/trainer_vehicles.h'
+      - 'src/trainer_vehicle_extras.h'
       - 'Resources/VehicleImages/**'
       - 'port/ios/Info.plist'
   workflow_dispatch:

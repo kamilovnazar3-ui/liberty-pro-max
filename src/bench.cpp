@@ -28,6 +28,7 @@
 #include "runtime/log.h"
 #include "runtime/runtime.h"
 #include "script_natives.h"
+#include "trainer_vehicle_extras.h"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -82,10 +83,19 @@ enum : uint32_t {
   ADD_AMMO_TO_CHAR = 0x1ADA0C3A,
   FIX_CAR = 0x3D562F78,
   GET_CAR_CHAR_IS_USING = 0x1B067237,
+  GET_CAR_MODEL = 0x5FF84497,
+  GET_CAR_HEALTH = 0x4D417CD3,
+  GET_ENGINE_HEALTH = 0x2B0A05E0,
+  GET_PETROL_TANK_HEALTH = 0x2C835642,
+  GET_CAR_DEFORMATION_AT_POS = 0x1F913BC7,
+  IS_CAR_DOOR_DAMAGED = 0x5AFE791F,
+  IS_CAR_TYRE_BURST = 0x1DF623F9,
+  IS_VEHICLE_EXTRA_TURNED_ON = 0x4B920E81,
+  TURN_OFF_VEHICLE_EXTRA = 0x05966824,
+  TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
   DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
   DRAW_CORONA = 0x39ED0C43,
-  GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -340,6 +350,46 @@ bool TrainerApplyPerformanceStage(Ctx& c, uint32_t base, uint32_t handle,
         kBrakeFactor[stage]);
   return true;
 }
+
+// The stock TURN_OFF_VEHICLE_EXTRA native repairs the whole car when its
+// third argument is false. Use the no-repair extension if present; otherwise
+// only allow enabling on a car whose health, doors, tyres and sampled body
+// deformation all pass a conservative pristine-vehicle check.
+bool TrainerVehicleCleanEnoughForExtraEnable(Ctx& c, uint32_t base,
+                                             uint32_t vehicle) {
+  Wr32(base + kOut, 0);
+  Native(c, base, GET_CAR_HEALTH, {vehicle, base + kOut});
+  const uint32_t carHealth = Rd32(base + kOut);
+  const float engineHealth = Float(Native(c, base, GET_ENGINE_HEALTH, {vehicle}));
+  const float petrolHealth = Float(Native(c, base, GET_PETROL_TANK_HEALTH, {vehicle}));
+  if (carHealth < 999u || !std::isfinite(engineHealth) ||
+      !std::isfinite(petrolHealth) || engineHealth < 999.0f ||
+      petrolHealth < 999.0f) return false;
+
+  for (uint32_t door = 0; door < 6; ++door)
+    if (Native(c, base, IS_CAR_DOOR_DAMAGED, {vehicle, door}) & 0xFFu) return false;
+  for (uint32_t wheel = 0; wheel < 4; ++wheel)
+    if (Native(c, base, IS_CAR_TYRE_BURST, {vehicle, wheel}) & 0xFFu) return false;
+
+  static constexpr float xs[] = {-1.6f, 0.0f, 1.6f};
+  static constexpr float ys[] = {-4.0f, -2.0f, 0.0f, 2.0f, 4.0f};
+  static constexpr float zs[] = {0.35f, 1.0f, 1.65f};
+  for (float x : xs) for (float y : ys) for (float z : zs) {
+    Wr32(base + kOut, 0);
+    Wr32(base + kOut + 4, 0);
+    Wr32(base + kOut + 8, 0);
+    Native(c, base, GET_CAR_DEFORMATION_AT_POS,
+           {vehicle, Bits(x), Bits(y), Bits(z), base + kOut});
+    const float dx = Float(Rd32(base + kOut));
+    const float dy = Float(Rd32(base + kOut + 4));
+    const float dz = Float(Rd32(base + kOut + 8));
+    if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(dz) ||
+        std::fabs(dx) > 0.02f || std::fabs(dy) > 0.02f ||
+        std::fabs(dz) > 0.02f) return false;
+  }
+  return true;
+}
+
 #endif
 
 // iOS invincibility toggle: command 1 calls SET_CHAR_INVINCIBLE on the game thread.
@@ -571,8 +621,9 @@ void TrainerFrame(Ctx& c) {
           const float worldX = Float(Rd32(base + kOut));
           const float worldY = Float(Rd32(base + kOut + 4));
           const float modelZ = Float(Rd32(base + kOut + 8));
+          Wr32(base + kOut + 12, 0);
           const bool hasGround = (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                 {Bits(worldX), Bits(worldY), Bits(modelZ + 2.0f), 1u, base + kOut + 12}) & 0xFFu) != 0;
+                 {Bits(worldX), Bits(worldY), Bits(modelZ + 2.0f), base + kOut + 12}) & 0xFFu) != 0;
           const float groundZ = Float(Rd32(base + kOut + 12));
           const float lightZ = hasGround && std::isfinite(groundZ)
               ? groundZ + 0.055f : modelZ;
@@ -855,6 +906,42 @@ void TrainerFrame(Ctx& c) {
       neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, neonBlue), 0, 255);
       WarnF("gtaiv: trainer: underbody neon colour rgb=%d,%d,%d\n",
             neonRed, neonGreen, neonBlue);
+    } else if (command >= 84 && command <= 92) {
+      const unsigned extra = unsigned(command - 83);
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (!vehicle || !(Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+        WarnF("gtaiv: trainer: Extra %u requires being inside a vehicle\n", extra);
+      } else {
+        Wr32(base + kOut, 0);
+        Native(c, base, GET_CAR_MODEL, {vehicle, base + kOut});
+        const uint32_t modelHash = Rd32(base + kOut);
+        if (!recomp::gen::trainer::ModelHasVehicleExtra(modelHash, extra)) {
+          WarnF("gtaiv: trainer: model %08X has no audited Extra %u\n", modelHash, extra);
+        } else {
+          const bool isOn =
+              (Native(c, base, IS_VEHICLE_EXTRA_TURNED_ON, {vehicle, extra}) & 0xFFu) != 0;
+          if (isOn) {
+            Native(c, base, TURN_OFF_VEHICLE_EXTRA, {vehicle, extra, 1u});
+            WarnF("gtaiv: trainer: model %08X Extra %u disabled\n", modelHash, extra);
+          } else {
+            const gaddr noRepair = natives::Find(c, TURN_ON_VEHICLE_EXTRA_NO_REPAIR);
+            if (noRepair) {
+              const bool enabled =
+                  (natives::Call(c, base, noRepair, {vehicle, extra}) & 0xFFu) != 0;
+              WarnF("gtaiv: trainer: model %08X Extra %u %s (no-repair native)\n",
+                    modelHash, extra, enabled ? "enabled" : "not available");
+            } else if (TrainerVehicleCleanEnoughForExtraEnable(c, base, vehicle)) {
+              Native(c, base, TURN_OFF_VEHICLE_EXTRA, {vehicle, extra, 0u});
+              WarnF("gtaiv: trainer: model %08X Extra %u enabled on clean vehicle\n",
+                    modelHash, extra);
+            } else {
+              WarnF("gtaiv: trainer: Extra %u enable blocked to preserve vehicle damage; repair it first\n",
+                    extra);
+            }
+          }
+        }
+      }
     } else if (command == 61) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t vehicle = Rd32(base + kOut);
