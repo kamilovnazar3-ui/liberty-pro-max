@@ -375,7 +375,7 @@ void GtaivTrainerApplyAtScriptVM(Ctx& c, uint32_t scriptThread) {
   static bool logged = false;
   if (!logged) {
     logged = true;
-    WarnF("gtaiv: trainer: script-VM callback active thread=%08X\\n", scriptThread);
+    std::fprintf(stderr, "gtaiv: trainer: script-VM callback active thread=%08X\\n", scriptThread);
   }
   ApplyTrainer(c);
   Wr32(kCurrentThread, previousThread);
