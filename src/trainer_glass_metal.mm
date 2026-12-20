@@ -4,6 +4,7 @@
 #import <Metal/Metal.h>
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -155,7 +156,8 @@ fragment float4 trainer_glass_fs(GlassVertexOut in [[stage_in]],
 }
 )METAL";
 
-static __weak GtaivTrainerGlassMetalView* g_activeGlassView = nil;
+static GtaivTrainerGlassMetalView* g_activeGlassView = nil;
+static std::atomic<bool> g_glass_has_shapes{false};
 
 static void ReleaseCaptureToken(void* token) {
   if (!token) return;
@@ -267,6 +269,7 @@ static void ReleaseCaptureToken(void* token) {
 - (void)setGlassShapes:(const std::vector<TrainerGlassShape>&)shapes {
   _shapes = shapes;
   if (_shapes.size() > kMaxGlassShapes) _shapes.resize(kMaxGlassShapes);
+  g_glass_has_shapes.store(!_shapes.empty(), std::memory_order_release);
   [self renderLatestFrame];
 }
 
@@ -373,7 +376,7 @@ static void ReleaseCaptureToken(void* token) {
 @end
 
 extern "C" bool GtaivTrainerGlassIsActive(void) {
-  return g_activeGlassView != nil;
+  return g_glass_has_shapes.load(std::memory_order_acquire);
 }
 
 extern "C" void GtaivTrainerGlassPublishFrame(void* texture, void* device, void* queue,
