@@ -351,7 +351,7 @@ void TrainerFrame(Ctx& c) {
   for (unsigned drained = 0; drained < 32; ++drained) {
     const int nextVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
     if (!nextVehicleCommand) break;
-    if (nextVehicleCommand >= 1000 && nextVehicleCommand < 1000 + 108)
+    if (nextVehicleCommand >= 1000 && nextVehicleCommand < 1000 + (int)(sizeof(trainerVehicles) / sizeof(trainerVehicles[0])))
       queuedVehicleCommand = nextVehicleCommand;  // coalesce taps; spawn latest selection
     else
       WarnF("gtaiv: trainer: rejected vehicle queue command=%d\\n", nextVehicleCommand);
