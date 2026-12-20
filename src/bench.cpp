@@ -761,22 +761,20 @@ void TrainerFrame(Ctx& c) {
           minX = readMinX; minY = readMinY; minZ = readMinZ;
           maxX = readMaxX; maxY = readMaxY;
         }
-        // Keep the six emitters inside the floorpan, away from the wheel arches.
-        // Compact point lights illuminate the road; screen-facing coronas are
-        // intentionally omitted because they create large fog-like red discs.
-        // Ten downward spotlights form an even underbody strip. Their
-        // origins stay within the floorpan; the beam is aimed at the road,
-        // never outwards toward doors, wheels or body panels.
-        const float halfWidth = std::clamp((maxX - minX) * 0.34f, 0.42f, 0.98f);
+        // Fifteen downward spotlights form a continuous, restrained underbody
+        // wash. Three columns overlap across the floorpan; five rows join along
+        // the chassis. No screen-facing coronas or upward-facing point lights.
+        const float halfWidth = std::clamp((maxX - minX) * 0.28f, 0.32f, 0.78f);
         const float length = maxY - minY;
         const float emitterZ = std::clamp(minZ + 0.20f, -1.10f, 0.15f);
         const float kNeonRows[5] = {0.12f, 0.31f, 0.50f, 0.69f, 0.88f};
+        const float kNeonColumns[3] = {-1.0f, 0.0f, 1.0f};
         bool collisionRequested = false;
         static uint32_t lastNeonDiagnosticModel = 0;
         for (const float row : kNeonRows) {
           const float offsetY = minY + length * row;
-          for (const float side : {-1.0f, 1.0f}) {
-            const float offsetX = side * halfWidth;
+          for (const float column : kNeonColumns) {
+            const float offsetX = column * halfWidth;
             Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
                    {neonVehicle, Bits(offsetX), Bits(offsetY), Bits(emitterZ),
                     base + kOut, base + kOut + 4, base + kOut + 8});
@@ -816,7 +814,7 @@ void TrainerFrame(Ctx& c) {
                    {Bits(worldX), Bits(worldY), Bits(lightZ),
                     Bits(0.0f), Bits(0.0f), Bits(-1.0f),
                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                    Bits(1.55f), Bits(0.32f), Bits(28.0f), Bits(58.0f)});
+                    Bits(1.55f), Bits(0.32f), Bits(50.0f), Bits(86.0f)});
           }
         }
       }
