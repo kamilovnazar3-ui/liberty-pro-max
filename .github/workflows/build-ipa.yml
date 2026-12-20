@@ -47,6 +47,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-trainer-ui:
+    # Validate UIKit/Liquid Glass independently of the private game files in Dropbox.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26 and install SDL headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_26="$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' | sort -V | tail -n 1)"
+          if [[ -n "$XCODE_26" ]]; then
+            sudo xcode-select -s "$XCODE_26/Contents/Developer"
+          fi
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {version=$2} END {print version}')"
+          if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
+            echo "::error::Xcode 26 or newer is required for UIGlassEffect and UIGlassContainerEffect; found Xcode $XCODE_VERSION."
+            exit 1
+          fi
+          xcrun --sdk iphoneos --show-sdk-version
+          brew install sdl3
+
+      - name: Syntax-check native iOS trainer UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \\
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \\
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \\
+            -I/opt/homebrew/include src/touch_ios.mm
+
   render-vehicles:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -100,7 +133,11 @@ jobs:
               -H "Dropbox-API-Arg: {\"path\":\"/$name\"}" \
               https://content.dropboxapi.com/2/files/download || true)"
             if [[ "$http_code" != "200" ]]; then
-              echo "::error::Dropbox download of /$name failed (HTTP $http_code)."
+              if [[ "$http_code" == "401" ]] && grep -q "expired_access_token" "$response"; then
+                echo "::error::DROPBOX_ACCESS_TOKEN has expired. Add DROPBOX_APP_KEY, DROPBOX_APP_SECRET and a long-lived DROPBOX_REFRESH_TOKEN as repository secrets; a short-lived access token cannot be reused for builds."
+              else
+                echo "::error::Dropbox download of /$name failed (HTTP $http_code). Check Dropbox permissions and that /$name exists."
+              fi
               cat "$response" || true
               exit 1
             fi
