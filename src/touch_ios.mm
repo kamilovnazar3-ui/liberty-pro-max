@@ -22,6 +22,8 @@
 
 #include "trainer_vehicles.h"
 
+extern "C" int GtaivTrainerCurrentVehicleExtraMask();
+
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
   if (@available(iOS 26.0, *)) {
     UIGlassEffect* glass = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
@@ -468,6 +470,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIButton* _vehicleNextButton;
   UIButton* _vehicleSpawnCardButton;
   UILabel* _vehicleIndexLabel;
+  NSInteger _lastVehicleExtraMask = -1;
   // Vehicle selection is stored until the user confirms spawning.
 }
 
@@ -1185,6 +1188,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     // Only lay out trainer-owned rows/buttons; never cast system indicators to UIButton.
     NSUInteger rowIndex = 0;
     for (UIView* item in page.subviews) {
+      if (item.hidden) continue;
       const BOOL toggleRow =
           item.subviews.count == 2 &&
           [item.subviews[0] isKindOfClass:[UILabel class]] &&
@@ -2229,7 +2233,33 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 // Each frame: the right layout for the moment, and the camera from how fast the
 // finger went since the last one, eased so that a stopped finger stops it. Both
 // by the time since the last tick, so the camera feels the same at any frame rate.
+- (void)updateAvailableVehicleExtras {
+  if (!_trainerCategoryPages) return;
+  const NSInteger mask = GtaivTrainerCurrentVehicleExtraMask();
+  if (mask == _lastVehicleExtraMask) return;
+  _lastVehicleExtraMask = mask;
+  UIScrollView* page = _trainerCategoryPages[@"ТЮНИНГ"];
+  if (!page) return;
+  BOOL changed = NO;
+  for (UIView* item in page.subviews) {
+    if (![item isKindOfClass:[UIButton class]]) continue;
+    UIButton* button = (UIButton*)item;
+    if (button.tag < 84 || button.tag > 92) continue;
+    const BOOL supported = (mask & (1 << (button.tag - 84))) != 0;
+    const BOOL shouldHide = !supported;
+    if (button.hidden != shouldHide) {
+      button.hidden = shouldHide;
+      changed = YES;
+    }
+  }
+  if (changed) {
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+  }
+}
+
 - (void)tick {
+  if (g_trainer_only) [self updateAvailableVehicleExtras];
   const int want = g_context.load();
   if (want != _layout || !CGSizeEqualToSize(_laidOutFor,self.bounds.size)) [self showLayout:want];
   if (g_trainer_only) {

@@ -17,6 +17,7 @@
 // right after it has waited for the render thread (008A1860).
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +30,14 @@
 #include "runtime/runtime.h"
 #include "script_natives.h"
 #include "trainer_vehicle_extras.h"
+
+namespace {
+std::atomic<int> gTrainerCurrentVehicleExtraMask{0};
+}
+
+extern "C" int GtaivTrainerCurrentVehicleExtraMask() {
+  return gTrainerCurrentVehicleExtraMask.load(std::memory_order_relaxed);
+}
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -438,6 +447,7 @@ void TrainerFrame(Ctx& c) {
   static int32_t savedOutfitProps[11] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   static bool neonEnabled = false;
   static int neonRed = 48, neonGreen = 142, neonBlue = 255;
+  static unsigned extraMaskRefreshTicks = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
   constexpr uint32_t trainerVehicles[] = {
@@ -589,8 +599,10 @@ void TrainerFrame(Ctx& c) {
   if (spawnSelectedVehicle)
     WarnF("gtaiv: trainer: main-loop consumed vehicle command=%d index=%u\n",
           queuedVehicleCommand, requestedVehicleIndex);
+  const bool refreshExtraMask = (++extraMaskRefreshTicks >= 10);
+  if (refreshExtraMask) extraMaskRefreshTicks = 0;
   if (!command && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload &&
-      !neonEnabled) return;
+      !neonEnabled && !refreshExtraMask) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -602,6 +614,22 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, CONVERT_INT_TO_PLAYERINDEX, {Native(c, base, GET_PLAYER_ID, {})});
   Native(c, base, GET_PLAYER_CHAR, {playerIndex, base + kOut});
   const uint32_t playerChar = Rd32(base + kOut);
+
+  if (refreshExtraMask) {
+    int availableMask = 0;
+    if (playerChar) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t currentVehicle = Rd32(base + kOut);
+      if (currentVehicle &&
+          (Native(c, base, DOES_VEHICLE_EXIST, {currentVehicle}) & 0xFFu)) {
+        Wr32(base + kOut, 0);
+        Native(c, base, GET_CAR_MODEL, {currentVehicle, base + kOut});
+        availableMask = int(recomp::gen::trainer::VehicleExtraMaskForModel(
+            Rd32(base + kOut)));
+      }
+    }
+    gTrainerCurrentVehicleExtraMask.store(availableMask, std::memory_order_relaxed);
+  }
 
   if (playerChar) {
     if (neonEnabled) {
