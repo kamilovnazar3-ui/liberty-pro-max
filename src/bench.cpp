@@ -807,7 +807,7 @@ void TrainerFrame(Ctx& c) {
             // colour without the old screen-facing corona haze.
             const float lightZ = groundZ + 0.38f;
             if (lastNeonDiagnosticModel != neonModelHash) {
-              WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\\n",
+              WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\n",
                     neonModelHash, groundResult, groundZ, modelZ, lightZ,
                     neonRed, neonGreen, neonBlue);
               lastNeonDiagnosticModel = neonModelHash;
