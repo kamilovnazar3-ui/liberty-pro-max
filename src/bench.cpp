@@ -581,8 +581,8 @@ void TrainerFrame(Ctx& c) {
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
                   Bits(3.25f), Bits(1.35f)});
           Native(c, base, DRAW_CORONA_WITH_INTENSITY,
-                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(0.34f),
-                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(0.85f)});
+                 {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(220.0f),
+                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue), Bits(2.4f)});
         }
       }
     }
