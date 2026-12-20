@@ -191,10 +191,10 @@ static void ReleaseCaptureToken(void* token) {
   id<MTLTexture> _sourceTexture;
   CGSize _sourceSize;
   std::vector<TrainerGlassShape> _shapes;
-  CGFloat _buttonScale = 1.0;
-  CGFloat _buttonVelocity = 0.0;
-  CFTimeInterval _lastButtonTick = 0.0;
-  BOOL _buttonPressed = NO;
+  CGFloat _buttonScale;
+  CGFloat _buttonVelocity;
+  CFTimeInterval _lastButtonTick;
+  BOOL _buttonPressed;
 }
 @end
 
@@ -218,9 +218,9 @@ static void ReleaseCaptureToken(void* token) {
     metalLayer.contentsScale = self.contentScaleFactor;
     metalLayer.backgroundColor = UIColor.clearColor.CGColor;
     _buttonScale = 1.0;
-    _buttonScaleVelocity = 0.0;
-    _buttonScaleTarget = 1.0;
-    _lastSpringTime = CACurrentMediaTime();
+    _buttonVelocity = 0.0;
+    _lastButtonTick = CACurrentMediaTime();
+    _buttonPressed = NO;
     g_activeGlassView = self;
   }
   return self;
@@ -368,12 +368,12 @@ static void ReleaseCaptureToken(void* token) {
     return;
   }
 
-  [self updateButtonSpring];
   GlassUniforms uniforms{};
   uniforms.size[0] = (float)CGRectGetWidth(self.bounds);
   uniforms.size[1] = (float)CGRectGetHeight(self.bounds);
   uniforms.dpr = (float)scale;
   uniforms.count = (uint32_t)std::min(_shapes.size(), kMaxGlassShapes);
+  const CGFloat buttonScale = [self advanceButtonSpring];
 
   for (uint32_t i = 0; i < uniforms.count; ++i) {
     const TrainerGlassShape& shape = _shapes[i];
@@ -382,10 +382,11 @@ static void ReleaseCaptureToken(void* token) {
     // The button is inserted first in the shape list; its glass expands with
     // the same spring as the visible IV capsule.
     if (i == 0) {
-      CGFloat w = rect.size.width * _buttonScale;
-      CGFloat h = rect.size.height * _buttonScale;
-      rect = CGRectMake(rect.midX - w * 0.5, rect.midY - h * 0.5, w, h);
-      radius *= _buttonScale;
+      CGFloat w = rect.size.width * buttonScale;
+      CGFloat h = rect.size.height * buttonScale;
+      rect = CGRectMake(CGRectGetMidX(rect) - w * 0.5,
+                        CGRectGetMidY(rect) - h * 0.5, w, h);
+      radius *= buttonScale;
     }
     uniforms.rects[i][0] = (float)rect.origin.x;
     uniforms.rects[i][1] = (float)rect.origin.y;
@@ -405,7 +406,7 @@ static void ReleaseCaptureToken(void* token) {
   uniforms.params[4] = 24.0f;
   uniforms.params[5] = 0.09f;
   uniforms.press[0] = 0.0f;  // the IV shortcut is shape zero when visible
-  uniforms.press[1] = (float)[self advanceButtonSpring];
+  uniforms.press[1] = (float)buttonScale;
 
   [encoder setRenderPipelineState:_pipeline];
   [encoder setFragmentTexture:_sourceTexture atIndex:0];
