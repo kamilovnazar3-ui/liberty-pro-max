@@ -132,6 +132,7 @@ enum : uint32_t {
   TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
   DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
+  DRAW_SPOT_LIGHT = 0xBDBC410C,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -761,26 +762,29 @@ void TrainerFrame(Ctx& c) {
           minX = readMinX; minY = readMinY; minZ = readMinZ;
           maxX = readMaxX; maxY = readMaxY;
         }
-        // Fifteen compact ground lights form a continuous underbody strip.
-        // Emitters stay close to the car centreline and only draw after a
-        // successful ground probe. Large coronas and unsupported spot-light
-        // calls are deliberately avoided.
-        const float halfWidth = std::clamp((maxX - minX) * 0.22f, 0.28f, 0.58f);
+        // Draw the underbody light from the vehicle's own dimensions.
+        // Do not make light rendering depend on GET_GROUND_Z_FOR_3D_COORD:
+        // when collision is not ready that native can return false for every
+        // sample, which previously skipped every single light.
+        const float halfWidth = std::clamp((maxX - minX) * 0.16f, 0.22f, 0.42f);
         const float length = maxY - minY;
-        const float emitterZ = std::clamp(minZ + 0.20f, -1.10f, 0.15f);
+        const float emitterZ = std::clamp(minZ + 0.25f, -1.10f, 0.20f);
         const float kNeonRows[5] = {0.12f, 0.31f, 0.50f, 0.69f, 0.88f};
         const float kNeonColumns[3] = {-1.0f, 0.0f, 1.0f};
-        bool collisionRequested = false;
-        static uint32_t lastNeonDiagnosticModel = 0;
-        static bool neonLightNativeResolved = false;
-        static gaddr neonLightNative = 0;
-        if (!neonLightNativeResolved) {
-          neonLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
-          neonLightNativeResolved = true;
-          WarnF("gtaiv: trainer neon: DRAW_LIGHT_WITH_RANGE %s\n",
-                neonLightNative ? "available" : "unavailable");
+
+        static bool neonLightNativesResolved = false;
+        static gaddr neonSpotLightNative = 0;
+        static gaddr neonPointLightNative = 0;
+        if (!neonLightNativesResolved) {
+          neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
+          neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
+          neonLightNativesResolved = true;
+          WarnF("gtaiv: trainer neon: DRAW_SPOT_LIGHT %s; DRAW_LIGHT_WITH_RANGE %s\\n",
+                neonSpotLightNative ? "available" : "unavailable",
+                neonPointLightNative ? "available" : "unavailable");
         }
-        if (neonLightNative) {
+
+        if (neonSpotLightNative || neonPointLightNative) {
           for (const float row : kNeonRows) {
             const float offsetY = minY + length * row;
             for (const float column : kNeonColumns) {
@@ -791,38 +795,38 @@ void TrainerFrame(Ctx& c) {
               const float worldX = Float(Rd32(base + kOut));
               const float worldY = Float(Rd32(base + kOut + 4));
               const float modelZ = Float(Rd32(base + kOut + 8));
-              Wr32(base + kOut + 12, Bits(100000.0f));
-              const uint32_t groundResult = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                     {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
-              const float groundZ = Float(Rd32(base + kOut + 12));
-              const bool groundIsPlausible = (groundResult & 0xFFu) != 0 &&
-                  std::isfinite(groundZ) && groundZ < 99999.0f &&
-                  groundZ <= modelZ + 0.10f && groundZ >= modelZ - 4.0f;
-              if (!groundIsPlausible) {
-                if (!collisionRequested) {
-                  Native(c, base, REQUEST_COLLISION_AT_POSN,
-                         {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
-                  collisionRequested = true;
-                }
+              if (!std::isfinite(worldX) || !std::isfinite(worldY) ||
+                  !std::isfinite(modelZ) || std::fabs(worldX) > 20000.0f ||
+                  std::fabs(worldY) > 20000.0f || std::fabs(modelZ) > 5000.0f)
                 continue;
-              }
 
-              // The source is nearly on the road, not at chassis height.
-              // Short range keeps the red pool under the floorpan and avoids
-              // lighting doors, wheel arches or a broad fog-like corona.
-              const float lightZ = groundZ + 0.018f;
-              if (lastNeonDiagnosticModel != neonModelHash) {
-                WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d range=1.05 intensity=0.40\n",
-                      neonModelHash, groundResult, groundZ, modelZ, lightZ,
-                      neonRed, neonGreen, neonBlue);
-                lastNeonDiagnosticModel = neonModelHash;
+              // Vehicle bounds place the anchor just above the lower edge.
+              // Put the spotlight above it and aim straight at the road.
+              const float lightZ = modelZ + 0.70f;
+              if (neonSpotLightNative) {
+                natives::Call(c, base, neonSpotLightNative,
+                    {Bits(worldX), Bits(worldY), Bits(lightZ),
+                     Bits(0.0f), Bits(0.0f), Bits(-1.0f),
+                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                     Bits(2.40f), Bits(1.35f), Bits(34.0f), Bits(72.0f)});
+              } else {
+                // Older/limited native tables may omit DRAW_SPOT_LIGHT.
+                // Keep a point-light fallback, still anchored below the car.
+                natives::Call(c, base, neonPointLightNative,
+                    {Bits(worldX), Bits(worldY), Bits(modelZ + 0.06f),
+                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                     Bits(1.65f), Bits(1.10f)});
               }
-              natives::Call(c, base, neonLightNative,
-                  {Bits(worldX), Bits(worldY), Bits(lightZ),
-                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                   Bits(1.05f), Bits(0.40f)});
             }
           }
+        }
+
+        if (lastNeonDiagnosticModel != neonModelHash) {
+          WarnF("gtaiv: trainer neon: model=%08X spot=%s point=%s emitters=15 rgb=%d,%d,%d\\n",
+                neonModelHash, neonSpotLightNative ? "yes" : "no",
+                neonPointLightNative ? "yes" : "no", neonRed, neonGreen, neonBlue);
+          lastNeonDiagnosticModel = neonModelHash;
+        }
         }
       }
     }
