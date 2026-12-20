@@ -128,6 +128,7 @@ enum : uint32_t {
   MARK_MODEL_AS_NO_LONGER_NEEDED = 0x00FA0E33,
   CREATE_CAR = 0x2F1D6843,
   GET_CHAR_COORDINATES = 0x2B5C06E6,
+  GET_CHAR_HEADING = 0x057A3AC7,
   GET_NUMBER_OF_CHAR_DRAWABLE_VARIATIONS = 0x3C293296,
   GET_CHAR_DRAWABLE_VARIATION = 0x1A1A6D83,
   SET_CHAR_COMPONENT_VARIATION = 0x71A52973,
@@ -318,8 +319,28 @@ void ApplyTrainer(Ctx& c) {
           Wr32(base + 0xA0, 0);
           Wr32(base + 0xA4, 0);
           Wr32(base + 0xA8, 0);
+          Wr32(base + 0xB0, 0);
           CallNative(c, base, GET_CHAR_COORDINATES,
                      {ped, base + 0xA0, base + 0xA4, base + 0xA8});
+          CallNative(c, base, GET_CHAR_HEADING, {ped, base + 0xB0});
+
+          // Place the vehicle four metres ahead of the player. GTA IV heading
+          // is in degrees: 0 faces +Y, and the forward vector is (-sin(h), cos(h)).
+          const float headingDegrees = [&]() {
+            float value = 0.0f;
+            const uint32_t bits = Rd32(base + 0xB0);
+            std::memcpy(&value, &bits, sizeof(value));
+            return value;
+          }();
+          constexpr float kDegreesToRadians = 0.01745329251994329577f;
+          constexpr float kSpawnForwardDistance = 4.0f;
+          const float headingRadians = headingDegrees * kDegreesToRadians;
+          float playerX = 0.0f, playerY = 0.0f;
+          uint32_t playerXBits = Rd32(base + 0xA0), playerYBits = Rd32(base + 0xA4);
+          std::memcpy(&playerX, &playerXBits, sizeof(playerX));
+          std::memcpy(&playerY, &playerYBits, sizeof(playerY));
+          const float spawnX = playerX - std::sin(headingRadians) * kSpawnForwardDistance;
+          const float spawnY = playerY + std::cos(headingRadians) * kSpawnForwardDistance;
           uint32_t zBits = Rd32(base + 0xA8);
           float z = 0.0f;
           std::memcpy(&z, &zBits, sizeof(z));
@@ -327,7 +348,9 @@ void ApplyTrainer(Ctx& c) {
           std::memcpy(&zBits, &z, sizeof(zBits));
           Wr32(base + 0xAC, 0);
           CallNative(c, base, CREATE_CAR,
-                     {pendingModel, Rd32(base + 0xA0), Rd32(base + 0xA4), zBits, base + 0xAC, 0u});
+                     {pendingModel, [&]() { uint32_t v; std::memcpy(&v, &spawnX, sizeof(v)); return v; }(),
+                      [&]() { uint32_t v; std::memcpy(&v, &spawnY, sizeof(v)); return v; }(),
+                      zBits, base + 0xAC, 0u});
           const uint32_t vehicle = Rd32(base + 0xAC);
           std::fprintf(stderr,
                        "gtaiv: trainer: CREATE_CAR script-thread result model=%08X handle=%08X\\n",
