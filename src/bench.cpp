@@ -834,21 +834,20 @@ void TrainerFrame(Ctx& c) {
                 ++fallbackHeights;
               }
 
-              if (neonPointLightNative) {
-                // A compact point source placed just above the road produces
-                // the continuous pool below the chassis without an upward beam.
-                natives::Call(c, base, neonPointLightNative,
-                    {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.035f),
-                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                     Bits(1.80f), Bits(1.25f)});
-              } else {
-                // Reserve the downward spot light for native tables which do
-                // not expose DRAW_LIGHT_WITH_RANGE.
+              if (neonSpotLightNative) {
+                // Prefer a directional cone aimed at the asphalt: this keeps
+                // the underbody pool visible without washing the body panels.
                 natives::Call(c, base, neonSpotLightNative,
                     {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.65f),
                      Bits(0.0f), Bits(0.0f), Bits(-1.0f),
                      uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
                      Bits(2.40f), Bits(1.35f), Bits(34.0f), Bits(72.0f)});
+              } else if (neonPointLightNative) {
+                // Point light is the fallback for builds without the spot native.
+                natives::Call(c, base, neonPointLightNative,
+                    {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.035f),
+                     uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                     Bits(1.80f), Bits(1.25f)});
               }
             }
           }
