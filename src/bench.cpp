@@ -36,6 +36,7 @@
 void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // PC touch overlay
 void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu);  // trainer overlay
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
+extern "C" int GtaivTrainerTakeVehicleCommand();  // touch_ios.mm
 extern "C" int GtaivTrainerLoadSetting(int key, int fallback);  // touch_ios.mm
 extern "C" void GtaivTrainerSaveSetting(int key, int value);  // touch_ios.mm
 #endif
@@ -342,9 +343,26 @@ void TrainerFrame(Ctx& c) {
     applySavedInvincibility = true;
   }
   const int queuedCommand = ::GtaivTrainerTakeCommand();
-  const bool spawnSelectedVehicle = queuedCommand >= 1000;
+  // Consume vehicle requests on this known-per-frame main-loop path. The
+  // GET_FRAME_TIME hook is not guaranteed to run in every gameplay state;
+  // leaving the vehicle queue to that hook caused requests to accumulate
+  // until the 32-slot queue filled without ever reaching REQUEST_MODEL.
+  int queuedVehicleCommand = 0;
+  for (unsigned drained = 0; drained < 32; ++drained) {
+    const int nextVehicleCommand = ::GtaivTrainerTakeVehicleCommand();
+    if (!nextVehicleCommand) break;
+    if (nextVehicleCommand >= 1000 && nextVehicleCommand < 1000 + 108)
+      queuedVehicleCommand = nextVehicleCommand;  // coalesce taps; spawn latest selection
+    else
+      WarnF("gtaiv: trainer: rejected vehicle queue command=%d\\n", nextVehicleCommand);
+  }
+  const bool spawnSelectedVehicle = queuedVehicleCommand >= 1000;
   const int command = spawnSelectedVehicle ? 15 : queuedCommand;
-  const unsigned requestedVehicleIndex = spawnSelectedVehicle ? unsigned(queuedCommand - 1000) : 0;
+  const unsigned requestedVehicleIndex = spawnSelectedVehicle
+      ? unsigned(queuedVehicleCommand - 1000) : 0;
+  if (spawnSelectedVehicle)
+    WarnF("gtaiv: trainer: main-loop consumed vehicle command=%d index=%u\\n",
+          queuedVehicleCommand, requestedVehicleIndex);
   if (!command && !sultanModelPending && !teleportPending && !applySavedInvincibility && !infiniteAmmo && !noReload) return;
   bool requestedModelThisFrame = false;
 
