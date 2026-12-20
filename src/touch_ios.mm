@@ -21,8 +21,10 @@
 #include <vector>
 
 #include "trainer_vehicles.h"
+#include "trainer_vehicle_extra_labels.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
+extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash();
 
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
   if (@available(iOS 26.0, *)) {
@@ -472,12 +474,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIButton* _vehicleSpawnCardButton;
   UILabel* _vehicleIndexLabel;
   NSInteger _lastVehicleExtraMask;
+  uint32_t _lastVehicleExtraModelHash;
   // Vehicle selection is stored until the user confirms spawning.
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
   if ((self = [super initWithFrame:frame])) {
     _lastVehicleExtraMask = -1;
+    _lastVehicleExtraModelHash = 0;
     self.backgroundColor = UIColor.clearColor;
     self.multipleTouchEnabled = YES;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -2241,8 +2245,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)updateAvailableVehicleExtras {
   if (!_trainerCategoryPages) return;
   const NSInteger mask = GtaivTrainerCurrentVehicleExtraMask();
-  if (mask == _lastVehicleExtraMask) return;
+  const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
+  if (mask == _lastVehicleExtraMask && modelHash == _lastVehicleExtraModelHash) return;
   _lastVehicleExtraMask = mask;
+  _lastVehicleExtraModelHash = modelHash;
   UIScrollView* page = _trainerCategoryPages[@"ТЮНИНГ"];
   if (!page) return;
   BOOL changed = NO;
@@ -2250,10 +2256,20 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     if (![item isKindOfClass:[UIButton class]]) continue;
     UIButton* button = (UIButton*)item;
     if (button.tag < 84 || button.tag > 92) continue;
-    const BOOL supported = (mask & (1 << (button.tag - 84))) != 0;
+    const unsigned extra = (unsigned)(button.tag - 83);
+    const BOOL supported = (mask & (1 << (extra - 1))) != 0;
     const BOOL shouldHide = !supported;
     if (button.hidden != shouldHide) {
       button.hidden = shouldHide;
+      changed = YES;
+    }
+    const char* rawContext =
+        recomp::gen::trainer::VehicleExtraContext(modelHash, extra);
+    NSString* context = [NSString stringWithUTF8String:rawContext ?: "кузовной элемент"];
+    NSString* title = [NSString stringWithFormat:@"%@ · Extra %u", context, extra];
+    NSString* previousTitle = [button titleForState:UIControlStateNormal] ?: @"";
+    if (![previousTitle isEqualToString:title]) {
+      [button setTitle:title forState:UIControlStateNormal];
       changed = YES;
     }
   }
