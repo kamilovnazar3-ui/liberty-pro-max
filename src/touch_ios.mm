@@ -470,12 +470,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UIButton* _vehicleNextButton;
   UIButton* _vehicleSpawnCardButton;
   UILabel* _vehicleIndexLabel;
-  NSInteger _lastVehicleExtraMask = -1;
+  NSInteger _lastVehicleExtraMask;
   // Vehicle selection is stored until the user confirms spawning.
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
   if ((self = [super initWithFrame:frame])) {
+    _lastVehicleExtraMask = -1;
     self.backgroundColor = UIColor.clearColor;
     self.multipleTouchEnabled = YES;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
