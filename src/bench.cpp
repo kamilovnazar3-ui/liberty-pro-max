@@ -34,6 +34,10 @@
 namespace {
 std::atomic<int> gTrainerCurrentVehicleExtraMask{0};
 std::atomic<int> gTrainerCurrentVehicleExtraActiveMask{0};
+std::atomic<int> gTrainerCurrentVehicleEngineLevel{0};
+std::atomic<int> gTrainerCurrentVehicleBrakeLevel{0};
+std::atomic<int> gTrainerCurrentVehicleSuspensionLevel{0};
+std::atomic<int> gTrainerCurrentVehicleTractionLevel{0};
 std::atomic<uint32_t> gTrainerCurrentVehicleModelHash{0};
 }
 
@@ -43,6 +47,19 @@ extern "C" int GtaivTrainerCurrentVehicleExtraMask() {
 
 extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask() {
   return gTrainerCurrentVehicleExtraActiveMask.load(std::memory_order_relaxed);
+}
+
+extern "C" int GtaivTrainerCurrentVehicleEngineLevel() {
+  return gTrainerCurrentVehicleEngineLevel.load(std::memory_order_relaxed);
+}
+extern "C" int GtaivTrainerCurrentVehicleBrakeLevel() {
+  return gTrainerCurrentVehicleBrakeLevel.load(std::memory_order_relaxed);
+}
+extern "C" int GtaivTrainerCurrentVehicleSuspensionLevel() {
+  return gTrainerCurrentVehicleSuspensionLevel.load(std::memory_order_relaxed);
+}
+extern "C" int GtaivTrainerCurrentVehicleTractionLevel() {
+  return gTrainerCurrentVehicleTractionLevel.load(std::memory_order_relaxed);
 }
 
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash() {
@@ -223,7 +240,11 @@ struct TrainerHandlingSlot {
   uint32_t handle = 0;
   uint32_t original = 0;
   uint32_t clone = 0;
-  uint8_t stage = 0;
+  uint8_t packageStage = 0;
+  uint8_t engineLevel = 0;
+  uint8_t brakeLevel = 0;
+  uint8_t suspensionLevel = 0;
+  uint8_t tractionLevel = 0;
 };
 
 TrainerHandlingSlot g_trainerHandlingSlots[kTrainerHandlingSlots]{};
@@ -303,12 +324,20 @@ TrainerHandlingSlot* TrainerGetHandlingSlot(uint32_t handle, uint32_t vehicle) {
     }
     slot->handle = handle;
     slot->original = currentHandling;
-    slot->stage = 0;
+    slot->packageStage = 0;
+    slot->engineLevel = 0;
+    slot->brakeLevel = 0;
+    slot->suspensionLevel = 0;
+    slot->tractionLevel = 0;
   } else if (currentHandling != slot->clone) {
     // The game restored/replaced the vehicle's handling pointer. Treat the
     // newly installed pointer as its stock data and reset only this instance.
     slot->original = currentHandling;
-    slot->stage = 0;
+    slot->packageStage = 0;
+    slot->engineLevel = 0;
+    slot->brakeLevel = 0;
+    slot->suspensionLevel = 0;
+    slot->tractionLevel = 0;
   }
 
   if (!TrainerGuestRangeReadable(slot->original, kTrainerHandlingSize))
@@ -316,24 +345,27 @@ TrainerHandlingSlot* TrainerGetHandlingSlot(uint32_t handle, uint32_t vehicle) {
   return slot;
 }
 
-bool TrainerApplyPerformanceStage(Ctx& c, uint32_t base, uint32_t handle,
-                                  uint32_t vehicle, TrainerHandlingSlot& slot,
-                                  uint32_t stage) {
-  if (stage > 3) stage = 3;
-  if (stage == 0) {
-    // Reset traction while the private clone is still installed. If the
-    // native writes through m_pHandling, it must never touch shared stock data.
+bool TrainerApplyHandlingUpgrades(Ctx& c, uint32_t base, uint32_t handle,
+                                    uint32_t vehicle, TrainerHandlingSlot& slot) {
+  slot.engineLevel = std::min<uint8_t>(slot.engineLevel, 3);
+  slot.brakeLevel = std::min<uint8_t>(slot.brakeLevel, 3);
+  slot.suspensionLevel = std::min<uint8_t>(slot.suspensionLevel, 3);
+  slot.tractionLevel = std::min<uint8_t>(slot.tractionLevel, 3);
+
+  const bool anyUpgrade = slot.engineLevel || slot.brakeLevel ||
+                          slot.suspensionLevel || slot.tractionLevel;
+  if (!anyUpgrade) {
     if (Rd32(vehicle + kTrainerHandlingOffset) == slot.clone)
       Native(c, base, SET_CAR_TRACTION, {handle, Bits(1.0f)});
     Wr32(vehicle + kTrainerHandlingOffset, slot.original);
-    slot.stage = 0;
     WarnF("gtaiv: trainer: factory handling restored handle=%08X\n", handle);
     return true;
   }
 
-  // Never write into the shared model handling table. Copy the full 0x110-byte
-  // 1.0.8.0 structure into a private guest-memory block for this vehicle.
+  // Never write into the shared model handling table. Rebuild this vehicle's
+  // private clone from its own original handling data before every adjustment.
   std::memcpy(GPtr(slot.clone), GPtr(slot.original), kTrainerHandlingSize);
+
   constexpr float kDriveFactor[] = {1.0f, 1.10f, 1.20f, 1.30f};
   constexpr float kInertiaFactor[] = {1.0f, 0.96f, 0.92f, 0.88f};
   constexpr float kSpeedFactor[] = {1.0f, 1.05f, 1.10f, 1.15f};
@@ -350,25 +382,40 @@ bool TrainerApplyPerformanceStage(Ctx& c, uint32_t base, uint32_t handle,
          Bits(std::clamp(value * factor, minimum, maximum)));
   };
 
-  scaleField(0x44, kDriveFactor[stage], 0.001f, 2.0f);       // drive force
-  scaleField(0x48, kInertiaFactor[stage], 0.05f, 10.0f);     // engine inertia
-  // m_fV_times12, m_fV and the per-gear speed limits are derived together.
+  // Engine: drive force, rotational inertia and per-gear velocity limits.
+  scaleField(0x44, kDriveFactor[slot.engineLevel], 0.001f, 2.0f);
+  scaleField(0x48, kInertiaFactor[slot.engineLevel], 0.05f, 10.0f);
   for (uint32_t offset = 0x4C; offset < 0x74; offset += 4)
-    scaleField(offset, kSpeedFactor[stage], 1.0f, 400.0f);
+    scaleField(offset, kSpeedFactor[slot.engineLevel], 1.0f, 400.0f);
+
+  // Brakes: scale the vehicle's three braking fields independently.
   for (uint32_t offset = 0x74; offset <= 0x7C; offset += 4)
-    scaleField(offset, kBrakeFactor[stage], 0.001f, 3.0f);
-  scaleField(0xB4, kSuspensionFactor[stage], 0.001f, 10.0f);
-  scaleField(0xB8, kDampingFactor[stage], 0.001f, 10.0f);
-  scaleField(0xBC, kDampingFactor[stage], 0.001f, 10.0f);
+    scaleField(offset, kBrakeFactor[slot.brakeLevel], 0.001f, 3.0f);
+
+  // Suspension: spring response and the two damping coefficients.
+  scaleField(0xB4, kSuspensionFactor[slot.suspensionLevel], 0.001f, 10.0f);
+  scaleField(0xB8, kDampingFactor[slot.suspensionLevel], 0.001f, 10.0f);
+  scaleField(0xBC, kDampingFactor[slot.suspensionLevel], 0.001f, 10.0f);
 
   Wr32(vehicle + kTrainerHandlingOffset, slot.clone);
   Native(c, base, SET_CAR_TRACTION,
-         {handle, Bits(kTractionFactor[stage])});
-  slot.stage = uint8_t(stage);
-  WarnF("gtaiv: trainer: performance stage=%u handle=%08X drive=%.2f speed=%.2f brake=%.2f\n",
-        stage, handle, kDriveFactor[stage], kSpeedFactor[stage],
-        kBrakeFactor[stage]);
+         {handle, Bits(kTractionFactor[slot.tractionLevel])});
+  WarnF("gtaiv: trainer: independent upgrades handle=%08X engine=%u brakes=%u suspension=%u traction=%u\n",
+        handle, unsigned(slot.engineLevel), unsigned(slot.brakeLevel),
+        unsigned(slot.suspensionLevel), unsigned(slot.tractionLevel));
   return true;
+}
+
+bool TrainerApplyPerformanceStage(Ctx& c, uint32_t base, uint32_t handle,
+                                  uint32_t vehicle, TrainerHandlingSlot& slot,
+                                  uint32_t stage) {
+  if (stage > 3) stage = 3;
+  slot.packageStage = uint8_t(stage);
+  slot.engineLevel = uint8_t(stage);
+  slot.brakeLevel = uint8_t(stage);
+  slot.suspensionLevel = uint8_t(stage);
+  slot.tractionLevel = uint8_t(stage);
+  return TrainerApplyHandlingUpgrades(c, base, handle, vehicle, slot);
 }
 
 // The stock TURN_OFF_VEHICLE_EXTRA native repairs the whole car when its
@@ -653,6 +700,7 @@ void TrainerFrame(Ctx& c) {
   if (refreshExtraMask) {
     int availableMask = 0;
     int activeMask = 0;
+    int engineLevel = 0, brakeLevel = 0, suspensionLevel = 0, tractionLevel = 0;
     uint32_t currentModelHash = 0;
     if (playerChar) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
@@ -670,10 +718,22 @@ void TrainerFrame(Ctx& c) {
               TrainerVehicleExtraIsOn(c, base, currentVehicle, extra))
             activeMask |= bit;
         }
+        for (const auto& slot : g_trainerHandlingSlots) {
+          if (slot.handle != currentVehicle) continue;
+          engineLevel = slot.engineLevel;
+          brakeLevel = slot.brakeLevel;
+          suspensionLevel = slot.suspensionLevel;
+          tractionLevel = slot.tractionLevel;
+          break;
+        }
       }
     }
     gTrainerCurrentVehicleExtraMask.store(availableMask, std::memory_order_relaxed);
     gTrainerCurrentVehicleExtraActiveMask.store(activeMask, std::memory_order_relaxed);
+    gTrainerCurrentVehicleEngineLevel.store(engineLevel, std::memory_order_relaxed);
+    gTrainerCurrentVehicleBrakeLevel.store(brakeLevel, std::memory_order_relaxed);
+    gTrainerCurrentVehicleSuspensionLevel.store(suspensionLevel, std::memory_order_relaxed);
+    gTrainerCurrentVehicleTractionLevel.store(tractionLevel, std::memory_order_relaxed);
     gTrainerCurrentVehicleModelHash.store(currentModelHash, std::memory_order_relaxed);
   }
 
@@ -1147,12 +1207,18 @@ void TrainerFrame(Ctx& c) {
       } else WarnF("gtaiv: trainer: engine restore requires current vehicle\n");
     } else if (command == 63 || command == 64) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
-      const uint32_t vehicle = Rd32(base + kOut);
-      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
-        const float traction = command == 63 ? 1.25f : 1.0f;
-        Native(c, base, SET_CAR_TRACTION, {vehicle, Bits(traction)});
-        WarnF("gtaiv: trainer: vehicle traction set %.2f\n", traction);
-      } else WarnF("gtaiv: trainer: traction tuning requires current vehicle\n");
+      const uint32_t handle = Rd32(base + kOut);
+      const uint32_t vehicle = TrainerVehiclePointer(handle);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {handle}) & 0xFFu)) {
+        TrainerHandlingSlot* slot = TrainerGetHandlingSlot(handle, vehicle);
+        if (slot) {
+          slot->tractionLevel = command == 63 ? 3 : 0;
+          slot->packageStage = 0;
+          TrainerApplyHandlingUpgrades(c, base, handle, vehicle, *slot);
+        }
+      } else {
+        WarnF("gtaiv: trainer: traction tuning requires current vehicle\n");
+      }
     } else if (command == 65 || command == 66) {
       // The base-game carcols.dat defines 134 paint colours (IDs 0..133).
       // Read both live channels first so changing one never overwrites the other.
@@ -1223,11 +1289,33 @@ void TrainerFrame(Ctx& c) {
       if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {handle}) & 0xFFu)) {
         TrainerHandlingSlot* slot = TrainerGetHandlingSlot(handle, vehicle);
         if (slot) {
-          const uint32_t stage = command == 70 ? (uint32_t(slot->stage) + 1) % 4 : 0;
+          const uint32_t stage = command == 70 ? (uint32_t(slot->packageStage) + 1) % 4 : 0;
           TrainerApplyPerformanceStage(c, base, handle, vehicle, *slot, stage);
         }
       } else {
         WarnF("gtaiv: trainer: performance tuning requires current vehicle\n");
+      }
+    } else if (command >= 93 && command <= 96) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t handle = Rd32(base + kOut);
+      const uint32_t vehicle = TrainerVehiclePointer(handle);
+      if (vehicle && (Native(c, base, DOES_VEHICLE_EXIST, {handle}) & 0xFFu)) {
+        TrainerHandlingSlot* slot = TrainerGetHandlingSlot(handle, vehicle);
+        if (slot) {
+          uint8_t* level = command == 93 ? &slot->engineLevel
+              : command == 94 ? &slot->brakeLevel
+              : command == 95 ? &slot->suspensionLevel : &slot->tractionLevel;
+          *level = uint8_t((*level + 1) % 4);
+          slot->packageStage = 0;
+          const bool applied = TrainerApplyHandlingUpgrades(c, base, handle, vehicle, *slot);
+          const char* part = command == 93 ? "engine" :
+                             command == 94 ? "brakes" :
+                             command == 95 ? "suspension" : "traction";
+          WarnF("gtaiv: trainer: %s level=%u %s\n", part, unsigned(*level),
+                applied ? "applied" : "failed");
+        }
+      } else {
+        WarnF("gtaiv: trainer: independent tuning requires current vehicle\n");
       }
     } else if (command == 45) {
       chaosMode = !chaosMode;

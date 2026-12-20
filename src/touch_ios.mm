@@ -25,6 +25,10 @@
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
 extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask();
+extern "C" int GtaivTrainerCurrentVehicleEngineLevel();
+extern "C" int GtaivTrainerCurrentVehicleBrakeLevel();
+extern "C" int GtaivTrainerCurrentVehicleSuspensionLevel();
+extern "C" int GtaivTrainerCurrentVehicleTractionLevel();
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash();
 
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
@@ -478,6 +482,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UILabel* _vehicleIndexLabel;
   NSInteger _lastVehicleExtraMask;
   NSInteger _lastVehicleExtraActiveMask;
+  NSInteger _lastVehicleEngineLevel;
+  NSInteger _lastVehicleBrakeLevel;
+  NSInteger _lastVehicleSuspensionLevel;
+  NSInteger _lastVehicleTractionLevel;
   uint32_t _lastVehicleExtraModelHash;
   // Vehicle selection is stored until the user confirms spawning.
 }
@@ -486,6 +494,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   if ((self = [super initWithFrame:frame])) {
     _lastVehicleExtraMask = -1;
     _lastVehicleExtraActiveMask = -1;
+    _lastVehicleEngineLevel = -1;
+    _lastVehicleBrakeLevel = -1;
+    _lastVehicleSuspensionLevel = -1;
+    _lastVehicleTractionLevel = -1;
     _lastVehicleExtraModelHash = 0;
     self.backgroundColor = UIColor.clearColor;
     self.multipleTouchEnabled = YES;
@@ -840,6 +852,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         @[@"Следующая ливрея (если есть)",@69],
         @[@"Следующий уровень производительности",@70],@[@"Заводские характеристики",@71],
         @[@"Неоновая подсветка под автомобилем",@82],@[@"Выбрать цвет неона…",@83],
+        @[@"Двигатель · уровень 0/3",@93],@[@"Тормоза · уровень 0/3",@94],
+        @[@"Подвеска · уровень 0/3",@95],@[@"Тяга шин · уровень 0/3",@96],
         @[@"Переключить Extra 1 (если есть)",@84],@[@"Переключить Extra 2 (если есть)",@85],
         @[@"Переключить Extra 3 (если есть)",@86],@[@"Переключить Extra 4 (если есть)",@87],
         @[@"Переключить Extra 5 (если есть)",@88],@[@"Переключить Extra 6 (если есть)",@89],
@@ -1379,6 +1393,19 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   } else if ((command >= 50 && command <= 60) || (command >= 72 && command <= 80)) {
     _trainerDetailText.text = @"Одежда, текстуры и аксессуары, доступные текущей модели Нико. GTA IV одновременно отображает не более двух аксессуаров.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"tshirt.fill"];
+  } else if (command >= 93 && command <= 96) {
+    const NSInteger level = command == 93 ? GtaivTrainerCurrentVehicleEngineLevel()
+        : command == 94 ? GtaivTrainerCurrentVehicleBrakeLevel()
+        : command == 95 ? GtaivTrainerCurrentVehicleSuspensionLevel()
+                        : GtaivTrainerCurrentVehicleTractionLevel();
+    NSString* part = command == 93 ? @"Двигатель"
+        : command == 94 ? @"Тормоза"
+        : command == 95 ? @"Подвеска" : @"Сцепление шин";
+    _trainerDetailTitle.text = [NSString stringWithFormat:@"%@ · уровень %ld/3",
+        part, (long)level];
+    _trainerDetailText.text =
+        @"Независимая настройка текущей машины. Параметры рассчитываются от заводской handling-записи конкретной модели и применяются только к этому экземпляру автомобиля.";
+    if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"wrench.and.screwdriver.fill"];
   } else if (command >= 84 && command <= 92) {
     const unsigned extra = (unsigned)(command - 83);
     const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
@@ -1388,7 +1415,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerDetailText.text = @"Реальная съёмная деталь, встроенная в геометрию этой модели GTA IV. Переключение учитывает вложенные Extra и порядок родительских элементов. На повреждённой машине включение блокируется, когда игра не предоставляет безопасный режим без автоматического ремонта.";
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"wrench.and.screwdriver.fill"];
   } else if (command == 6 || command == 24 || command == 33 || command == 41 ||
-             (command >= 61 && command <= 71) || command == 82 || command == 83) {
+             (command >= 61 && command <= 71) || command == 82 || command == 83 ||
+             (command >= 93 && command <= 96)) {
     _trainerDetailText.text = enabled
         ? @"Настройка транспорта активирована. Результат зависит от того, находится ли персонаж в автомобиле."
         : @"Настройка текущего автомобиля: окраска, состояние двигателя, сцепление и защита кузова. Для применения нужно находиться в машине.";
@@ -2351,16 +2379,47 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   if (!_trainerCategoryPages) return;
   const NSInteger mask = GtaivTrainerCurrentVehicleExtraMask();
   const NSInteger activeMask = GtaivTrainerCurrentVehicleExtraActiveMask();
+  const NSInteger engineLevel = GtaivTrainerCurrentVehicleEngineLevel();
+  const NSInteger brakeLevel = GtaivTrainerCurrentVehicleBrakeLevel();
+  const NSInteger suspensionLevel = GtaivTrainerCurrentVehicleSuspensionLevel();
+  const NSInteger tractionLevel = GtaivTrainerCurrentVehicleTractionLevel();
   const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
   if (mask == _lastVehicleExtraMask &&
       activeMask == _lastVehicleExtraActiveMask &&
+      engineLevel == _lastVehicleEngineLevel &&
+      brakeLevel == _lastVehicleBrakeLevel &&
+      suspensionLevel == _lastVehicleSuspensionLevel &&
+      tractionLevel == _lastVehicleTractionLevel &&
       modelHash == _lastVehicleExtraModelHash) return;
   _lastVehicleExtraMask = mask;
   _lastVehicleExtraActiveMask = activeMask;
+  _lastVehicleEngineLevel = engineLevel;
+  _lastVehicleBrakeLevel = brakeLevel;
+  _lastVehicleSuspensionLevel = suspensionLevel;
+  _lastVehicleTractionLevel = tractionLevel;
   _lastVehicleExtraModelHash = modelHash;
   UIScrollView* page = _trainerCategoryPages[@"ТЮНИНГ"];
   if (!page) return;
   BOOL changed = NO;
+
+  const NSArray<NSString*>* tuningTitles = @[
+    [NSString stringWithFormat:@"Двигатель · уровень %ld/3", (long)engineLevel],
+    [NSString stringWithFormat:@"Тормоза · уровень %ld/3", (long)brakeLevel],
+    [NSString stringWithFormat:@"Подвеска · уровень %ld/3", (long)suspensionLevel],
+    [NSString stringWithFormat:@"Тяга шин · уровень %ld/3", (long)tractionLevel]
+  ];
+  for (UIView* item in page.subviews) {
+    if (![item isKindOfClass:[UIButton class]]) continue;
+    UIButton* button = (UIButton*)item;
+    if (button.tag < 93 || button.tag > 96) continue;
+    NSString* title = tuningTitles[(NSUInteger)(button.tag - 93)];
+    if (![button.currentTitle isEqualToString:title]) {
+      [button setTitle:title forState:UIControlStateNormal];
+      changed = YES;
+    }
+    button.enabled = modelHash != 0;
+    button.alpha = modelHash ? 1.0 : 0.48;
+  }
 
   NSUInteger availableParts = 0;
   for (unsigned extra = 1; extra <= 9; ++extra)
