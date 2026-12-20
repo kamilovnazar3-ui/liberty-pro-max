@@ -740,7 +740,7 @@ void TrainerFrame(Ctx& c) {
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
       const uint32_t neonVehicle = Rd32(base + kOut);
       if (neonVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {neonVehicle}) & 0xFFu)) {
-        // Derive the six underbody emitters from this model's actual bounds.
+        // Derive the underbody emitters from this model's actual bounds.
         // Fixed offsets put lights inside wide trucks or outside compact cars.
         Wr32(base + kOut, 0);
         Native(c, base, GET_CAR_MODEL, {neonVehicle, base + kOut});
@@ -772,6 +772,7 @@ void TrainerFrame(Ctx& c) {
         const float kNeonRows[5] = {0.12f, 0.31f, 0.50f, 0.69f, 0.88f};
         const float kNeonColumns[3] = {-1.0f, 0.0f, 1.0f};
 
+        static uint32_t lastNeonDiagnosticModel = 0;
         static bool neonLightNativesResolved = false;
         static gaddr neonSpotLightNative = 0;
         static gaddr neonPointLightNative = 0;
