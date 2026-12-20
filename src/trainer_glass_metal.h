@@ -15,6 +15,7 @@ struct TrainerGlassShape {
 @interface GtaivTrainerGlassMetalView : UIView
 - (void)setGlassShapes:(const std::vector<TrainerGlassShape>&)shapes;
 - (void)setButtonPressed:(BOOL)pressed;
+- (void)setButtonPressed:(BOOL)pressed;
 - (void)publishFrame:(id<MTLTexture>)texture
               device:(id<MTLDevice>)device
                queue:(id<MTLCommandQueue>)queue
