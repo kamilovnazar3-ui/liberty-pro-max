@@ -644,7 +644,7 @@ void TrainerFrame(Ctx& c) {
         Native(c, base, GET_CAR_MODEL, {neonVehicle, base + kOut});
         const uint32_t neonModelHash = Rd32(base + kOut);
         float minX = -0.90f, minY = -2.40f, minZ = -0.50f;
-        float maxX =  0.90f, maxY =  2.40f, maxZ =  1.60f;
+        float maxX =  0.90f, maxY =  2.40f;
         Native(c, base, GET_MODEL_DIMENSIONS,
                {neonModelHash, base + kOut, base + kOut + 12});
         const float readMinX = Float(Rd32(base + kOut));
@@ -681,13 +681,13 @@ void TrainerFrame(Ctx& c) {
           // GTA IV's ground query searches down from the supplied Z. Start
           // high enough to cover slopes, raised roads and vehicle suspension.
           const bool hasGround = (Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                 {Bits(worldX), Bits(worldY), Bits(1000.0f), base + kOut + 12}) & 0xFFu) != 0;
+                 {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12}) & 0xFFu) != 0;
           const float groundZ = Float(Rd32(base + kOut + 12));
           if (!hasGround)
             Native(c, base, REQUEST_COLLISION_AT_POSN,
                    {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
           const float lightZ = hasGround && std::isfinite(groundZ)
-              ? groundZ + 0.085f : modelZ + 0.12f;
+              ? groundZ + 0.085f : modelZ - 0.12f;
           Native(c, base, DRAW_LIGHT_WITH_RANGE,
                  {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
