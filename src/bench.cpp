@@ -131,7 +131,7 @@ enum : uint32_t {
   TURN_OFF_VEHICLE_EXTRA = 0x05966824,
   TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
-  DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
+  DRAW_SPOT_LIGHT = 0xBDBC410C,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -764,57 +764,60 @@ void TrainerFrame(Ctx& c) {
         // Keep the six emitters inside the floorpan, away from the wheel arches.
         // Compact point lights illuminate the road; screen-facing coronas are
         // intentionally omitted because they create large fog-like red discs.
+        // Ten downward spotlights form an even underbody strip. Their
+        // origins stay within the floorpan; the beam is aimed at the road,
+        // never outwards toward doors, wheels or body panels.
         const float halfWidth = std::clamp((maxX - minX) * 0.34f, 0.42f, 0.98f);
         const float length = maxY - minY;
-        const float frontY = maxY - length * 0.20f;
-        const float centreY = (minY + maxY) * 0.50f;
-        const float rearY = minY + length * 0.20f;
         const float emitterZ = std::clamp(minZ + 0.20f, -1.10f, 0.15f);
-        const float kNeonOffsets[6][3] = {
-            {-halfWidth, frontY, emitterZ}, {halfWidth, frontY, emitterZ},
-            {-halfWidth, centreY, emitterZ}, {halfWidth, centreY, emitterZ},
-            {-halfWidth, rearY, emitterZ}, {halfWidth, rearY, emitterZ}};
+        const float kNeonRows[5] = {0.12f, 0.31f, 0.50f, 0.69f, 0.88f};
         bool collisionRequested = false;
         static uint32_t lastNeonDiagnosticModel = 0;
-        for (const auto& offset : kNeonOffsets) {
-          Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
-                 {neonVehicle, Bits(offset[0]), Bits(offset[1]), Bits(offset[2]),
-                  base + kOut, base + kOut + 4, base + kOut + 8});
-          const float worldX = Float(Rd32(base + kOut));
-          const float worldY = Float(Rd32(base + kOut + 4));
-          const float modelZ = Float(Rd32(base + kOut + 8));
-          // Initialize the output to a sentinel: some native implementations
-          // leave the pointer untouched when no collision is found.
-          Wr32(base + kOut + 12, Bits(100000.0f));
-          const uint32_t groundResult = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
-                 {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
-          const float groundZ = Float(Rd32(base + kOut + 12));
-          // A light is only allowed when the ground query itself succeeded and
-          // returned a plausible surface below the vehicle emitter.
-          const bool groundIsPlausible = (groundResult & 0xFFu) != 0 &&
-              std::isfinite(groundZ) && groundZ < 99999.0f &&
-              groundZ <= modelZ + 0.10f && groundZ >= modelZ - 4.0f;
-          if (!groundIsPlausible) {
-            if (!collisionRequested) {
-              Native(c, base, REQUEST_COLLISION_AT_POSN,
-                     {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
-              collisionRequested = true;
+        for (const float row : kNeonRows) {
+          const float offsetY = minY + length * row;
+          for (const float side : {-1.0f, 1.0f}) {
+            const float offsetX = side * halfWidth;
+            Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
+                   {neonVehicle, Bits(offsetX), Bits(offsetY), Bits(emitterZ),
+                    base + kOut, base + kOut + 4, base + kOut + 8});
+            const float worldX = Float(Rd32(base + kOut));
+            const float worldY = Float(Rd32(base + kOut + 4));
+            const float modelZ = Float(Rd32(base + kOut + 8));
+            // Initialize the output to a sentinel: some native implementations
+            // leave the pointer untouched when no collision is found.
+            Wr32(base + kOut + 12, Bits(100000.0f));
+            const uint32_t groundResult = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                   {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
+            const float groundZ = Float(Rd32(base + kOut + 12));
+            const bool groundIsPlausible = (groundResult & 0xFFu) != 0 &&
+                std::isfinite(groundZ) && groundZ < 99999.0f &&
+                groundZ <= modelZ + 0.10f && groundZ >= modelZ - 4.0f;
+            if (!groundIsPlausible) {
+              if (!collisionRequested) {
+                Native(c, base, REQUEST_COLLISION_AT_POSN,
+                       {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
+                collisionRequested = true;
+              }
+              // Never place a fallback light at the vehicle's Z coordinate.
+              continue;
             }
-            // Never fall back to a light at modelZ: that can illuminate the
-            // doors, tyres and body instead of the road.
-            continue;
+
+            // Raise the source slightly above the road, then point its cone
+            // straight down. A compact outer cone produces a defined pool of
+            // colour without the old screen-facing corona haze.
+            const float lightZ = groundZ + 0.38f;
+            if (lastNeonDiagnosticModel != neonModelHash) {
+              WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\\n",
+                    neonModelHash, groundResult, groundZ, modelZ, lightZ,
+                    neonRed, neonGreen, neonBlue);
+              lastNeonDiagnosticModel = neonModelHash;
+            }
+            Native(c, base, DRAW_SPOT_LIGHT,
+                   {Bits(worldX), Bits(worldY), Bits(lightZ),
+                    Bits(0.0f), Bits(0.0f), Bits(-1.0f),
+                    uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
+                    Bits(1.55f), Bits(0.32f), Bits(28.0f), Bits(58.0f)});
           }
-          const float lightZ = groundZ + 0.035f;
-          if (lastNeonDiagnosticModel != neonModelHash) {
-            WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\n",
-                  neonModelHash, groundResult, groundZ, modelZ, lightZ,
-                  neonRed, neonGreen, neonBlue);
-            lastNeonDiagnosticModel = neonModelHash;
-          }
-          Native(c, base, DRAW_LIGHT_WITH_RANGE,
-                 {Bits(worldX), Bits(worldY), Bits(lightZ),
-                  uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                  Bits(1.35f), Bits(0.28f)});
         }
       }
     }
