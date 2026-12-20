@@ -779,7 +779,7 @@ void TrainerFrame(Ctx& c) {
           neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
           neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
           neonLightNativesResolved = true;
-          WarnF("gtaiv: trainer neon: DRAW_SPOT_LIGHT %s; DRAW_LIGHT_WITH_RANGE %s\\n",
+          WarnF("gtaiv: trainer neon: DRAW_SPOT_LIGHT %s; DRAW_LIGHT_WITH_RANGE %s\n",
                 neonSpotLightNative ? "available" : "unavailable",
                 neonPointLightNative ? "available" : "unavailable");
         }
@@ -822,7 +822,7 @@ void TrainerFrame(Ctx& c) {
         }
 
         if (lastNeonDiagnosticModel != neonModelHash) {
-          WarnF("gtaiv: trainer neon: model=%08X spot=%s point=%s emitters=15 rgb=%d,%d,%d\\n",
+          WarnF("gtaiv: trainer neon: model=%08X spot=%s point=%s emitters=15 rgb=%d,%d,%d\n",
                 neonModelHash, neonSpotLightNative ? "yes" : "no",
                 neonPointLightNative ? "yes" : "no", neonRed, neonGreen, neonBlue);
           lastNeonDiagnosticModel = neonModelHash;
