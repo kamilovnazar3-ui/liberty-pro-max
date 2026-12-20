@@ -550,16 +550,18 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerPanel.layer.borderWidth = 1.0;
     _trainerPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
     _trainerGlass = [[UIVisualEffectView alloc] initWithEffect:
-        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.10 green:0.38 blue:0.78 alpha:0.18], NO)];
     _trainerGlass.frame = _trainerPanel.bounds;
     _trainerGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _trainerGlass.alpha = 0.94;
+    _trainerGlass.layer.cornerRadius = 20;
+    _trainerGlass.clipsToBounds = YES;
+    _trainerGlass.alpha = 1.0;
     _trainerGlass.userInteractionEnabled = NO;
     [_trainerPanel addSubview:_trainerGlass];
     [_trainerPanel sendSubviewToBack:_trainerGlass];
     _trainerPanel.layer.cornerRadius = 20;
     _trainerPanel.layer.borderWidth = 1.0;
-    _trainerPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.13].CGColor;
+    _trainerPanel.layer.borderColor = [UIColor colorWithRed:0.30 green:0.66 blue:1 alpha:0.30].CGColor;
     _trainerPanel.layer.shadowColor = UIColor.blackColor.CGColor;
     _trainerPanel.layer.shadowOpacity = 0.42;
     _trainerPanel.layer.shadowRadius = 20;
