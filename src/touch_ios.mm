@@ -1021,7 +1021,6 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerDetailGlass.layer.cornerRadius = 18;
     _trainerDetailGlass.clipsToBounds = YES;
     [_trainerGlass.contentView addSubview:_trainerDetailGlass];
-    [_trainerDetailPanel sendSubviewToBack:_trainerDetailGlass];
     _trainerDetailIcon = [UIImageView new];
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
     _trainerDetailIcon.tintColor = [UIColor colorWithRed:0.30 green:0.67 blue:1 alpha:1];
