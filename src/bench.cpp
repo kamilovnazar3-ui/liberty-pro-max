@@ -132,7 +132,6 @@ enum : uint32_t {
   TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
   DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
-  DRAW_CORONA = 0x39ED0C43,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -527,8 +526,6 @@ void TrainerFrame(Ctx& c) {
   static int32_t savedOutfitProps[11] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   static bool neonEnabled = false;
   static int neonRed = 48, neonGreen = 142, neonBlue = 255;
-  static bool neonCoronaNativeResolved = false;
-  static gaddr neonCoronaNative = 0;
   static unsigned extraMaskRefreshTicks = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
@@ -764,11 +761,14 @@ void TrainerFrame(Ctx& c) {
           minX = readMinX; minY = readMinY; minZ = readMinZ;
           maxX = readMaxX; maxY = readMaxY;
         }
-        const float halfWidth = std::clamp((maxX - minX) * 0.43f, 0.55f, 1.35f);
+        // Keep the six emitters inside the floorpan, away from the wheel arches.
+        // Compact point lights illuminate the road; screen-facing coronas are
+        // intentionally omitted because they create large fog-like red discs.
+        const float halfWidth = std::clamp((maxX - minX) * 0.34f, 0.42f, 0.98f);
         const float length = maxY - minY;
-        const float frontY = maxY - length * 0.14f;
+        const float frontY = maxY - length * 0.20f;
         const float centreY = (minY + maxY) * 0.50f;
-        const float rearY = minY + length * 0.14f;
+        const float rearY = minY + length * 0.20f;
         const float emitterZ = std::clamp(minZ + 0.20f, -1.10f, 0.15f);
         const float kNeonOffsets[6][3] = {
             {-halfWidth, frontY, emitterZ}, {halfWidth, frontY, emitterZ},
@@ -789,21 +789,24 @@ void TrainerFrame(Ctx& c) {
           const uint32_t groundResult = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
                  {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
           const float groundZ = Float(Rd32(base + kOut + 12));
-          // Reject stale/sentinel values and surfaces above the emitter. The
-          // neon belongs on the road below the car, not on a bridge/roof.
-          const bool groundIsPlausible = std::isfinite(groundZ) &&
-              groundZ < 99999.0f && groundZ <= modelZ + 0.20f &&
-              groundZ >= modelZ - 4.0f;
-          if (!groundIsPlausible && !collisionRequested) {
-            Native(c, base, REQUEST_COLLISION_AT_POSN,
-                   {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
-            collisionRequested = true;
+          // A light is only allowed when the ground query itself succeeded and
+          // returned a plausible surface below the vehicle emitter.
+          const bool groundIsPlausible = (groundResult & 0xFFu) != 0 &&
+              std::isfinite(groundZ) && groundZ < 99999.0f &&
+              groundZ <= modelZ + 0.10f && groundZ >= modelZ - 4.0f;
+          if (!groundIsPlausible) {
+            if (!collisionRequested) {
+              Native(c, base, REQUEST_COLLISION_AT_POSN,
+                     {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
+              collisionRequested = true;
+            }
+            // Never fall back to a light at modelZ: that can illuminate the
+            // doors, tyres and body instead of the road.
+            continue;
           }
-          // Keep the fallback just outside the lowest model geometry. The
-          // previous negative offset could bury the corona in tyres/road.
-          const float lightZ = groundIsPlausible ? groundZ + 0.085f : modelZ + 0.12f;
+          const float lightZ = groundZ + 0.035f;
           if (lastNeonDiagnosticModel != neonModelHash) {
-            WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\n",
+            WarnF("gtaiv: trainer neon: model=%08X groundResult=%u groundZ=%.3f emitterZ=%.3f lightZ=%.3f rgb=%d,%d,%d\\n",
                   neonModelHash, groundResult, groundZ, modelZ, lightZ,
                   neonRed, neonGreen, neonBlue);
             lastNeonDiagnosticModel = neonModelHash;
@@ -811,23 +814,7 @@ void TrainerFrame(Ctx& c) {
           Native(c, base, DRAW_LIGHT_WITH_RANGE,
                  {Bits(worldX), Bits(worldY), Bits(lightZ),
                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                  Bits(1.80f), Bits(0.42f)});
-          // 200 corona units are roughly one metre in GTA IV. Wider coronas
-          // overlap into a continuous underbody wash instead of six pinpoints.
-          // DRAW_CORONA is present in GTA IV's script-native table. The
-          // intensity variant is not exposed by this runtime and produced
-          // one missing-native warning per emitter per frame.
-          if (!neonCoronaNativeResolved) {
-            neonCoronaNative = natives::Find(c, DRAW_CORONA);
-            neonCoronaNativeResolved = true;
-            if (!neonCoronaNative)
-              WarnF("gtaiv: trainer neon: DRAW_CORONA native unavailable; vehicle lights remain active\n");
-          }
-          if (neonCoronaNative) {
-            natives::Call(c, base, neonCoronaNative,
-                {Bits(worldX), Bits(worldY), Bits(lightZ + 0.025f), Bits(125.0f),
-                 0u, 0u, uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue)});
-          }
+                  Bits(1.35f), Bits(0.28f)});
         }
       }
     }
