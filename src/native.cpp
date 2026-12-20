@@ -468,7 +468,22 @@ NATIVE(00A390C0)
 NATIVE(004E19C0)
 NATIVE(0061DBB0)
 NATIVE(00518A20)
-NATIVE(006240F0)
+
+// The x86 script VM is called with the current scrThread in ECX. The native
+// implementation restores its global current-thread pointer before return,
+// so run the trainer callback afterwards with that saved thread reinstated.
+void f_006240F0_lifted(Ctx& c);
+void GtaivTrainerApplyAtScriptVM(Ctx& c, uint32_t scriptThread);
+void f_006240F0(Ctx& c) {
+  const uint32_t scriptThread = c.ecx;
+  static const bool on = native::On() && native::Enabled(0x006240F0);
+  if (native::Use(c, on, Native_006240F0_x87))
+    Native_006240F0(c);
+  else
+    f_006240F0_lifted(c);
+  GtaivTrainerApplyAtScriptVM(c, scriptThread);
+}
+
 NATIVE(00588160)
 NATIVE(00907640)
 NATIVE(00413680)

@@ -19,6 +19,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <chrono>
 #include <cstring>
 #include <initializer_list>
 #include <string>
@@ -37,10 +38,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() __attribute__((weak));  // touch
 
 namespace {
 std::atomic<uint32_t> gTrainerVehicleModelRequest{0};
+std::atomic<bool> gTrainerVehicleSpawnActive{false};
 }
 
 extern "C" void GtaivTrainerQueueVehicleModel(uint32_t model_hash) {
   gTrainerVehicleModelRequest.store(model_hash, std::memory_order_release);
+  gTrainerVehicleSpawnActive.store(model_hash != 0, std::memory_order_release);
 }
 
 namespace recomp::gen {
@@ -163,7 +166,6 @@ void f_00B51C70(Ctx& c) {
   }
   f_00B51C70_lifted(c);
   if (qte && out) WrF32(out, std::max(RdF32(out), 0.06f));
-  ApplyTrainer(c);
 }
 
 // --- Phone cheats (the ones that need nothing outside the game's data).
@@ -246,10 +248,10 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
   c.esp = esp;
 }
 
-// Run streaming natives only from GET_FRAME_TIME, while the script VM has
-// installed its current scrThread. TrainerFrame consumes the UI queue on the
-// reliable main-loop path and posts one model into the atomic mailbox above;
-// it never calls REQUEST_MODEL itself.
+// Run streaming natives from the script-VM scheduler wrapper below. The
+// wrapper saves the selected scrThread pointer and temporarily reinstates it
+// while the trainer invokes the game's script-native handlers. TrainerFrame
+// only posts a model into the atomic mailbox; it never calls REQUEST_MODEL.
 void ApplyTrainer(Ctx& c) {
   static uint32_t pendingModel = 0;
   static uint32_t replacedModel = 0;
@@ -259,6 +261,7 @@ void ApplyTrainer(Ctx& c) {
   const uint32_t queuedModel =
       gTrainerVehicleModelRequest.exchange(0, std::memory_order_acq_rel);
   if (queuedModel) {
+    gTrainerVehicleSpawnActive.store(true, std::memory_order_release);
     if (modelRequested) replacedModel = pendingModel;
     pendingModel = queuedModel;
     modelRequested = false;
@@ -298,6 +301,10 @@ void ApplyTrainer(Ctx& c) {
                        "gtaiv: trainer: script-thread rejected model=%08X (inImage=%u car=%u bike=%u)\\n",
                        pendingModel, inImage ? 1u : 0u, isCar ? 1u : 0u, isBike ? 1u : 0u);
           pendingModel = 0;
+          modelRequested = false;
+          loadPolls = 0;
+          if (gTrainerVehicleModelRequest.load(std::memory_order_acquire) == 0)
+            gTrainerVehicleSpawnActive.store(false, std::memory_order_release);
         } else {
           CallNative(c, base, REQUEST_MODEL, {pendingModel});
           modelRequested = true;
@@ -329,12 +336,16 @@ void ApplyTrainer(Ctx& c) {
           pendingModel = 0;
           modelRequested = false;
           loadPolls = 0;
+          if (gTrainerVehicleModelRequest.load(std::memory_order_acquire) == 0)
+            gTrainerVehicleSpawnActive.store(false, std::memory_order_release);
         } else if (++loadPolls > 900) {
           std::fprintf(stderr, "gtaiv: trainer: model load timed out model=%08X\\n", pendingModel);
           CallNative(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingModel});
           pendingModel = 0;
           modelRequested = false;
           loadPolls = 0;
+          if (gTrainerVehicleModelRequest.load(std::memory_order_acquire) == 0)
+            gTrainerVehicleSpawnActive.store(false, std::memory_order_release);
         }
       }
     }
@@ -343,6 +354,32 @@ void ApplyTrainer(Ctx& c) {
 }
 
 }  // namespace
+
+// Called after each script-VM Run dispatch, not from an incidental script
+// native such as GET_FRAME_TIME. The selected thread pointer is saved by the
+// f_006240F0 wrapper in native.cpp and is valid for this scheduler turn.
+void GtaivTrainerApplyAtScriptVM(Ctx& c, uint32_t scriptThread) {
+  if (!scriptThread) return;
+  if (!gTrainerVehicleSpawnActive.load(std::memory_order_acquire) &&
+      !gTrainerVehicleModelRequest.load(std::memory_order_acquire))
+    return;
+
+  using Clock = std::chrono::steady_clock;
+  static Clock::time_point nextPoll{};
+  const auto now = Clock::now();
+  if (now < nextPoll) return;
+  nextPoll = now + std::chrono::milliseconds(33);
+
+  const uint32_t previousThread = Rd32(kCurrentThread);
+  Wr32(kCurrentThread, scriptThread);
+  static bool logged = false;
+  if (!logged) {
+    logged = true;
+    WarnF("gtaiv: trainer: script-VM callback active thread=%08X\\n", scriptThread);
+  }
+  ApplyTrainer(c);
+  Wr32(kCurrentThread, previousThread);
+}
 
 void f_0084D2B0(Ctx& c) {
   static const bool on = OptionOn("GTAIV_PHONE_CHEATS", false);
