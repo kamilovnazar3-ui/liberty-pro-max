@@ -33,7 +33,7 @@ extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash();
 
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
   if (@available(iOS 26.0, *)) {
-    UIGlassEffect* glass = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
+    UIGlassEffect* glass = [UIGlassEffect effectWithStyle:UIGlassEffectStyleClear];
     glass.tintColor = tint;
     glass.interactive = interactive;
     return glass;
@@ -441,6 +441,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   BOOL _trainerMoved;
   UIView* _trainerPanel;
   UIVisualEffectView* _trainerGlass;
+  UIGlassContainerEffect* _trainerGlassContainer;
+  UIVisualEffectView* _trainerMiddleGlass;
+  NSUInteger _trainerButtonPulseGeneration;
   UIView* _trainerDetailPanel;
   UIImageView* _trainerDetailIcon;
   UILabel* _trainerDetailTitle;
@@ -544,24 +547,23 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerButton setTitleColor:[UIColor colorWithRed:0.88 green:0.96 blue:1 alpha:1] forState:UIControlStateNormal];
     _trainerButton.backgroundColor = UIColor.clearColor;
-    _trainerButton.layer.cornerRadius = 15;
+    _trainerButton.layer.cornerRadius = 17;
     _trainerButton.layer.borderWidth = 1.0;
-    _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.84].CGColor;
+    _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.62].CGColor;
     _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
-    _trainerButton.layer.shadowOpacity = 0.42;
-    _trainerButton.layer.shadowRadius = 13;
-    _trainerButton.layer.shadowOffset = CGSizeMake(0, 3);
+    _trainerButton.layer.shadowOpacity = 0.20;
+    _trainerButton.layer.shadowRadius = 11;
+    _trainerButton.layer.shadowOffset = CGSizeZero;
     _trainerButtonGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.64], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.17], YES)];
     _trainerButtonGlass.frame = _trainerButton.bounds;
     _trainerButtonGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerButtonGlass.userInteractionEnabled = NO;
-    _trainerButtonGlass.layer.cornerRadius = 15;
+    _trainerButtonGlass.layer.cornerRadius = 17;
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
     _trainerButton.alpha = 0.94;
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
-    [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
     trainerHold.minimumPressDuration = 0.38;
@@ -575,14 +577,21 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerPanel.layer.cornerRadius = 20;
     _trainerPanel.layer.borderWidth = 1.0;
     _trainerPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
-    _trainerGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.14 green:0.40 blue:0.78 alpha:0.32], NO)];
+    if (@available(iOS 26.0, *)) {
+      _trainerGlassContainer = [UIGlassContainerEffect new];
+      _trainerGlassContainer.spacing = 24.0;
+      _trainerGlass = [[UIVisualEffectView alloc] initWithEffect:_trainerGlassContainer];
+    } else {
+      _trainerGlass = [[UIVisualEffectView alloc] initWithEffect:
+          [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    }
     _trainerGlass.frame = _trainerPanel.bounds;
     _trainerGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _trainerGlass.layer.cornerRadius = 20;
-    _trainerGlass.clipsToBounds = YES;
+    _trainerGlass.layer.cornerRadius = 0;
+    _trainerGlass.clipsToBounds = NO;
     _trainerGlass.alpha = 1.0;
     _trainerGlass.userInteractionEnabled = NO;
+    _trainerGlass.contentView.userInteractionEnabled = NO;
     [_trainerPanel addSubview:_trainerGlass];
     [_trainerPanel sendSubviewToBack:_trainerGlass];
     _trainerPanel.layer.cornerRadius = 20;
@@ -762,7 +771,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       button.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 10);
       [button setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1.0]
                    forState:UIControlStateNormal];
-      button.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.98];
+      button.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.18];
       button.layer.cornerRadius = 9;
       button.layer.borderWidth = 1.0;
       button.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
@@ -781,12 +790,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerHeader.layer.borderColor = [UIColor colorWithRed:0.42 green:0.72 blue:1 alpha:0.34].CGColor;
     _trainerHeader.clipsToBounds = YES;
     _trainerHeaderGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.12 green:0.38 blue:0.74 alpha:0.26], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.12 green:0.38 blue:0.74 alpha:0.17], YES)];
     _trainerHeaderGlass.frame = _trainerHeader.bounds;
-    _trainerHeaderGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _trainerHeaderGlass.layer.cornerRadius = 13;
+    _trainerHeaderGlass.clipsToBounds = YES;
     _trainerHeaderGlass.userInteractionEnabled = NO;
-    [_trainerHeader addSubview:_trainerHeaderGlass];
-    [_trainerHeader sendSubviewToBack:_trainerHeaderGlass];
+    [_trainerGlass.contentView addSubview:_trainerHeaderGlass];
     [_trainerTitleLabel removeFromSuperview];
     [_trainerStatusLabel removeFromSuperview];
     _trainerTitleLabel.text = @"LIBERTY PRO TRAINER • ULTIMATE EDITION";
@@ -809,19 +818,19 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerCategoryScroll.showsVerticalScrollIndicator = NO;
     _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
     _trainerSidebarGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.20 green:0.48 blue:0.82 alpha:0.34], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.20 green:0.48 blue:0.82 alpha:0.17], YES)];
     _trainerSidebarGlass.frame = _trainerCategoryScroll.bounds;
     _trainerSidebarGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerSidebarGlass.userInteractionEnabled = NO;
     _trainerSidebarGlass.layer.cornerRadius = 18;
     _trainerSidebarGlass.clipsToBounds = YES;
-    [_trainerCategoryScroll insertSubview:_trainerSidebarGlass atIndex:0];
+    [_trainerGlass.contentView addSubview:_trainerSidebarGlass];
     _trainerSelectionGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.64], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.23], YES)];
     _trainerSelectionGlass.userInteractionEnabled = NO;
     _trainerSelectionGlass.layer.cornerRadius = 10;
     _trainerSelectionGlass.clipsToBounds = YES;
-    _trainerSelectionGlass.alpha = 0.98;
+    _trainerSelectionGlass.alpha = 0.90;
     [_trainerCategoryScroll insertSubview:_trainerSelectionGlass atIndex:1];
     [_trainerPanel addSubview:_trainerCategoryScroll];
     _trainerCategoryPages = [NSMutableDictionary dictionary];
@@ -878,12 +887,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       page.showsVerticalScrollIndicator = YES;
       page.alwaysBounceVertical = YES;
       page.backgroundColor = UIColor.clearColor;
-      UIVisualEffectView* pageGlass = [[UIVisualEffectView alloc] initWithEffect:
-          TrainerLiquidGlassEffect([UIColor colorWithRed:0.18 green:0.34 blue:0.56 alpha:0.30], NO)];
-      pageGlass.frame = page.bounds;
-      pageGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-      pageGlass.userInteractionEnabled = NO;
-      [page insertSubview:pageGlass atIndex:0];
+      if (c == 0) {
+        _trainerMiddleGlass = [[UIVisualEffectView alloc] initWithEffect:
+            TrainerLiquidGlassEffect([UIColor colorWithRed:0.18 green:0.34 blue:0.56 alpha:0.17], YES)];
+        _trainerMiddleGlass.userInteractionEnabled = NO;
+        _trainerMiddleGlass.layer.cornerRadius = 18;
+        _trainerMiddleGlass.clipsToBounds = YES;
+        [_trainerGlass.contentView addSubview:_trainerMiddleGlass];
+      }
       page.hidden = c != 0;
       [_trainerPanel addSubview:page];
       _trainerCategoryPages[name] = page;
@@ -1003,13 +1014,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.38].CGColor;
     _trainerDetailPanel.clipsToBounds = YES;
     _trainerDetailGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.16 green:0.42 blue:0.82 alpha:0.32], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.16 green:0.42 blue:0.82 alpha:0.17], YES)];
     _trainerDetailGlass.frame = _trainerDetailPanel.bounds;
     _trainerDetailGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerDetailGlass.userInteractionEnabled = NO;
     _trainerDetailGlass.layer.cornerRadius = 18;
     _trainerDetailGlass.clipsToBounds = YES;
-    [_trainerDetailPanel addSubview:_trainerDetailGlass];
+    [_trainerGlass.contentView addSubview:_trainerDetailGlass];
     [_trainerDetailPanel sendSubviewToBack:_trainerDetailGlass];
     _trainerDetailIcon = [UIImageView new];
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
@@ -1142,9 +1153,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 92, 16, 90, 30);
+  _trainerButton.frame = CGRectMake(right - 150, 14, 148, 34);
   _trainerButtonGlass.frame = _trainerButton.bounds;
-  _trainerButtonGlass.layer.cornerRadius = 15;
+  _trainerButtonGlass.layer.cornerRadius = 17;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -1178,9 +1189,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerPanel.clipsToBounds = NO;
 
   // All text is positioned in header-local coordinates; none overlaps the content panes.
+  // Extend the effect container above the panel so the header joins the same glass group.
+  _trainerGlass.frame = CGRectMake(0, -38.0 * s, panelW, panelH + 38.0 * s);
+  if (_trainerGlassContainer) _trainerGlassContainer.spacing = 24.0 * s;
   _trainerHeader.frame = CGRectMake(0, -38.0 * s, panelW, 34.0 * s);
   _trainerHeader.layer.cornerRadius = 13.0 * s;
-  _trainerHeaderGlass.frame = _trainerHeader.bounds;
+  _trainerHeaderGlass.frame = CGRectMake(0, 0, panelW, 34.0 * s);
+  _trainerHeaderGlass.layer.cornerRadius = 13.0 * s;
   _trainerTitleLabel.frame = CGRectMake(10.0 * s, 7.0 * s,
       panelW - 20.0 * s, 20.0 * s);
   _trainerStatusLabel.hidden = YES;
@@ -1188,8 +1203,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerCategoryScroll.frame = CGRectMake(0, 0, sidebarW, contentH);
   _trainerCategoryScroll.clipsToBounds = YES;
   _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
-  _trainerSidebarGlass.frame = _trainerCategoryScroll.bounds;
+  _trainerSidebarGlass.frame = CGRectMake(0, 38.0 * s, sidebarW, contentH);
   _trainerSidebarGlass.layer.cornerRadius = 18.0 * s;
+  _trainerMiddleGlass.frame = CGRectMake(sidebarW + gap, 38.0 * s, middleW, contentH);
+  _trainerMiddleGlass.layer.cornerRadius = 18.0 * s;
   _trainerCategoryScroll.layer.cornerRadius = 18.0 * s;
   _trainerCategoryScroll.layer.borderWidth = 1.0;
   _trainerCategoryScroll.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
@@ -1208,7 +1225,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + gap * 2,
       0, detailW, contentH);
   _trainerDetailPanel.backgroundColor = UIColor.clearColor;
-  _trainerDetailGlass.frame = _trainerDetailPanel.bounds;
+  _trainerDetailGlass.frame = CGRectMake(sidebarW + middleW + gap * 2,
+      38.0 * s, detailW, contentH);
   _trainerDetailGlass.layer.cornerRadius = 18.0 * s;
   _trainerDetailPanel.layer.cornerRadius = 18.0 * s;
   _trainerDetailPanel.layer.borderWidth = 1.0;
@@ -1322,24 +1340,50 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
 - (void)fadeTrainerButton {
   if (!_trainerButton || _trainerButton.hidden) return;
-  [UIView animateWithDuration:0.85 delay:2.8
+  const NSUInteger generation = _trainerButtonPulseGeneration;
+  [UIView animateWithDuration:0.72 delay:2.4
       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
       animations:^{
-        self->_trainerButton.alpha = 0.045;
-        self->_trainerButton.layer.shadowOpacity = 0.08;
-        self->_trainerButton.layer.shadowRadius = 7.0;
+        if (generation != self->_trainerButtonPulseGeneration) return;
+        self->_trainerButton.alpha = 0.22;
+        self->_trainerButton.layer.shadowOpacity = 0.10;
+        self->_trainerButton.layer.shadowRadius = 8.0;
+        self->_trainerButton.layer.borderColor =
+            [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.48].CGColor;
+        self->_trainerButton.layer.borderWidth = 1.0;
       } completion:nil];
 }
 
 - (void)revealTrainerButton {
   if (!_trainerButton || _trainerButton.hidden) return;
 
-  // Restart the complete highlight cycle on every touch-down.
+  // Each tap invalidates the previous fade and restarts a visible spring pulse.
+  ++_trainerButtonPulseGeneration;
+  const NSUInteger generation = _trainerButtonPulseGeneration;
   [_trainerButton.layer removeAllAnimations];
   _trainerButton.alpha = 1.0;
-  _trainerButton.layer.shadowOpacity = 0.88;
-  _trainerButton.layer.shadowRadius = 19.0;
-  _trainerButton.layer.shadowOffset = CGSizeMake(0, 3);
+  _trainerButton.transform = CGAffineTransformIdentity;
+  _trainerButton.layer.borderColor =
+      [UIColor colorWithRed:0.38 green:0.78 blue:1 alpha:0.98].CGColor;
+  _trainerButton.layer.borderWidth = 1.5;
+  _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
+  _trainerButton.layer.shadowOpacity = 1.0;
+  _trainerButton.layer.shadowRadius = 24.0;
+  _trainerButton.layer.shadowOffset = CGSizeZero;
+
+  [UIView animateWithDuration:0.16 delay:0
+      usingSpringWithDamping:0.42 initialSpringVelocity:0.85
+      options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+      animations:^{
+        self->_trainerButton.transform = CGAffineTransformMakeScale(1.09, 1.08);
+      } completion:^(BOOL finished) {
+        if (generation != self->_trainerButtonPulseGeneration) return;
+        [UIView animateWithDuration:0.22 delay:0
+            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+            animations:^{
+              self->_trainerButton.transform = CGAffineTransformIdentity;
+            } completion:nil];
+      }];
   [self fadeTrainerButton];
 }
 
@@ -1382,6 +1426,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerMoved = NO;
     return;
   }
+  [self revealTrainerButton];
   _trainerPanel.hidden = !_trainerPanel.hidden;
 }
 
