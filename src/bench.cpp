@@ -372,7 +372,7 @@ bool TrainerApplyHandlingUpgrades(Ctx& c, uint32_t base, uint32_t handle,
   constexpr float kBrakeFactor[] = {1.0f, 1.08f, 1.16f, 1.24f};
   constexpr float kSuspensionFactor[] = {1.0f, 1.04f, 1.08f, 1.12f};
   constexpr float kDampingFactor[] = {1.0f, 1.03f, 1.06f, 1.09f};
-  constexpr float kTractionFactor[] = {1.0f, 1.05f, 1.10f, 1.15f};
+  constexpr float kTractionFactor[] = {1.0f, 1.08f, 1.16f, 1.25f};
 
   const auto scaleField = [&](uint32_t offset, float factor,
                               float minimum, float maximum) {
