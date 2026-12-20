@@ -47,9 +47,12 @@ jobs:
           mkdir -p "$GAME_DIR/pc"
           for name in GTAIV.exe vehicles.img; do
             output="$RUNNER_TEMP/$name"
-            arg="$(python3 -c 'import json,sys; print(json.dumps({"path":"/"+sys.argv[1]}))' "$name")"
-            code="$(curl --silent --show-error --retry 3 --output "$output" --write-out '%{http_code}' -X POST -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" -H "Dropbox-API-Arg: $arg" https://content.dropboxapi.com/2/files/download || true)"
-            test "$code" = 200
+            code="$(curl --silent --show-error --retry 3 --output "$output" --write-out '%{http_code}' -X POST -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" -H "Dropbox-API-Arg: {\"path\":\"/$name\"}" https://content.dropboxapi.com/2/files/download || true)"
+            if [[ "$code" != "200" ]]; then
+              echo "::error::Dropbox download of /$name failed (HTTP $code)."
+              cat "$output" || true
+              exit 1
+            fi
             if [[ "$name" == GTAIV.exe ]]; then
               mv "$output" "$GAME_DIR/GTAIV.exe"
               test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = MZ
