@@ -441,8 +441,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   UILabel* _trainerDetailHint;
   UILabel* _trainerTitleLabel;
   UILabel* _trainerStatusLabel;
-  UILabel* _trainerVersionLabel;
   UIVisualEffectView* _trainerHeaderGlass;
+  UIVisualEffectView* _trainerSidebarGlass;
+  UIVisualEffectView* _trainerDetailGlass;
   UIButton* _godModeButton;
   UIButton* _healButton;
   UIButton* _armorButton;
@@ -767,7 +768,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerHeader sendSubviewToBack:_trainerHeaderGlass];
     [_trainerTitleLabel removeFromSuperview];
     [_trainerStatusLabel removeFromSuperview];
-    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER  ·  ULTIMATE EDITION";
+    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER  •  ULTIMATE EDITION";
     _trainerTitleLabel.textColor = [UIColor colorWithRed:0.92 green:0.97 blue:1 alpha:1];
     _trainerTitleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightHeavy];
     _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
@@ -782,27 +783,25 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerStatusLabel.clipsToBounds = NO;
     _trainerStatusLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerHeader addSubview:_trainerTitleLabel];
-    [_trainerHeader addSubview:_trainerStatusLabel];
-    _trainerVersionLabel = [UILabel new];
-    _trainerVersionLabel.text = @"GTA IV  ·  v1.0  ·  BUILD 171+";
-    _trainerVersionLabel.textColor = [UIColor colorWithRed:0.80 green:0.91 blue:1 alpha:1];
-    _trainerVersionLabel.font = [UIFont systemFontOfSize:8.5 weight:UIFontWeightBold];
-    _trainerVersionLabel.textAlignment = NSTextAlignmentCenter;
-    _trainerVersionLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.38 blue:0.72 alpha:0.30];
-    _trainerVersionLabel.layer.cornerRadius = 9;
-    _trainerVersionLabel.clipsToBounds = YES;
-    [_trainerHeader addSubview:_trainerVersionLabel];
     [_trainerPanel addSubview:_trainerHeader];
     _trainerCategoryScroll = [UIScrollView new];
     _trainerCategoryScroll.showsVerticalScrollIndicator = NO;
-    _trainerCategoryScroll.backgroundColor = [UIColor colorWithWhite:1 alpha:0.025];
+    _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
+    _trainerSidebarGlass = [[UIVisualEffectView alloc] initWithEffect:
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.16 green:0.43 blue:0.78 alpha:0.20], YES)];
+    _trainerSidebarGlass.frame = _trainerCategoryScroll.bounds;
+    _trainerSidebarGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _trainerSidebarGlass.userInteractionEnabled = NO;
+    _trainerSidebarGlass.layer.cornerRadius = 18;
+    _trainerSidebarGlass.clipsToBounds = YES;
+    [_trainerCategoryScroll insertSubview:_trainerSidebarGlass atIndex:0];
     _trainerSelectionGlass = [[UIVisualEffectView alloc] initWithEffect:
         TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.64], YES)];
     _trainerSelectionGlass.userInteractionEnabled = NO;
     _trainerSelectionGlass.layer.cornerRadius = 10;
     _trainerSelectionGlass.clipsToBounds = YES;
     _trainerSelectionGlass.alpha = 0.98;
-    [_trainerCategoryScroll insertSubview:_trainerSelectionGlass atIndex:0];
+    [_trainerCategoryScroll insertSubview:_trainerSelectionGlass atIndex:1];
     [_trainerPanel addSubview:_trainerCategoryScroll];
     _trainerCategoryPages = [NSMutableDictionary dictionary];
     _trainerCategoryButtons = [NSMutableArray array];
@@ -928,15 +927,17 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerDetailPanel.backgroundColor = UIColor.clearColor;
     _trainerDetailPanel.layer.cornerRadius = 16;
     _trainerDetailPanel.layer.borderWidth = 1.0;
-    _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
+    _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.38].CGColor;
     _trainerDetailPanel.clipsToBounds = YES;
-    UIVisualEffectView* detailGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.06 green:0.34 blue:0.78 alpha:0.24], YES)];
-    detailGlass.frame = _trainerDetailPanel.bounds;
-    detailGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    detailGlass.userInteractionEnabled = NO;
-    [_trainerDetailPanel addSubview:detailGlass];
-    [detailGlass setAlpha:0.72];
+    _trainerDetailGlass = [[UIVisualEffectView alloc] initWithEffect:
+        TrainerLiquidGlassEffect([UIColor colorWithRed:0.12 green:0.38 blue:0.76 alpha:0.18], YES)];
+    _trainerDetailGlass.frame = _trainerDetailPanel.bounds;
+    _trainerDetailGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _trainerDetailGlass.userInteractionEnabled = NO;
+    _trainerDetailGlass.layer.cornerRadius = 18;
+    _trainerDetailGlass.clipsToBounds = YES;
+    [_trainerDetailPanel addSubview:_trainerDetailGlass];
+    [_trainerDetailPanel sendSubviewToBack:_trainerDetailGlass];
     _trainerDetailIcon = [UIImageView new];
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
     _trainerDetailIcon.tintColor = [UIColor colorWithRed:0.30 green:0.67 blue:1 alpha:1];
@@ -1110,11 +1111,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerTitleLabel.frame = CGRectMake(10.0 * s, 7.0 * s,
       panelW - 20.0 * s, 20.0 * s);
   _trainerStatusLabel.hidden = YES;
-  _trainerVersionLabel.hidden = YES;
 
   _trainerCategoryScroll.frame = CGRectMake(0, 0, sidebarW, contentH);
   _trainerCategoryScroll.clipsToBounds = YES;
-  _trainerCategoryScroll.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.34];
+  _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
+  _trainerSidebarGlass.frame = _trainerCategoryScroll.bounds;
+  _trainerSidebarGlass.layer.cornerRadius = 18.0 * s;
   _trainerCategoryScroll.layer.cornerRadius = 18.0 * s;
   _trainerCategoryScroll.layer.borderWidth = 1.0;
   _trainerCategoryScroll.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
@@ -1132,7 +1134,9 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + gap * 2,
       0, detailW, contentH);
-  _trainerDetailPanel.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.34];
+  _trainerDetailPanel.backgroundColor = UIColor.clearColor;
+  _trainerDetailGlass.frame = _trainerDetailPanel.bounds;
+  _trainerDetailGlass.layer.cornerRadius = 18.0 * s;
   _trainerDetailPanel.layer.cornerRadius = 18.0 * s;
   _trainerDetailPanel.layer.borderWidth = 1.0;
   _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
