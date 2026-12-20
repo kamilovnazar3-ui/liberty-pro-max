@@ -123,7 +123,8 @@ def main():
         if not files: raise RuntimeError("No WFT files were extracted")
         def one(p):
             glb=root/(p.stem+".glb"); rel=p.relative_to(extracted).as_posix()
-            cmd=subprocess.run([str(a.openrage),"--game",str(a.game_dir),"model","pc/vehicles.img/"+rel,"--export",str(glb)],capture_output=True,text=True)
+            virtual_path="pc/vehicles.img/"+p.name
+            cmd=subprocess.run([str(a.openrage),"--game",str(a.game_dir),"model",virtual_path,"--export",str(glb)],capture_output=True,text=True)
             base={"model":p.stem,"model_hash":f"{joaat(p.stem):08X}","source":rel}
             if cmd.returncode or not glb.is_file(): return {**base,"status":"export_failed","error":(cmd.stdout+cmd.stderr)[-1000:],"extras":{},"extras_with_geometry":[]}
             try: return {**base,"status":"ok",**inspect(glb,cmd.stdout)}
