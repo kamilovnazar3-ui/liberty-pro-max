@@ -774,6 +774,19 @@ void TrainerFrame(Ctx& c) {
         static bool neonLightNativesResolved = false;
         static gaddr neonPointLightNative = 0;
         static gaddr neonGroundNative = 0;
+        // GET_GROUND_Z_FOR_3D_COORD can miss individual points for one
+        // frame while collision data streams. Keep one stable height per
+        // emitter so a single miss cannot make that part of the neon blink.
+        static uint32_t neonGroundCacheVehicle = 0;
+        static float neonGroundCacheZ[10]{};
+        static bool neonGroundCacheValid[10]{};
+        if (neonGroundCacheVehicle != neonVehicle) {
+          neonGroundCacheVehicle = neonVehicle;
+          for (unsigned i = 0; i < 10; ++i) {
+            neonGroundCacheZ[i] = 0.0f;
+            neonGroundCacheValid[i] = false;
+          }
+        }
         if (!neonLightNativesResolved) {
           // GTA IV's proven ScriptHook.NET GTA.Light path calls
           // DRAW_LIGHT_WITH_RANGE (0x30D27EB1) every frame.
@@ -796,9 +809,11 @@ void TrainerFrame(Ctx& c) {
           // Ten-point carpet layout: five ground-level lights along each
           // side of the vehicle. This mirrors GTA IV PC underglow scripts'
           // GTA.Light / DRAW_LIGHT_WITH_RANGE implementation.
+          unsigned emitterIndex = 0;
           for (const float row : kNeonRows) {
             const float offsetY = minY + length * row;
             for (const float column : kNeonColumns) {
+              const unsigned cacheIndex = emitterIndex++;
               const float offsetX = column * halfWidth;
               Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
                      {neonVehicle, Bits(offsetX), Bits(offsetY), Bits(emitterZ),
@@ -811,38 +826,59 @@ void TrainerFrame(Ctx& c) {
                   std::fabs(worldY) > 20000.0f || std::fabs(modelZ) > 5000.0f)
                 continue;
 
-              // Snap each source to the road directly below it. If collision
-              // data is not ready yet, keep a conservative underbody fallback.
-              float surfaceZ = modelZ - 0.20f;
+              // Snap each source to the road directly below it. Smooth
+              // confirmed samples and hold the last good value through a
+              // one-frame collision miss instead of jumping to fallback Z.
+              const float modelFallbackZ = modelZ - 0.20f;
+              float surfaceZ = modelFallbackZ;
+              bool groundSampleValid = false;
+              float sampledGroundZ = 0.0f;
               if (neonGroundNative) {
                 Wr32(base + kOut + 12, Bits(100000.0f));
                 const uint32_t groundResult = natives::Call(c, base, neonGroundNative,
                     {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
-                const float groundZ = Float(Rd32(base + kOut + 12));
-                if ((groundResult & 0xFFu) != 0 && std::isfinite(groundZ) &&
-                    groundZ < 99999.0f && groundZ <= modelZ + 0.35f &&
-                    groundZ >= modelZ - 4.0f) {
-                  surfaceZ = groundZ;
-                  ++groundHits;
-                } else {
-                  ++fallbackHeights;
-                  if (!collisionRequested) {
-                    Native(c, base, REQUEST_COLLISION_AT_POSN,
-                           {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
-                    collisionRequested = true;
-                  }
-                }
-              } else {
-                ++fallbackHeights;
+                sampledGroundZ = Float(Rd32(base + kOut + 12));
+                groundSampleValid = (groundResult & 0xFFu) != 0 &&
+                    std::isfinite(sampledGroundZ) && sampledGroundZ < 99999.0f &&
+                    sampledGroundZ <= modelZ + 0.35f &&
+                    sampledGroundZ >= modelZ - 4.0f;
               }
 
-              // GTA.Light's reference defaults are a 3.0 m range and
-              // 50.0 intensity. Use this same native scale instead of the
-              // previous near-zero 1.25 intensity fallback.
+              if (groundSampleValid) {
+                if (!neonGroundCacheValid[cacheIndex]) {
+                  neonGroundCacheZ[cacheIndex] = sampledGroundZ;
+                  neonGroundCacheValid[cacheIndex] = true;
+                } else {
+                  // Limit vertical movement per frame to suppress terrain
+                  // query noise without making the light detach on ramps.
+                  const float delta = sampledGroundZ - neonGroundCacheZ[cacheIndex];
+                  neonGroundCacheZ[cacheIndex] += std::clamp(delta, -0.22f, 0.22f);
+                }
+                surfaceZ = neonGroundCacheZ[cacheIndex];
+                ++groundHits;
+              } else {
+                ++fallbackHeights;
+                if (neonGroundCacheValid[cacheIndex]) {
+                  // Keep continuity during a streaming miss; gently follow
+                  // the vehicle-derived fallback if the miss persists.
+                  neonGroundCacheZ[cacheIndex] +=
+                      (modelFallbackZ - neonGroundCacheZ[cacheIndex]) * 0.12f;
+                  surfaceZ = neonGroundCacheZ[cacheIndex];
+                }
+                if (!collisionRequested) {
+                  Native(c, base, REQUEST_COLLISION_AT_POSN,
+                         {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
+                  collisionRequested = true;
+                }
+              }
+
+              // Keep the source slightly clear of the road to avoid
+              // z-fighting/ground occlusion. A small intensity increase
+              // brightens the pool without widening its footprint.
               natives::Call(c, base, neonPointLightNative,
-                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.035f),
+                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.10f),
                    uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                   Bits(3.0f), Bits(50.0f)});
+                   Bits(3.0f), Bits(56.0f)});
               ++drawCalls;
             }
           }
