@@ -131,7 +131,7 @@ enum : uint32_t {
   TURN_OFF_VEHICLE_EXTRA = 0x05966824,
   TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
-  DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
+  DRAW_SPOT_LIGHT = 0xBDBC410C,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -767,12 +767,14 @@ void TrainerFrame(Ctx& c) {
         const float halfWidth = std::clamp((maxX - minX) * 0.34f, 0.38f, 0.85f);
         const float length = maxY - minY;
         const float emitterZ = std::clamp(minZ + 0.25f, -1.10f, 0.20f);
-        const float kNeonRows[5] = {0.12f, 0.31f, 0.50f, 0.69f, 0.88f};
+        // Keep the first and last emitters away from bumper corners, where
+        // vehicle geometry can intermittently hide or clip the light.
+        const float kNeonRows[5] = {0.16f, 0.33f, 0.50f, 0.67f, 0.84f};
         const float kNeonColumns[2] = {-1.0f, 1.0f};
 
         static uint32_t lastNeonDiagnosticModel = 0;
-        static bool neonLightNativesResolved = false;
-        static gaddr neonPointLightNative = 0;
+        static bool neonNativeDiagnosticsLogged = false;
+        static gaddr neonSpotLightNative = 0;
         static gaddr neonGroundNative = 0;
         // GET_GROUND_Z_FOR_3D_COORD can miss individual points for one
         // frame while collision data streams. Keep one stable height per
@@ -787,28 +789,24 @@ void TrainerFrame(Ctx& c) {
             neonGroundCacheValid[i] = false;
           }
         }
-        if (!neonLightNativesResolved) {
-          // GTA IV's proven ScriptHook.NET GTA.Light path calls
-          // DRAW_LIGHT_WITH_RANGE (0x30D27EB1) every frame.
-          // Underglow uses broad surface illumination, not spotlight cones.
-          neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
+        if (!neonSpotLightNative)
+          neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
+        if (!neonGroundNative)
           neonGroundNative = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
-          neonLightNativesResolved = neonPointLightNative != 0;
-          if (neonLightNativesResolved) {
-            WarnF("gtaiv: trainer neon natives: point=%s ground=%s\n",
-                  neonPointLightNative ? "yes" : "no",
-                  neonGroundNative ? "yes" : "no");
-          }
+        if (!neonNativeDiagnosticsLogged) {
+          WarnF("gtaiv: trainer neon natives: spot=%s ground=%s\n",
+                neonSpotLightNative ? "yes" : "no",
+                neonGroundNative ? "yes" : "no");
+          neonNativeDiagnosticsLogged = true;
         }
 
         unsigned groundHits = 0;
         unsigned fallbackHeights = 0;
         unsigned drawCalls = 0;
         bool collisionRequested = false;
-        if (neonPointLightNative) {
-          // Ten-point carpet layout: five ground-level lights along each
-          // side of the vehicle. This mirrors GTA IV PC underglow scripts'
-          // GTA.Light / DRAW_LIGHT_WITH_RANGE implementation.
+        if (neonSpotLightNative) {
+          // Ten downward-facing emitters: unlike point lights, the cone
+          // illuminates the road and does not radiate into the cabin.
           unsigned emitterIndex = 0;
           for (const float row : kNeonRows) {
             const float offsetY = minY + length * row;
@@ -872,21 +870,24 @@ void TrainerFrame(Ctx& c) {
                 }
               }
 
-              // Keep the source slightly clear of the road to avoid
-              // z-fighting/ground occlusion. A small intensity increase
-              // brightens the pool without widening its footprint.
-              natives::Call(c, base, neonPointLightNative,
-                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.10f),
+              // Aim the spotlight straight down. The previous spot-light
+              // attempt used intensity 1.35, far below the working GTA IV
+              // light scale (about 50); the 3 m point-light replacement then
+              // spread into the cabin. Restore the directional beam at a
+              // useful intensity while keeping its energy below the chassis.
+              natives::Call(c, base, neonSpotLightNative,
+                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.65f),
+                   Bits(0.0f), Bits(0.0f), Bits(-1.0f),
                    uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                   Bits(3.0f), Bits(56.0f)});
+                   Bits(2.4f), Bits(50.0f), Bits(34.0f), Bits(72.0f)});
               ++drawCalls;
             }
           }
         }
 
         if (lastNeonDiagnosticModel != neonModelHash) {
-          WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u rgb=%d,%d,%d\n",
-                neonModelHash, neonPointLightNative ? "yes" : "no",
+          WarnF("gtaiv: trainer neon: model=%08X spot=%s ground=%s lights=%u hits=%u fallback=%u rgb=%d,%d,%d\n",
+                neonModelHash, neonSpotLightNative ? "yes" : "no",
                 neonGroundNative ? "yes" : "no", drawCalls, groundHits,
                 fallbackHeights, neonRed, neonGreen, neonBlue);
           lastNeonDiagnosticModel = neonModelHash;
