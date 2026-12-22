@@ -8,7 +8,7 @@ workflows:
     environment:
       xcode: 26.0
       groups:
-        - dropbox
+        - Dropbox
       vars:
         SOURCE_SHA: "459466902c2072481a45a5f4baf25bc543080b86"
         CONTROL_VARIANT: "pc-touch"
