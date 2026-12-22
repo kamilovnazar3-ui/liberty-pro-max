@@ -1,4 +1,5 @@
 name: Build Liberty Pro Max IPA — parallel macOS build
+run-name: IPA ${{ inputs.control_variant }} at ${{ inputs.source_sha }}
 
 on:
   workflow_dispatch:
@@ -6,12 +7,7 @@ on:
       source_sha:
         description: Exact source commit to build
         required: true
-        default: 79062bb9a7969826677314e9642f0eff2826f5bc
-        type: string
-      source_run_id:
-        description: Existing run containing the generated vehicle previews
-        required: true
-        default: "50946400530"
+        default: 459466902c2072481a45a5f4baf25bc543080b86
         type: string
       control_variant:
         description: Touch control profile
@@ -24,7 +20,9 @@ on:
 
 permissions:
   contents: read
-  actions: read
+
+env:
+  SOURCE_SHA: ${{ inputs.source_sha }}
 
 concurrency:
   group: liberty-pro-max-parallel-ipa-${{ github.run_id }}
@@ -35,10 +33,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Require an immutable source revision
+        shell: bash
+        run: |
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_sha must be a full lowercase commit SHA."
+            exit 1
+          fi
+
       - name: Check out the exact source revision
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify render revision
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 
       - name: Download OpenRAGE CLI
         shell: bash
@@ -91,7 +102,6 @@ jobs:
               else
                 echo "::error::Dropbox download of /$name failed (HTTP $http_code). Check Dropbox permissions and that /$name exists."
               fi
-              cat "$response" || true
               exit 1
             fi
             if [[ "$name" == "GTAIV.exe" ]]; then
@@ -125,11 +135,10 @@ jobs:
       - name: Upload local vehicle previews
         uses: actions/upload-artifact@v4
         with:
-          name: vehicle-previews-${{ github.sha }}
+          name: vehicle-previews-${{ inputs.source_sha }}
           path: vehicle-previews/
           if-no-files-found: error
           retention-days: 1
-
 
   build:
     needs: render-vehicles
@@ -144,28 +153,44 @@ jobs:
         with:
           ref: ${{ inputs.source_sha }}
           submodules: false
+          persist-credentials: false
 
-      - name: Download vehicle previews from the existing preparation run
+      - name: Verify build revision
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      - name: Download vehicle previews from this run
         uses: actions/download-artifact@v4
         with:
           name: vehicle-previews-${{ inputs.source_sha }}
           path: Resources/VehicleImages
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.source_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify vehicle preview bundle
         shell: bash
         run: |
           set -euo pipefail
-          expected="$(grep -c '    {"' src/trainer_vehicles.h)"
-          actual="$(find Resources/VehicleImages -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')"
-          test "$expected" -gt 0
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::Expected $expected vehicle previews, found $actual."
-            exit 1
-          fi
-          echo "Verified $actual vehicle previews for the trainer catalog."
+          python3 - <<'PY'
+          import json, re, struct
+          from pathlib import Path
+
+          root = Path("Resources/VehicleImages")
+          catalog = Path("src/trainer_vehicles.h").read_text()
+          hashes = [f"{int(h, 16):08X}" for h in re.findall(r'\{"[^"]+",\s*0x([0-9a-fA-F]+)u\}', catalog)]
+          expected = [(h, h + ".png") for h in hashes]
+          manifest = json.loads((root / "manifest.json").read_text())
+          if not hashes or len(set(hashes)) != len(hashes) or expected != [
+              (row["model_hash"], row["image"]) for row in manifest
+          ]:
+              raise SystemExit("Preview manifest does not match the checked-out vehicle catalog")
+          if {p.name for p in root.glob("*.png")} != {name for _, name in expected}:
+              raise SystemExit("Vehicle preview filenames do not match the catalog")
+          for _, name in expected:
+              png = (root / name).read_bytes()
+              if (png[:24] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 640, 380)
+                      or b"IDAT" not in png or not png.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")):
+                  raise SystemExit(f"Incomplete preview or unexpected dimensions: {name}")
+          print(f"Verified {len(expected)} catalog previews")
+          PY
 
       - name: Verify runner and install host build tools
         shell: bash
@@ -226,7 +251,6 @@ jobs:
             https://content.dropboxapi.com/2/files/download || true)"
           if [[ "$http_code" != "200" ]]; then
             echo "::error::Dropbox download failed (HTTP $http_code). Check that DROPBOX_ACCESS_TOKEN is valid, has files.content.read access, and /GTAIV.exe exists."
-            cat "$response" || true
             exit 1
           fi
           mv "$response" "$RUNNER_TEMP/gtaiv-game/GTAIV.exe"
@@ -247,7 +271,6 @@ jobs:
             https://content.dropboxapi.com/2/files/download || true)"
           if [[ "$icon_http_code" != "200" ]]; then
             echo "::error::Could not download /AppIcon.png from Dropbox (HTTP $icon_http_code). Upload the prepared 1024x1024 PNG to the Dropbox root with this exact name."
-            cat "$icon_response" || true
             exit 1
           fi
           if [[ "$(od -An -tx1 -N8 "$icon_response" | tr -d ' \n')" != "89504e470d0a1a0a" ]]; then
@@ -354,13 +377,66 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           ditto out/apple/out/LibertyProMax.app "$RUNNER_TEMP/ipa/Payload/LibertyProMax.app"
           (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/LibertyProMax.ipa")
-          unzip -t "$GITHUB_WORKSPACE/LibertyProMax.ipa"
+
+      - name: Verify packaged iPhone application
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A previous IPA artifact (run 50702520836) was ~60 MiB.
+          # Reject tiny packages even if their ZIP structure is valid.
+          bytes="$(stat -f %z LibertyProMax.ipa)"
+          echo "IPA size: $bytes bytes"
+          if (( bytes < 10 * 1024 * 1024 )); then
+            echo "::error::Unexpectedly small IPA"
+            exit 1
+          fi
+          unzip -tq LibertyProMax.ipa
+          check="$(mktemp -d "$RUNNER_TEMP/ipa-check.XXXXXX")"
+          ditto -x -k LibertyProMax.ipa "$check"
+          app="$check/Payload/LibertyProMax.app"
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = gtaiv
+          test "$(plutil -extract CFBundlePackageType raw "$app/Info.plist")" = APPL
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = iPhoneOS
+          test -x "$app/gtaiv"
+          test -s "$app/Assets.car"
+          test -s "$app/LauncherLogo.png"
+          diff -qr Resources/VehicleImages "$app/VehicleImages"
+          for file in out/apple/build-ios/x86recomp/librecomp_*.dylib libSDL3.0.dylib; do
+            test -s "$app/Frameworks/$(basename "$file")"
+          done
+          for binary in "$app/gtaiv" "$app"/Frameworks/*.dylib; do
+            xcrun lipo "$binary" -verify_arch arm64
+          done
+          codesign --verify --deep --strict "$app"
 
       - name: Upload IPA
+        id: ipa
         uses: actions/upload-artifact@v4
         with:
           name: Liberty-Pro-Max-${{ inputs.control_variant }}-iOS-IPA
           path: LibertyProMax.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Download the published IPA from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: Liberty-Pro-Max-${{ inputs.control_variant }}-iOS-IPA
+          path: ${{ runner.temp }}/published
+
+      - name: Confirm the published IPA matches the verified package
+        shell: bash
+        env:
+          ARTIFACT_URL: ${{ steps.ipa.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          cmp LibertyProMax.ipa "$RUNNER_TEMP/published/LibertyProMax.ipa"
+          {
+            echo "[$CONTROL_VARIANT IPA]($ARTIFACT_URL) · $(stat -f %z LibertyProMax.ipa) bytes"
+            echo
+            echo "Source commit: $SOURCE_SHA"
+            echo
+            echo "SHA-256: $(shasum -a 256 LibertyProMax.ipa | awk '{print $1}')"
+          } >> "$GITHUB_STEP_SUMMARY"
 
