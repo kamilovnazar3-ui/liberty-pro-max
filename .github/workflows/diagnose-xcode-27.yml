@@ -1,0 +1,34 @@
+name: Diagnose Xcode 27 runner
+
+on:
+  push:
+    branches:
+      - diagnose-xcode-27-runner
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-runner:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - name: Inspect Apple Silicon and Xcode
+        shell: bash
+        run: |
+          set -euxo pipefail
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          uname -a
+          uname -m
+          xcodebuild -version
+          xcode-select -p
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-path
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "MetalFX headers:"
+          find "$SDK_PATH" -iname '*MetalFX*.h' -o -iname 'MTFX*.h' | head -80
+          echo "MetalFX framework:"
+          find "$SDK_PATH/System/Library/Frameworks" -maxdepth 2 -iname '*MetalFX*' -print || true
+          test "$(uname -m)" = arm64
+          xcodebuild -showsdks
