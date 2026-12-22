@@ -269,7 +269,17 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
+          export GTAIV_APPLE_BUILD="$PWD/out/apple"
           PLATFORMS=ios zsh tools/apple_deps.sh
+          PREFIX="$GTAIV_APPLE_BUILD/prefix-ios"
+          # The upstream script uses build && install; explicitly require both.
+          for dep in sdl3 glslang spvc; do
+            cmake --build "$GTAIV_APPLE_BUILD/deps-ios/$dep" --parallel 3
+            cmake --install "$GTAIV_APPLE_BUILD/deps-ios/$dep"
+          done
+          SDL_CONFIG="$(find "$PREFIX" -type f \( -name SDL3Config.cmake -o -name sdl3-config.cmake \) -print -quit)"
+          test -n "$SDL_CONFIG" || { echo "SDL3 installation did not produce a CMake package"; exit 1; }
+          echo "SDL3 installed: $SDL_CONFIG"
       - name: "Compile the native iOS app"
         script: |
           cd "$CM_BUILD_DIR/ios-source"
