@@ -131,7 +131,7 @@ enum : uint32_t {
   TURN_OFF_VEHICLE_EXTRA = 0x05966824,
   TURN_ON_VEHICLE_EXTRA_NO_REPAIR = 0xB421B0B3,  // optional custom native
   GET_OFFSET_FROM_CAR_IN_WORLD_COORDS = 0x7F8D3DD9,
-  DRAW_SPOT_LIGHT = 0xBDBC410C,
+  DRAW_LIGHT_WITH_RANGE = 0x30D27EB1,
   REQUEST_MODEL = 0x502B5185,
   IS_MODEL_IN_CDIMAGE = 0x771C2838,
   IS_THIS_MODEL_A_CAR = 0x6EA92FD5,
@@ -764,17 +764,20 @@ void TrainerFrame(Ctx& c) {
         // Draw the underbody light from the vehicle's own dimensions.
         // Ground probing is optional: if collision is not ready, use the
         // vehicle's lower model bound instead of skipping all light calls.
-        const float halfWidth = std::clamp((maxX - minX) * 0.34f, 0.38f, 0.85f);
+        // Place the two light rails at the vehicle's outer sill line. The
+        // earlier 34%-of-width offset put point lights beneath the cabin,
+        // allowing their spherical falloff to illuminate seats and interior.
+        const float halfWidth = std::clamp((maxX - minX) * 0.47f, 0.45f, 1.00f);
         const float length = maxY - minY;
         const float emitterZ = std::clamp(minZ + 0.25f, -1.10f, 0.20f);
-        // Keep the first and last emitters away from bumper corners, where
-        // vehicle geometry can intermittently hide or clip the light.
-        const float kNeonRows[5] = {0.16f, 0.33f, 0.50f, 0.67f, 0.84f};
+        // Keep emitters clear of the bumper corners: the 20%-80% span
+        // avoids front/rear body occlusion while retaining a continuous rail.
+        const float kNeonRows[5] = {0.20f, 0.35f, 0.50f, 0.65f, 0.80f};
         const float kNeonColumns[2] = {-1.0f, 1.0f};
 
         static uint32_t lastNeonDiagnosticModel = 0;
         static bool neonNativeDiagnosticsLogged = false;
-        static gaddr neonSpotLightNative = 0;
+        static gaddr neonPointLightNative = 0;
         static gaddr neonGroundNative = 0;
         // GET_GROUND_Z_FOR_3D_COORD can miss individual points for one
         // frame while collision data streams. Keep one stable height per
@@ -789,13 +792,13 @@ void TrainerFrame(Ctx& c) {
             neonGroundCacheValid[i] = false;
           }
         }
-        if (!neonSpotLightNative)
-          neonSpotLightNative = natives::Find(c, DRAW_SPOT_LIGHT);
+        if (!neonPointLightNative)
+          neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
         if (!neonGroundNative)
           neonGroundNative = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
         if (!neonNativeDiagnosticsLogged) {
-          WarnF("gtaiv: trainer neon natives: spot=%s ground=%s\n",
-                neonSpotLightNative ? "yes" : "no",
+          WarnF("gtaiv: trainer neon natives: point=%s ground=%s\n",
+                neonPointLightNative ? "yes" : "no",
                 neonGroundNative ? "yes" : "no");
           neonNativeDiagnosticsLogged = true;
         }
@@ -804,7 +807,7 @@ void TrainerFrame(Ctx& c) {
         unsigned fallbackHeights = 0;
         unsigned drawCalls = 0;
         bool collisionRequested = false;
-        if (neonSpotLightNative) {
+        if (neonPointLightNative) {
           // Ten downward-facing emitters: unlike point lights, the cone
           // illuminates the road and does not radiate into the cabin.
           unsigned emitterIndex = 0;
@@ -850,7 +853,12 @@ void TrainerFrame(Ctx& c) {
                   // Limit vertical movement per frame to suppress terrain
                   // query noise without making the light detach on ramps.
                   const float delta = sampledGroundZ - neonGroundCacheZ[cacheIndex];
-                  neonGroundCacheZ[cacheIndex] += std::clamp(delta, -0.22f, 0.22f);
+                  // Filter tiny collision-height jitter, but follow ramps and
+                  // road transitions faster than the former fixed 0.22 m cap.
+                  if (std::fabs(delta) < 0.06f)
+                    neonGroundCacheZ[cacheIndex] += delta * 0.25f;
+                  else
+                    neonGroundCacheZ[cacheIndex] += std::clamp(delta, -0.35f, 0.35f);
                 }
                 surfaceZ = neonGroundCacheZ[cacheIndex];
                 ++groundHits;
@@ -870,24 +878,22 @@ void TrainerFrame(Ctx& c) {
                 }
               }
 
-              // Aim the spotlight straight down. The previous spot-light
-              // attempt used intensity 1.35, far below the working GTA IV
-              // light scale (about 50); the 3 m point-light replacement then
-              // spread into the cabin. Restore the directional beam at a
-              // useful intensity while keeping its energy below the chassis.
-              natives::Call(c, base, neonSpotLightNative,
-                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.65f),
-                   Bits(0.0f), Bits(0.0f), Bits(-1.0f),
+              // GTA IV PC underglow scripts use DRAW_LIGHT_WITH_RANGE.
+              // A 2.2 m footprint is narrower than the former 3 m haze;
+              // the five emitters on each outer rail still overlap into a
+              // continuous ground carpet. Keep the known-good intensity.
+              natives::Call(c, base, neonPointLightNative,
+                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.10f),
                    uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                   Bits(2.4f), Bits(50.0f), Bits(34.0f), Bits(72.0f)});
+                   Bits(2.2f), Bits(50.0f)});
               ++drawCalls;
             }
           }
         }
 
         if (lastNeonDiagnosticModel != neonModelHash) {
-          WarnF("gtaiv: trainer neon: model=%08X spot=%s ground=%s lights=%u hits=%u fallback=%u rgb=%d,%d,%d\n",
-                neonModelHash, neonSpotLightNative ? "yes" : "no",
+          WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u rgb=%d,%d,%d\n",
+                neonModelHash, neonPointLightNative ? "yes" : "no",
                 neonGroundNative ? "yes" : "no", drawCalls, groundHits,
                 fallbackHeights, neonRed, neonGreen, neonBlue);
           lastNeonDiagnosticModel = neonModelHash;
