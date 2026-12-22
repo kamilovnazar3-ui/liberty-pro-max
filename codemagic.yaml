@@ -270,13 +270,21 @@ workflows:
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
           export GTAIV_APPLE_BUILD="$PWD/out/apple"
+          # The upstream helper omitted the active iPhoneOS SDK sysroot from
+          # its CMake toolchain arguments. Without it SDL3 cannot include
+          # OpenGLES/ES2/gl.h while cross-compiling for iOS.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/apple_deps.sh")
+          s = p.read_text()
+          old = 'cmake_common=(-G Ninja -DCMAKE_SYSTEM_NAME=$system -DCMAKE_OSX_ARCHITECTURES=arm64'
+          new = 'cmake_common=(-G Ninja -DCMAKE_SYSTEM_NAME=$system -DCMAKE_OSX_SYSROOT="$(xcrun --sdk $sdk --show-sdk-path)" -DCMAKE_OSX_ARCHITECTURES=arm64'
+          if old not in s:
+              raise SystemExit("Could not locate apple_deps.sh CMake toolchain line")
+          p.write_text(s.replace(old, new, 1))
+          PY
           PLATFORMS=ios zsh tools/apple_deps.sh
           PREFIX="$GTAIV_APPLE_BUILD/prefix-ios"
-          # The upstream script uses build && install; explicitly require both.
-          for dep in sdl3 glslang spvc; do
-            cmake --build "$GTAIV_APPLE_BUILD/deps-ios/$dep" --parallel 3
-            cmake --install "$GTAIV_APPLE_BUILD/deps-ios/$dep"
-          done
           SDL_CONFIG="$(find "$PREFIX" -type f \( -name SDL3Config.cmake -o -name sdl3-config.cmake \) -print -quit)"
           test -n "$SDL_CONFIG" || { echo "SDL3 installation did not produce a CMake package"; exit 1; }
           echo "SDL3 installed: $SDL_CONFIG"
