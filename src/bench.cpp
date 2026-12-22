@@ -24,11 +24,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 
 #include "runtime/lifted.h"
 #include "runtime/log.h"
 #include "runtime/runtime.h"
 #include "script_natives.h"
+#include "trainer_neon.h"
 #include "trainer_vehicle_extras.h"
 
 namespace {
@@ -480,6 +482,108 @@ bool TrainerSetVehicleExtraEnabled(Ctx& c, uint32_t base, uint32_t vehicle,
 
 #endif
 
+namespace neon = trainer::neon;
+neon::State neonState;
+
+// Called only by TrainerFrame with its guest scratch space. Native pointer
+// outputs at kOut are not cleared by natives::Call, even on a failed lookup.
+void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green, int blue) {
+  Wr32(base + kOut, 0);
+  Native(c, base, GET_CAR_CHAR_IS_USING, {player, base + kOut});
+  const uint32_t vehicle = Rd32(base + kOut);
+  if (!vehicle || !(Native(c, base, DOES_VEHICLE_EXIST, {vehicle}) & 0xFFu)) {
+    neonState.Select(0, 0);
+    return;
+  }
+  Wr32(base + kOut, 0);
+  Native(c, base, GET_CAR_MODEL, {vehicle, base + kOut});
+  const uint32_t model = Rd32(base + kOut);
+  neonState.Select(vehicle, model);
+  if (!model) return;
+
+  static gaddr point = 0, ground = 0, offset = 0;
+  if (!point) point = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
+  if (!ground) ground = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
+  if (!offset) offset = natives::Find(c, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS);
+
+  const uint32_t invalid = Bits(std::numeric_limits<float>::quiet_NaN());
+  static_assert(kOut + 6 * sizeof(float) <= kSize);
+  if (!neonState.hasBounds) {
+    for (unsigned i = 0; i < 6; ++i) Wr32(base + kOut + 4 * i, invalid);
+    Native(c, base, GET_MODEL_DIMENSIONS, {model, base + kOut, base + kOut + 12});
+    const neon::Layout bounds{
+        Float(Rd32(base + kOut)), Float(Rd32(base + kOut + 4)),
+        Float(Rd32(base + kOut + 8)), Float(Rd32(base + kOut + 12)),
+        Float(Rd32(base + kOut + 16)), Float(Rd32(base + kOut + 20))};
+    if (bounds.Valid()) {
+      neonState.layout = bounds;
+      neonState.hasBounds = true;
+      neonState.probes = {};
+    }
+  }
+
+  const auto& layout = neonState.layout;
+  unsigned hits = 0, draws = 0;
+  bool collisionRequested = false;
+  if (point && offset) {
+    for (unsigned i = 0; i < neon::kCount; ++i) {
+      // Transform each local point every frame. Only model bounds are static.
+      for (unsigned j = 0; j < 3; ++j) Wr32(base + kOut + 4 * j, invalid);
+      natives::Call(c, base, offset,
+          {vehicle, Bits(layout.X(i)), Bits(layout.Y(i)), Bits(layout.Z()),
+           base + kOut, base + kOut + 4, base + kOut + 8});
+      const float x = Float(Rd32(base + kOut));
+      const float y = Float(Rd32(base + kOut + 4));
+      const float modelZ = Float(Rd32(base + kOut + 8));
+      auto& probe = neonState.probes[i];
+      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(modelZ) ||
+          std::fabs(x) > 20000.0f || std::fabs(y) > 20000.0f || std::fabs(modelZ) > 5000.0f) {
+        neonState.invalidMask |= 1u << i;
+        probe = {};
+        continue;
+      }
+
+      bool hit = false;
+      float groundZ = 0.0f;
+      if (ground) {
+        Wr32(base + kOut + 12, invalid);
+        const uint32_t result = natives::Call(c, base, ground,
+            {Bits(x), Bits(y), Bits(modelZ + 4.0f), base + kOut + 12});
+        groundZ = Float(Rd32(base + kOut + 12));
+        hit = (result & 0xFFu) && neon::GroundInRange(modelZ, groundZ);
+      }
+      if (hit) {
+        ++hits;
+      } else {
+        neonState.missMask |= 1u << i;
+        if (!collisionRequested) {
+          Native(c, base, REQUEST_COLLISION_AT_POSN, {Bits(x), Bits(y), Bits(modelZ + 4.0f)});
+          collisionRequested = true;
+        }
+      }
+
+      const float lightZ = probe.Update(modelZ, hit, groundZ);
+      natives::Call(c, base, point,
+          {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
+           Bits(2.2f), Bits(50.0f)});
+      ++draws;
+    }
+  }
+
+  // Counts describe the current frame. The masks retain even single-frame
+  // failures since the previous report (bits 8 and 9 are the front pair).
+  if (neonState.frames++ % 300 == 0) {
+    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u "
+          "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
+          "missMask=%03X invalidMask=%03X\n",
+          model, point ? "yes" : "no", ground ? "yes" : "no", draws, hits, draws - hits,
+          red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
+          layout.X(0), layout.X(1), layout.Y(0), layout.Y(neon::kCount - 1), layout.Z(),
+          neonState.missMask, neonState.invalidMask);
+    neonState.missMask = neonState.invalidMask = 0;
+  }
+}
+
 // iOS invincibility toggle: command 1 calls SET_CHAR_INVINCIBLE on the game thread.
 // Commands are queued by the UIKit overlay and executed here on GTA IV's
 // main thread, where the script-native context and guest stack are valid.
@@ -734,172 +838,9 @@ void TrainerFrame(Ctx& c) {
     gTrainerCurrentVehicleModelHash.store(currentModelHash, std::memory_order_relaxed);
   }
 
+  if (!playerChar) neonState.Select(0, 0);
   if (playerChar) {
-    if (neonEnabled) {
-      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
-      const uint32_t neonVehicle = Rd32(base + kOut);
-      if (neonVehicle && (Native(c, base, DOES_VEHICLE_EXIST, {neonVehicle}) & 0xFFu)) {
-        // Derive the underbody emitters from this model's actual bounds.
-        // Fixed offsets put lights inside wide trucks or outside compact cars.
-        Wr32(base + kOut, 0);
-        Native(c, base, GET_CAR_MODEL, {neonVehicle, base + kOut});
-        const uint32_t neonModelHash = Rd32(base + kOut);
-        float minX = -0.90f, minY = -2.40f, minZ = -0.50f;
-        float maxX =  0.90f, maxY =  2.40f;
-        Native(c, base, GET_MODEL_DIMENSIONS,
-               {neonModelHash, base + kOut, base + kOut + 12});
-        const float readMinX = Float(Rd32(base + kOut));
-        const float readMinY = Float(Rd32(base + kOut + 4));
-        const float readMinZ = Float(Rd32(base + kOut + 8));
-        const float readMaxX = Float(Rd32(base + kOut + 12));
-        const float readMaxY = Float(Rd32(base + kOut + 16));
-        const float readMaxZ = Float(Rd32(base + kOut + 20));
-        if (std::isfinite(readMinX) && std::isfinite(readMinY) &&
-            std::isfinite(readMinZ) && std::isfinite(readMaxX) &&
-            std::isfinite(readMaxY) && std::isfinite(readMaxZ) &&
-            readMaxX - readMinX > 0.60f && readMaxY - readMinY > 1.0f) {
-          minX = readMinX; minY = readMinY; minZ = readMinZ;
-          maxX = readMaxX; maxY = readMaxY;
-        }
-        // Draw the underbody light from the vehicle's own dimensions.
-        // Ground probing is optional: if collision is not ready, use the
-        // vehicle's lower model bound instead of skipping all light calls.
-        // Place the two light rails at the vehicle's outer sill line. The
-        // earlier 34%-of-width offset put point lights beneath the cabin,
-        // allowing their spherical falloff to illuminate seats and interior.
-        const float halfWidth = std::clamp((maxX - minX) * 0.47f, 0.45f, 1.00f);
-        const float length = maxY - minY;
-        const float emitterZ = std::clamp(minZ + 0.25f, -1.10f, 0.20f);
-        // Keep emitters clear of the bumper corners: the 20%-80% span
-        // avoids front/rear body occlusion while retaining a continuous rail.
-        const float kNeonRows[5] = {0.20f, 0.35f, 0.50f, 0.65f, 0.80f};
-        const float kNeonColumns[2] = {-1.0f, 1.0f};
-
-        static uint32_t lastNeonDiagnosticModel = 0;
-        static bool neonNativeDiagnosticsLogged = false;
-        static gaddr neonPointLightNative = 0;
-        static gaddr neonGroundNative = 0;
-        // GET_GROUND_Z_FOR_3D_COORD can miss individual points for one
-        // frame while collision data streams. Keep one stable height per
-        // emitter so a single miss cannot make that part of the neon blink.
-        static uint32_t neonGroundCacheVehicle = 0;
-        static float neonGroundCacheZ[10]{};
-        static bool neonGroundCacheValid[10]{};
-        if (neonGroundCacheVehicle != neonVehicle) {
-          neonGroundCacheVehicle = neonVehicle;
-          for (unsigned i = 0; i < 10; ++i) {
-            neonGroundCacheZ[i] = 0.0f;
-            neonGroundCacheValid[i] = false;
-          }
-        }
-        if (!neonPointLightNative)
-          neonPointLightNative = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
-        if (!neonGroundNative)
-          neonGroundNative = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
-        if (!neonNativeDiagnosticsLogged) {
-          WarnF("gtaiv: trainer neon natives: point=%s ground=%s\n",
-                neonPointLightNative ? "yes" : "no",
-                neonGroundNative ? "yes" : "no");
-          neonNativeDiagnosticsLogged = true;
-        }
-
-        unsigned groundHits = 0;
-        unsigned fallbackHeights = 0;
-        unsigned drawCalls = 0;
-        bool collisionRequested = false;
-        if (neonPointLightNative) {
-          // Ten point emitters: five along each outer sill, overlapping
-          // to create a continuous underbody carpet without cabin-side placement.
-          unsigned emitterIndex = 0;
-          for (const float row : kNeonRows) {
-            const float offsetY = minY + length * row;
-            for (const float column : kNeonColumns) {
-              const unsigned cacheIndex = emitterIndex++;
-              const float offsetX = column * halfWidth;
-              Native(c, base, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS,
-                     {neonVehicle, Bits(offsetX), Bits(offsetY), Bits(emitterZ),
-                      base + kOut, base + kOut + 4, base + kOut + 8});
-              const float worldX = Float(Rd32(base + kOut));
-              const float worldY = Float(Rd32(base + kOut + 4));
-              const float modelZ = Float(Rd32(base + kOut + 8));
-              if (!std::isfinite(worldX) || !std::isfinite(worldY) ||
-                  !std::isfinite(modelZ) || std::fabs(worldX) > 20000.0f ||
-                  std::fabs(worldY) > 20000.0f || std::fabs(modelZ) > 5000.0f)
-                continue;
-
-              // Snap each source to the road directly below it. Smooth
-              // confirmed samples and hold the last good value through a
-              // one-frame collision miss instead of jumping to fallback Z.
-              const float modelFallbackZ = modelZ - 0.20f;
-              float surfaceZ = modelFallbackZ;
-              bool groundSampleValid = false;
-              float sampledGroundZ = 0.0f;
-              if (neonGroundNative) {
-                Wr32(base + kOut + 12, Bits(100000.0f));
-                const uint32_t groundResult = natives::Call(c, base, neonGroundNative,
-                    {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f), base + kOut + 12});
-                sampledGroundZ = Float(Rd32(base + kOut + 12));
-                groundSampleValid = (groundResult & 0xFFu) != 0 &&
-                    std::isfinite(sampledGroundZ) && sampledGroundZ < 99999.0f &&
-                    sampledGroundZ <= modelZ + 0.35f &&
-                    sampledGroundZ >= modelZ - 4.0f;
-              }
-
-              if (groundSampleValid) {
-                if (!neonGroundCacheValid[cacheIndex]) {
-                  neonGroundCacheZ[cacheIndex] = sampledGroundZ;
-                  neonGroundCacheValid[cacheIndex] = true;
-                } else {
-                  // Limit vertical movement per frame to suppress terrain
-                  // query noise without making the light detach on ramps.
-                  const float delta = sampledGroundZ - neonGroundCacheZ[cacheIndex];
-                  // Filter tiny collision-height jitter, but follow ramps and
-                  // road transitions faster than the former fixed 0.22 m cap.
-                  if (std::fabs(delta) < 0.06f)
-                    neonGroundCacheZ[cacheIndex] += delta * 0.25f;
-                  else
-                    neonGroundCacheZ[cacheIndex] += std::clamp(delta, -0.35f, 0.35f);
-                }
-                surfaceZ = neonGroundCacheZ[cacheIndex];
-                ++groundHits;
-              } else {
-                ++fallbackHeights;
-                if (neonGroundCacheValid[cacheIndex]) {
-                  // Keep continuity during a streaming miss; gently follow
-                  // the vehicle-derived fallback if the miss persists.
-                  neonGroundCacheZ[cacheIndex] +=
-                      (modelFallbackZ - neonGroundCacheZ[cacheIndex]) * 0.12f;
-                  surfaceZ = neonGroundCacheZ[cacheIndex];
-                }
-                if (!collisionRequested) {
-                  Native(c, base, REQUEST_COLLISION_AT_POSN,
-                         {Bits(worldX), Bits(worldY), Bits(modelZ + 4.0f)});
-                  collisionRequested = true;
-                }
-              }
-
-              // GTA IV PC underglow scripts use DRAW_LIGHT_WITH_RANGE.
-              // A 2.2 m footprint is narrower than the former 3 m haze;
-              // the five emitters on each outer rail still overlap into a
-              // continuous ground carpet. Keep the known-good intensity.
-              natives::Call(c, base, neonPointLightNative,
-                  {Bits(worldX), Bits(worldY), Bits(surfaceZ + 0.10f),
-                   uint32_t(neonRed), uint32_t(neonGreen), uint32_t(neonBlue),
-                   Bits(2.2f), Bits(50.0f)});
-              ++drawCalls;
-            }
-          }
-        }
-
-        if (lastNeonDiagnosticModel != neonModelHash) {
-          WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u rgb=%d,%d,%d\n",
-                neonModelHash, neonPointLightNative ? "yes" : "no",
-                neonGroundNative ? "yes" : "no", drawCalls, groundHits,
-                fallbackHeights, neonRed, neonGreen, neonBlue);
-          lastNeonDiagnosticModel = neonModelHash;
-        }
-      }
-    }
+    if (neonEnabled) DrawTrainerNeon(c, base, playerChar, neonRed, neonGreen, neonBlue);
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;
@@ -1158,6 +1099,7 @@ void TrainerFrame(Ctx& c) {
              {playerChar, Bits(35.0f)});
     } else if (command == 82) {
       neonEnabled = !neonEnabled;
+      neonState.Select(0, 0);
       WarnF("gtaiv: trainer: underbody neon %s rgb=%d,%d,%d\n",
             neonEnabled ? "enabled" : "disabled", neonRed, neonGreen, neonBlue);
     } else if (command == 83) {
@@ -1704,6 +1646,7 @@ void f_008A1860(Ctx& c) {
   c.esi = trainer_esi; c.edi = trainer_edi;
   c.ebp = trainer_ebp; c.esp = trainer_esp;
   if (trainer_player_ready) TrainerFrame(c);
+  else neonState.Select(0, 0);
 #endif
   GtaivBloomSettingsFrame(c);
   GtaivPadIconsFrame();
