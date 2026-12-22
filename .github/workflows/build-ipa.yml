@@ -180,7 +180,7 @@ jobs:
   build:
     needs: render-vehicles
     # Apple Silicon runner; the iOS build uses the host's shader tools and LLVM.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 360
     env:
       CONTROL_VARIANT: ${{ inputs.control_variant || ((github.ref == 'refs/heads/pc-native-touch' || github.ref == 'refs/heads/trainer-on-55' || github.ref == 'refs/heads/sharp-image' || github.ref == 'refs/heads/trainer-liquid-glass-171' || github.ref == 'refs/heads/trainer-tuning-online' || github.ref == 'refs/heads/trainer-neon-glass-fix-296' || github.ref == 'refs/heads/trainer-neon-button-glass-fix-308' || github.ref == 'refs/heads/trainer-liquid-glass-metal-309') && 'pc-touch' || 'gamepad') }}
