@@ -1,0 +1,338 @@
+# Adapted from .github/workflows/build-ipa-parallel.yml at 28397c8cd7275e801ab44350682d59e652640a94.
+# OpenRAGE macOS release availability must be confirmed by the first run.
+workflows:
+  liberty-ios:
+    name: Liberty Pro Max iOS ARM64
+    instance_type: mac_m2
+    max_build_duration: 120
+    environment:
+      xcode: 26.0
+      groups:
+        - dropbox
+      vars:
+        SOURCE_SHA: "459466902c2072481a45a5f4baf25bc543080b86"
+        CONTROL_VARIANT: "pc-touch"
+    scripts:
+      - name: "Prepare exact source"
+        script: |
+          set -euo pipefail
+          export RUNNER_TEMP="$CM_BUILD_DIR/.liberty-inputs"
+          mkdir -p "$RUNNER_TEMP"
+          git fetch origin "$SOURCE_SHA"
+          git worktree add --detach "$CM_BUILD_DIR/ios-source" "$SOURCE_SHA"
+          test "$(git -C "$CM_BUILD_DIR/ios-source" rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "RUNNER_TEMP=$RUNNER_TEMP" >> "$CM_ENV"
+          echo "GITHUB_WORKSPACE=$CM_BUILD_DIR/ios-source" >> "$CM_ENV"
+      - name: "Download OpenRAGE CLI"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/openrage"
+          curl -fsSL --retry 3 https://api.github.com/repos/Two-Play/openRAGE/releases/tags/v0.9.0 -o "$RUNNER_TEMP/openrage-release.json"
+          url="$(python3 - "$RUNNER_TEMP/openrage-release.json" <<'PY'
+          import json,sys
+          assets=json.load(open(sys.argv[1]))["assets"]
+          for a in assets:
+              n=a["name"].lower()
+              if ("macos" in n or "darwin" in n or "osx" in n) and ("arm64" in n or "aarch64" in n) and n.endswith(".tar.gz"):
+                  print(a["browser_download_url"]); break
+          else:
+              raise SystemExit("No verified macOS ARM64 OpenRAGE archive in release v0.9.0")
+          PY
+          )"
+          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/openrage.tar.gz"
+          tar -xzf "$RUNNER_TEMP/openrage.tar.gz" -C "$RUNNER_TEMP/openrage"
+          OPENRAGE_BIN="$(find "$RUNNER_TEMP/openrage" -type f -name openrage -print -quit)"
+          test -n "$OPENRAGE_BIN"
+          "$OPENRAGE_BIN" --version
+          echo "OPENRAGE_BIN=$OPENRAGE_BIN" >> "$CM_ENV"
+      - name: "Download GTA IV vehicle archive and executable from Dropbox"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -eo pipefail
+          export DROPBOX_REFRESH_TOKEN="${DROPBOX_REFRESH_TOKEN:-}" DROPBOX_APP_KEY="${DROPBOX_APP_KEY:-}" DROPBOX_APP_SECRET="${DROPBOX_APP_SECRET:-}" DROPBOX_ACCESS_TOKEN="${DROPBOX_ACCESS_TOKEN:-}"
+          set -u
+          if [[ -n "$DROPBOX_REFRESH_TOKEN" && -n "$DROPBOX_APP_KEY" && -n "$DROPBOX_APP_SECRET" ]]; then
+            token_response="$(curl --fail --silent --show-error --retry 3 \
+              -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
+              --data-urlencode "grant_type=refresh_token" \
+              --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
+              https://api.dropbox.com/oauth2/token)"
+            DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$token_response")"
+          fi
+          if [[ -z "$DROPBOX_ACCESS_TOKEN" ]]; then
+            echo "::error::Dropbox credentials are missing. Configure the same Dropbox secrets used by the IPA build."
+            exit 1
+          fi
+          GAME_DIR="$RUNNER_TEMP/gtaiv-game"
+          mkdir -p "$GAME_DIR/pc"
+          for name in GTAIV.exe vehicles.img; do
+            response="$RUNNER_TEMP/$name"
+            http_code="$(curl --silent --show-error --retry 3 \
+              --output "$response" --write-out '%{http_code}' \
+              -X POST \
+              -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+              -H "Dropbox-API-Arg: {\"path\":\"/$name\"}" \
+              https://content.dropboxapi.com/2/files/download || true)"
+            if [[ "$http_code" != "200" ]]; then
+              if [[ "$http_code" == "401" ]] && grep -q "expired_access_token" "$response"; then
+                echo "::error::DROPBOX_ACCESS_TOKEN has expired. Add DROPBOX_APP_KEY, DROPBOX_APP_SECRET and a long-lived DROPBOX_REFRESH_TOKEN as repository secrets; a short-lived access token cannot be reused for builds."
+              else
+                echo "::error::Dropbox download of /$name failed (HTTP $http_code). Check Dropbox permissions and that /$name exists."
+              fi
+              exit 1
+            fi
+            if [[ "$name" == "GTAIV.exe" ]]; then
+              mv "$response" "$GAME_DIR/GTAIV.exe"
+              test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = "MZ"
+            else
+              mv "$response" "$GAME_DIR/pc/vehicles.img"
+              test "$(stat -f %z "$GAME_DIR/pc/vehicles.img")" -eq 90306560
+            fi
+          done
+          echo "GAME_DIR=$GAME_DIR" >> "$CM_ENV"
+      - name: "Install PNG processing dependency"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/vehicle-render-venv"
+          "$RUNNER_TEMP/vehicle-render-venv/bin/pip" install --disable-pip-version-check Pillow
+      - name: "Render every trainer vehicle by model hash"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          "$RUNNER_TEMP/vehicle-render-venv/bin/python" tools/render_gtaiv_vehicle_previews.py \
+            --openrage "$OPENRAGE_BIN" \
+            --game-dir "$GAME_DIR" \
+            --catalog src/trainer_vehicles.h \
+            --output Resources/VehicleImages \
+            --jobs 4
+      - name: "Verify vehicle preview bundle"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re, struct
+          from pathlib import Path
+          
+          root = Path("Resources/VehicleImages")
+          catalog = Path("src/trainer_vehicles.h").read_text()
+          hashes = [f"{int(h, 16):08X}" for h in re.findall(r'\{"[^"]+",\s*0x([0-9a-fA-F]+)u\}', catalog)]
+          expected = [(h, h + ".png") for h in hashes]
+          manifest = json.loads((root / "manifest.json").read_text())
+          if not hashes or len(set(hashes)) != len(hashes) or expected != [
+              (row["model_hash"], row["image"]) for row in manifest
+          ]:
+              raise SystemExit("Preview manifest does not match the checked-out vehicle catalog")
+          if {p.name for p in root.glob("*.png")} != {name for _, name in expected}:
+              raise SystemExit("Vehicle preview filenames do not match the catalog")
+          for _, name in expected:
+              png = (root / name).read_bytes()
+              if (png[:24] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 640, 380)
+                      or b"IDAT" not in png or not png.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")):
+                  raise SystemExit(f"Incomplete preview or unexpected dimensions: {name}")
+          print(f"Verified {len(expected)} catalog previews")
+          PY
+      - name: "Verify runner and install host build tools"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          # MetalFX denoiser APIs used by x86recomp require the Xcode 26 SDK.
+          xcode-select -p
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {version=$2} END {print version}')"
+          if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
+            echo "::error::Xcode 26 or newer is required for the MetalFX denoiser APIs; found Xcode $XCODE_VERSION."
+            exit 1
+          fi
+          xcrun --sdk iphoneos --show-sdk-version
+          brew install cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python
+      - name: "Syntax-check native iOS touch controls"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -I/opt/homebrew/include src/touch_ios.mm
+      - name: "Download and verify the user's GTA IV executable from Dropbox"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -eo pipefail
+          export DROPBOX_REFRESH_TOKEN="${DROPBOX_REFRESH_TOKEN:-}" DROPBOX_APP_KEY="${DROPBOX_APP_KEY:-}" DROPBOX_APP_SECRET="${DROPBOX_APP_SECRET:-}" DROPBOX_ACCESS_TOKEN="${DROPBOX_ACCESS_TOKEN:-}"
+          set -u
+          if [[ -n "$DROPBOX_REFRESH_TOKEN" && -n "$DROPBOX_APP_KEY" && -n "$DROPBOX_APP_SECRET" ]]; then
+            token_response="$(curl --fail --silent --show-error --retry 3 \
+              -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
+              --data-urlencode "grant_type=refresh_token" \
+              --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
+              https://api.dropbox.com/oauth2/token)"
+            DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$token_response")"
+          fi
+          if [[ -z "$DROPBOX_ACCESS_TOKEN" ]]; then
+            echo "::error::Set DROPBOX_REFRESH_TOKEN, DROPBOX_APP_KEY and DROPBOX_APP_SECRET (recommended), or a valid DROPBOX_ACCESS_TOKEN repository secret."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/gtaiv-game"
+          response="$RUNNER_TEMP/dropbox-response"
+          http_code="$(curl --silent --show-error --retry 3 \
+            --output "$response" --write-out '%{http_code}' \
+            -X POST \
+            -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+            -H 'Dropbox-API-Arg: {"path":"/GTAIV.exe"}' \
+            https://content.dropboxapi.com/2/files/download || true)"
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::Dropbox download failed (HTTP $http_code). Check that DROPBOX_ACCESS_TOKEN is valid, has files.content.read access, and /GTAIV.exe exists."
+            exit 1
+          fi
+          mv "$response" "$RUNNER_TEMP/gtaiv-game/GTAIV.exe"
+          if [[ "$(dd if="$RUNNER_TEMP/gtaiv-game/GTAIV.exe" bs=1 count=2 2>/dev/null)" != "MZ" ]]; then
+            echo "::error::Dropbox returned a response that is not a Windows executable. Check the Dropbox file path and permissions."
+            exit 1
+          fi
+          echo "GTAIV_GAME_DIR=$RUNNER_TEMP/gtaiv-game" >> "$CM_ENV"
+          echo "Downloaded GTAIV.exe from Dropbox; tools/lift.sh will verify its required SHA-256."
+          
+          mkdir -p "$RUNNER_TEMP/gtaiv-icons"
+          icon_response="$RUNNER_TEMP/dropbox-icon-response"
+          icon_http_code="$(curl --silent --show-error --retry 3 \
+            --output "$icon_response" --write-out '%{http_code}' \
+            -X POST \
+            -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+            -H 'Dropbox-API-Arg: {"path":"/AppIcon.png"}' \
+            https://content.dropboxapi.com/2/files/download || true)"
+          if [[ "$icon_http_code" != "200" ]]; then
+            echo "::error::Could not download /AppIcon.png from Dropbox (HTTP $icon_http_code). Upload the prepared 1024x1024 PNG to the Dropbox root with this exact name."
+            exit 1
+          fi
+          if [[ "$(od -An -tx1 -N8 "$icon_response" | tr -d ' \n')" != "89504e470d0a1a0a" ]]; then
+            echo "::error::Dropbox /AppIcon.png is not a valid PNG."
+            exit 1
+          fi
+          mv "$icon_response" "$RUNNER_TEMP/gtaiv-icons/icon1024.png"
+          echo "ICONS=$RUNNER_TEMP/gtaiv-icons" >> "$CM_ENV"
+          echo "Downloaded the iOS app icon from Dropbox."
+      - name: "Fetch the pinned x86recomp source"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          mkdir -p vendor
+          git clone https://github.com/Awis13/x86recomp.git vendor/x86recomp
+          git -C vendor/x86recomp checkout 94d677cb5347886ca95f2a0b63f505468d90b2ab
+          test "$(git -C vendor/x86recomp rev-parse HEAD)" = "94d677cb5347886ca95f2a0b63f505468d90b2ab"
+      - name: "Syntax-check native PC keyboard and mouse touch controls"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -Ivendor/x86recomp/src -I/opt/homebrew/include src/touch_pc_ios.mm
+      - name: "Syntax-check the Liquid Glass Metal overlay"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            src/trainer_glass_metal.mm
+      - name: "Patch MetalFX API for the runner SDK"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("vendor/x86recomp/src/runtime/gfx/rt_denoise.mm")
+          s = p.read_text()
+          old = """    MTLTextureUsage reactive_usage;
+              if (@available(macOS 27.0, iOS 27.0, tvOS 27.0, *))
+                reactive_usage = sc.reactiveMaskTextureUsage;
+              else
+                reactive_usage = sc.reactiveTextureUsage;"""
+          new = """    MTLTextureUsage reactive_usage = sc.reactiveTextureUsage;"""
+          if old not in s:
+              raise SystemExit("Expected MetalFX compatibility block was not found; refusing an unsafe patch.")
+          p.write_text(s.replace(old, new, 1))
+          print("Patched MetalFX reactive texture usage for the installed SDK.")
+          PY
+      - name: "Bridge the final Metal frame to the trainer's Liquid Glass shader"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 tools/apply_trainer_glass_runtime.py
+      - name: "Apply Simple 0.79 Metal colour grading"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 tools/apply_enb_simple079.py
+      - name: "Build host-side lifter"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          cmake --preset release
+          cmake --build --preset release --parallel 4
+      - name: "Lift GTA IV 1.0.8.0 into generated C++"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          tools/lift.sh
+      - name: "Build iOS dependencies"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          PLATFORMS=ios zsh tools/apple_deps.sh
+      - name: "Compile the native iOS app"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          PC_TOUCH=OFF
+          if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
+          cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH"
+          cmake --build --preset iphoneos --parallel 3
+      - name: "Bundle and ad-hoc sign the app"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          zsh tools/ios_bundle.sh
+          test -d out/apple/out/LibertyProMax.app
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto out/apple/out/LibertyProMax.app "$RUNNER_TEMP/ipa/Payload/LibertyProMax.app"
+          (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/LibertyProMax.ipa")
+      - name: "Verify packaged iPhone application"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          # A previous IPA artifact (run 50702520836) was ~60 MiB.
+          # Reject tiny packages even if their ZIP structure is valid.
+          bytes="$(stat -f %z LibertyProMax.ipa)"
+          echo "IPA size: $bytes bytes"
+          if (( bytes < 10 * 1024 * 1024 )); then
+            echo "::error::Unexpectedly small IPA"
+            exit 1
+          fi
+          unzip -tq LibertyProMax.ipa
+          check="$(mktemp -d "$RUNNER_TEMP/ipa-check.XXXXXX")"
+          ditto -x -k LibertyProMax.ipa "$check"
+          app="$check/Payload/LibertyProMax.app"
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = gtaiv
+          test "$(plutil -extract CFBundlePackageType raw "$app/Info.plist")" = APPL
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = iPhoneOS
+          test -x "$app/gtaiv"
+          test -s "$app/Assets.car"
+          test -s "$app/LauncherLogo.png"
+          diff -qr Resources/VehicleImages "$app/VehicleImages"
+          for file in out/apple/build-ios/x86recomp/librecomp_*.dylib libSDL3.0.dylib; do
+            test -s "$app/Frameworks/$(basename "$file")"
+          done
+          for binary in "$app/gtaiv" "$app"/Frameworks/*.dylib; do
+            xcrun lipo "$binary" -verify_arch arm64
+          done
+          codesign --verify --deep --strict "$app"
+      - name: "Record checksum"
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          shasum -a 256 LibertyProMax.ipa > LibertyProMax.sha256
+    artifacts:
+      - ios-source/LibertyProMax.ipa
+      - ios-source/LibertyProMax.sha256
