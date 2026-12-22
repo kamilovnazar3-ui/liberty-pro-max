@@ -276,7 +276,17 @@ workflows:
           set -euo pipefail
           PC_TOUCH=OFF
           if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
-          cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH"
+          PREFIX="$PWD/out/apple/prefix-ios"
+          SDL_CONFIG="$(find "$PREFIX" -type f \( -name SDL3Config.cmake -o -name sdl3-config.cmake \) -print -quit)"
+          if [[ -z "$SDL_CONFIG" ]]; then
+            echo "SDL3 CMake package missing from iOS prefix: $PREFIX"
+            exit 1
+          fi
+          echo "Using iOS SDL3 package: $SDL_CONFIG"
+          cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH" \
+            -DSDL3_DIR="$(dirname "$SDL_CONFIG")" \
+            -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_FIND_ROOT_PATH="$PREFIX" \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH
           cmake --build --preset iphoneos --parallel 3
       - name: "Bundle and ad-hoc sign the app"
         script: |
