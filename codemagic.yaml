@@ -28,19 +28,8 @@ workflows:
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/openrage"
-          curl -fsSL --retry 3 https://api.github.com/repos/Two-Play/openRAGE/releases/tags/v0.9.0 -o "$RUNNER_TEMP/openrage-release.json"
-          url="$(python3 - "$RUNNER_TEMP/openrage-release.json" <<'PY'
-          import json,sys
-          assets=json.load(open(sys.argv[1]))["assets"]
-          for a in assets:
-              n=a["name"].lower()
-              if ("macos" in n or "darwin" in n or "osx" in n) and ("arm64" in n or "aarch64" in n) and n.endswith(".tar.gz"):
-                  print(a["browser_download_url"]); break
-          else:
-              raise SystemExit("No verified macOS ARM64 OpenRAGE archive in release v0.9.0")
-          PY
-          )"
-          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/openrage.tar.gz"
+          curl -fsSL --retry 3 https://github.com/Two-Play/openRAGE/releases/download/v0.9.0/openrage-v0.9.0-macos-arm64.tar.gz -o "$RUNNER_TEMP/openrage.tar.gz"
+          echo "1a6c6ad790c59c51bce4a4c5f4573ddd4690286059318f8bf14354f8a0d750b7  $RUNNER_TEMP/openrage.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/openrage.tar.gz" -C "$RUNNER_TEMP/openrage"
           OPENRAGE_BIN="$(find "$RUNNER_TEMP/openrage" -type f -name openrage -print -quit)"
           test -n "$OPENRAGE_BIN"
