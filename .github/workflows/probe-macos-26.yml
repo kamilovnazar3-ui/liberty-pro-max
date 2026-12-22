@@ -1,0 +1,73 @@
+name: Probe macOS 26 ARM64 runner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Check macOS 26 build environment
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - name: Check architecture and operating system
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Architecture ==="
+          uname -a
+          test "$(uname -m)" = arm64
+          echo "=== macOS ==="
+          sw_vers
+
+      - name: Check Xcode and iOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Xcode ==="
+          xcodebuild -version
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {version=$2} END {print version}')"
+          if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
+            echo "::error::Xcode 26 or newer is required; found $XCODE_VERSION."
+            exit 1
+          fi
+          echo "=== iPhoneOS SDK ==="
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --find clang
+          xcrun --sdk iphoneos --find clang++
+
+      - name: Check Homebrew and required build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Homebrew ==="
+          command -v brew
+          brew --prefix
+          test -d /opt/homebrew
+          echo "=== Tool versions ==="
+          for tool in cmake ninja python3 zsh git; do
+            command -v "$tool"
+            "$tool" --version 2>/dev/null | head -n 1 || true
+          done
+          echo "=== LLVM / shader tools ==="
+          brew list --versions llvm@22 glslang spirv-cross sdl3 ffmpeg 2>/dev/null || true
+          command -v glslangValidator || true
+          command -v spirv-cross || true
+
+      - name: Check MetalFX SDK headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          HEADER="$SDK/System/Library/Frameworks/MetalFX.framework/Headers/MTLFXTemporalDenoisedScaler.h"
+          test -f "$HEADER"
+          grep -n "reactiveTextureUsage" "$HEADER" | head -n 5
+          echo "MetalFX temporal denoiser header is present."
+
+      - name: Report compatible runner
+        shell: bash
+        run: |
+          echo "macOS 26 ARM64 diagnostic passed. Review the versions above before switching the IPA build job."
