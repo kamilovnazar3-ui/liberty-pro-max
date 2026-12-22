@@ -301,10 +301,29 @@ workflows:
             exit 1
           fi
           echo "Using iOS SDL3 package: $SDL_CONFIG"
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          case "$IOS_SDK" in
+            */iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk) ;;
+            *) echo "::error::xcrun returned a non-iOS SDK: $IOS_SDK"; exit 1 ;;
+          esac
+          test -f "$IOS_SDK/System/Library/Frameworks/UIKit.framework/Headers/UIKit.h" || {
+            echo "::error::UIKit headers are missing from selected iPhoneOS SDK: $IOS_SDK"
+            exit 1
+          }
+          echo "Configuring native build with iPhoneOS SDK: $IOS_SDK"
           cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH" \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
             -DSDL3_DIR="$(dirname "$SDL_CONFIG")" \
             -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_FIND_ROOT_PATH="$PREFIX" \
             -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH
+          grep -E '^CMAKE_OSX_SYSROOT(:[^=]+)?=' out/apple/build-ios/CMakeCache.txt
+          grep -q "$IOS_SDK" out/apple/build-ios/CMakeCache.txt || {
+            echo "::error::CMake did not retain the iPhoneOS SDK sysroot"
+            exit 1
+          }
           cmake --build --preset iphoneos --parallel 3
       - name: "Bundle and ad-hoc sign the app"
         script: |
