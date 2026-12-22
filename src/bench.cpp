@@ -808,8 +808,8 @@ void TrainerFrame(Ctx& c) {
         unsigned drawCalls = 0;
         bool collisionRequested = false;
         if (neonPointLightNative) {
-          // Ten downward-facing emitters: unlike point lights, the cone
-          // illuminates the road and does not radiate into the cabin.
+          // Ten point emitters: five along each outer sill, overlapping
+          // to create a continuous underbody carpet without cabin-side placement.
           unsigned emitterIndex = 0;
           for (const float row : kNeonRows) {
             const float offsetY = minY + length * row;
