@@ -1592,10 +1592,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     page.contentSize = CGSizeMake(pageW, 18.0 * s + rowIndex * (rowH + rowGap));
   }
 
-  const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
+  const CGFloat toolWidth = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i = 0; i < tools.count; ++i)
-    tools[i].frame = CGRectMake(12 + i * (available + 6), 58, available, 32);
+    tools[i].frame = CGRectMake(12 + i * (toolWidth + 6), 58, toolWidth, 32);
   [self updateMetalGlassGeometry];
 }
 
