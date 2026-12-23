@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: latest
       groups:
-        - liberty_dropbox
+        - Dropbox
       vars:
         SOURCE_SHA: "3cb68ba69830faa4bb28904ebfd394e7ccb4e979"
         CONTROL_VARIANT: pc-touch
@@ -58,19 +58,7 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
-          if [[ -n "${DROPBOX_REFRESH_TOKEN:-}" && -n "${DROPBOX_APP_KEY:-}" && -n "${DROPBOX_APP_SECRET:-}" ]]; then
-            token_response="$(curl --fail --silent --show-error --retry 3 \
-              -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
-              --data-urlencode "grant_type=refresh_token" \
-              --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
-              https://api.dropbox.com/oauth2/token)"
-            DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$token_response")"
-          fi
-          if [[ -z "${DROPBOX_ACCESS_TOKEN:-}" ]]; then
-            echo "Missing Dropbox credentials in Codemagic environment group liberty_dropbox." >&2
-            echo "Set DROPBOX_APP_KEY, DROPBOX_APP_SECRET and DROPBOX_REFRESH_TOKEN; do not use an expired short-lived access token." >&2
-            exit 1
-          fi
+          : "${DROPBOX_ACCESS_TOKEN:?Missing the existing temporary DROPBOX_ACCESS_TOKEN in Codemagic group Dropbox}"
           INPUTS="$CM_BUILD_DIR/.liberty-inputs"
           GAME_DIR="$INPUTS/game"
           ICON_DIR="$INPUTS/icons"
@@ -82,7 +70,7 @@ workflows:
               --output "$response" --write-out '%{http_code}' \
               -X POST \
               -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
-              -H "Dropbox-API-Arg: {\"path\":\"$remote_path\"}" \
+              -H "Dropbox-API-Arg: {\\"path\\":\\"$remote_path\\"}" \
               https://content.dropboxapi.com/2/files/download || true)"
             if [[ "$http_code" != "200" ]]; then
               echo "Dropbox download failed for $remote_path (HTTP $http_code)." >&2
@@ -96,10 +84,10 @@ workflows:
           download_dropbox_file "/AppIcon.png" "$ICON_DIR/icon1024.png"
           test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = "MZ"
           test "$(stat -f %z "$GAME_DIR/pc/vehicles.img")" -eq 90306560
-          test "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \n')" = "89504e470d0a1a0a"
+          test "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \\n')" = "89504e470d0a1a0a"
           export GTAIV_GAME_DIR="$GAME_DIR" ICONS="$ICON_DIR"
           mkdir -p tools
-          printf 'GTAIV_GAME_DIR=%s\nICONS=%s\n' "$GTAIV_GAME_DIR" "$ICONS" > tools/local.env
+          printf 'GTAIV_GAME_DIR=%s\\nICONS=%s\\n' "$GTAIV_GAME_DIR" "$ICONS" > tools/local.env
           echo "Verified GTAIV.exe, pc/vehicles.img and AppIcon.png from Dropbox."
       - name: Render vehicle previews from the verified game assets
         script: |
