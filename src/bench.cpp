@@ -25,6 +25,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <vector>
 
 #include "runtime/lifted.h"
 #include "runtime/log.h"
