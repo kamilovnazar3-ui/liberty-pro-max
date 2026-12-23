@@ -50,16 +50,31 @@ for p in $platforms; do
                 -DCMAKE_OSX_DEPLOYMENT_TARGET=$target -DCMAKE_BUILD_TYPE=Release
                 -DCMAKE_INSTALL_PREFIX=$prefix)
   echo "== $p: SDL3"
-  cmake -S SDL3-3.4.18 -B $w/deps-$p/sdl3 $cmake_common \
+  sdl3_build=$w/deps-$p/sdl3
+  sdl3_log=$w/deps-$p-sdl3.log
+  if ! cmake -S SDL3-3.4.18 -B $sdl3_build $cmake_common \
         -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_FRAMEWORK=OFF -DSDL_INSTALL=ON \
         -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF \
-        -DSDL_INSTALL_CMAKEDIR_ROOT=lib/cmake/SDL3 > $w/deps-$p-sdl3.log
-  cmake --build $w/deps-$p/sdl3 >> $w/deps-$p-sdl3.log
-  cmake --install $w/deps-$p/sdl3 > /dev/null
+        -DSDL_INSTALL_CMAKEDIR_ROOT=lib/cmake/SDL3 > $sdl3_log 2>&1; then
+    echo "SDL3 CMake configure failed; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
+  if ! cmake --build $sdl3_build >> $sdl3_log 2>&1; then
+    echo "SDL3 build failed; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
+  if ! cmake --install $sdl3_build >> $sdl3_log 2>&1; then
+    echo "SDL3 install failed; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
   if [[ ! -s $prefix/lib/cmake/SDL3/SDL3Config.cmake ]]; then
     echo "SDL3 CMake package was not installed at $prefix/lib/cmake/SDL3" >&2
-    find $prefix -name 'SDL3Config.cmake' -o -name 'sdl3-config.cmake' >&2
-    tail -100 $w/deps-$p-sdl3.log >&2
+    find $prefix \( -name 'SDL3Config.cmake' -o -name 'sdl3-config.cmake' \) -print >&2
+    echo "SDL3 install completed but the expected package config is missing; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
     exit 1
   fi
 
