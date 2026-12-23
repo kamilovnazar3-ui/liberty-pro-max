@@ -70,53 +70,104 @@ struct Bounds {
   }
 };
 
-// Bounds-only automatic fallback. The PC DLL has wheel-aware geometry
-// routines; this port does not yet have wheel-bone data, so wheel exclusion
-// is deliberately conservative and uses estimated axle positions.
+// Bounds-only automatic layout using the geometry constants recovered from
+// NeonLights.net.dll. The original DLL uses estimated axle positions and
+// removes two wheel-arch intervals from each side line.
 inline ModelLayout GenerateAutomaticLayout(std::uint32_t modelHash,
                                            const Bounds& bounds) {
   ModelLayout result;
   result.modelHash = modelHash;
   if (!modelHash || !bounds.Valid()) return result;
 
+  constexpr float kMinimumGroundClearance = 0.25f;
+  constexpr float kMaximumAutomaticZCorrection = 0.35f;
+  constexpr float kTargetSpacing = 0.30f;
+  constexpr float kBumperTargetSpacing = 0.40f;
+  constexpr float kMarginX = 0.12f;
+  constexpr float kMarginY = 0.08f;
+  constexpr float kCornerRadiusWidthRatio = 0.12f;
+  constexpr float kCornerRadiusLengthRatio = 0.08f;
+  constexpr float kEstimatedAxleInset = 0.22f;
+  constexpr float kWheelGapLengthRatio = 0.10f;
+  constexpr float kMinimumWheelGapHalfLength = 0.30f;
+  constexpr float kMaximumWheelGapHalfLength = 0.65f;
+
   const float width = bounds.maxX - bounds.minX;
   const float length = bounds.maxY - bounds.minY;
-  const float centerX = (bounds.minX + bounds.maxX) * 0.5f;
-  const float z = std::clamp(bounds.minZ + 0.25f, -1.10f, 0.20f);
-  const float leftX = bounds.minX + width * 0.12f;
-  const float rightX = bounds.maxX - width * 0.12f;
-  const float frontY = bounds.maxY - length * 0.08f;
-  const float rearY = bounds.minY + length * 0.08f;
+  const float z = std::clamp(bounds.minZ + kMinimumGroundClearance,
+                             -1.10f, 0.20f);
+  (void)kMaximumAutomaticZCorrection;
+  const float xMin = bounds.minX + width * kMarginX;
+  const float xMax = bounds.maxX - width * kMarginX;
+  const float yMin = bounds.minY + length * kMarginY;
+  const float yMax = bounds.maxY - length * kMarginY;
 
-  // Separate front and rear strips; do not share their corner points with
-  // the side strips.
-  constexpr unsigned kEndPoints = 7;
-  for (unsigned i = 0; i < kEndPoints; ++i) {
-    const float t = float(i) / float(kEndPoints - 1);
-    const float x = leftX + (rightX - leftX) * t;
-    result.Points(Zone::Front).push_back({x, frontY, z});
-    result.Points(Zone::Rear).push_back({x, rearY, z});
+  auto addLine = [&](std::vector<Point>& out, float x0, float y0,
+                     float x1, float y1, float spacing) {
+    const float dx = x1 - x0;
+    const float dy = y1 - y0;
+    const float distance = std::sqrt(dx * dx + dy * dy);
+    if (!std::isfinite(distance) || distance < 0.001f) return;
+    const unsigned segments = static_cast<unsigned>(
+        std::max(1.0f, std::ceil(distance / spacing)));
+    for (unsigned i = 0; i <= segments; ++i) {
+      const float t = static_cast<float>(i) / segments;
+      out.push_back({x0 + dx * t, y0 + dy * t, z});
+    }
+  };
+
+  // Bumper strips use their own wider spacing, matching the DLL's
+  // BumperTargetSpacing rather than reusing the side-skirt spacing.
+  addLine(result.Points(Zone::Front), xMin, yMax, xMax, yMax,
+          kBumperTargetSpacing);
+  addLine(result.Points(Zone::Rear), xMin, yMin, xMax, yMin,
+          kBumperTargetSpacing);
+
+  // The DLL estimates axle centers from the model's longitudinal bounds.
+  // It creates each full side rail first, then removes the wheel-arch spans.
+  const float frontAxleY = bounds.maxY - length * kEstimatedAxleInset;
+  const float rearAxleY = bounds.minY + length * kEstimatedAxleInset;
+  const float gapHalfLength = std::clamp(
+      length * kWheelGapLengthRatio,
+      kMinimumWheelGapHalfLength, kMaximumWheelGapHalfLength);
+
+  auto addSideWithWheelGaps = [&](Zone zone, float x) {
+    std::vector<Point> rail;
+    addLine(rail, x, yMin, x, yMax, kTargetSpacing);
+    auto& out = result.Points(zone);
+    for (const Point& p : rail) {
+      const bool inFrontWheelGap =
+          std::fabs(p.y - frontAxleY) <= gapHalfLength;
+      const bool inRearWheelGap =
+          std::fabs(p.y - rearAxleY) <= gapHalfLength;
+      if (!inFrontWheelGap && !inRearWheelGap) out.push_back(p);
+    }
+  };
+  addSideWithWheelGaps(Zone::Left, xMin);
+  addSideWithWheelGaps(Zone::Right, xMax);
+
+  // Round-corner radii are retained as explicit DLL-derived geometry
+  // parameters. End points are trimmed so adjacent zones do not share
+  // the same corner coordinate.
+  const float cornerX = width * kCornerRadiusWidthRatio;
+  const float cornerY = length * kCornerRadiusLengthRatio;
+  for (Zone zone : {Zone::Front, Zone::Rear}) {
+    auto& points = result.Points(zone);
+    if (points.size() > 2) {
+      points.front().x += cornerX * 0.5f;
+      points.back().x -= cornerX * 0.5f;
+    }
   }
-
-  // Side skirts are placed between estimated wheel-arch centers. Keeping
-  // both sides independent allows per-model editing without mirroring.
-  const float wheelInset = length * 0.22f;
-  const float rearAxleY = bounds.minY + wheelInset;
-  const float frontAxleY = bounds.maxY - wheelInset;
-  const float archClearance = std::clamp(length * 0.12f, 0.30f, 0.65f);
-  const float sideStart = rearAxleY + archClearance;
-  const float sideEnd = frontAxleY - archClearance;
-  if (sideEnd > sideStart + 0.35f) {
-    constexpr unsigned kSidePoints = 5;
-    for (unsigned i = 0; i < kSidePoints; ++i) {
-      const float t = float(i) / float(kSidePoints - 1);
-      const float y = sideStart + (sideEnd - sideStart) * t;
-      result.Points(Zone::Left).push_back({leftX, y, z});
-      result.Points(Zone::Right).push_back({rightX, y, z});
+  for (Zone zone : {Zone::Left, Zone::Right}) {
+    auto& points = result.Points(zone);
+    if (points.size() > 2) {
+      points.front().y += cornerY * 0.5f;
+      points.back().y -= cornerY * 0.5f;
     }
   }
 
-  // Remove coincident points caused by unusually narrow bounds.
+  // Remove coincident points within each zone and shared bumper/side
+  // corner coordinates, mirroring the DLL's RemoveSharedCorners pass.
   for (auto& zone : result.zones) {
     std::vector<Point> unique;
     unique.reserve(zone.size());
