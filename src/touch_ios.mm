@@ -25,6 +25,7 @@
 #include "trainer_glass_metal.h"
 #include "trainer_neon_profiles.h"
 #include "trainer_neon_denylist.h"
+#include "trainer_neon_vehicle_catalog.h"
 #include "trainer_neon_storage.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
@@ -1855,9 +1856,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   UIViewController* presenter = [self trainerPresenter];
   if (!presenter) return;
+  const char* rawModelName =
+      recomp::gen::trainer::neon::VehicleModelName(modelHash);
+  NSString* modelName = rawModelName
+      ? [NSString stringWithUTF8String:rawModelName]
+      : [NSString stringWithFormat:@"UNKNOWN %08X", modelHash];
   UIAlertController* menu = [UIAlertController
-      alertControllerWithTitle:[NSString stringWithFormat:@"NEON · MODEL %08X", modelHash]
-      message:@"Каждая зона хранит собственные локальные координаты X, Y, Z. Изменения сохраняются для этой модели."
+      alertControllerWithTitle:[NSString stringWithFormat:@"NEON · %@ · %08X", modelName, modelHash]
+      message:@"Каждая зона хранит собственные локальные координаты X, Y, Z. Изменения сохраняются отдельно для этой модели."
       preferredStyle:UIAlertControllerStyleActionSheet];
   NSArray* names = @[@"Front · перед", @"Left · левый борт",
                      @"Right · правый борт", @"Rear · зад"];
@@ -1923,8 +1929,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   NSMutableArray* points = zones[zone];
   UIViewController* presenter = [self trainerPresenter];
   if (!presenter) return;
+  const char* rawModelName =
+      recomp::gen::trainer::neon::VehicleModelName(modelHash);
+  NSString* modelName = rawModelName
+      ? [NSString stringWithUTF8String:rawModelName]
+      : [NSString stringWithFormat:@"UNKNOWN %08X", modelHash];
   UIAlertController* menu = [UIAlertController
-      alertControllerWithTitle:[NSString stringWithFormat:@"%@ · %08X", names[zone], modelHash]
+      alertControllerWithTitle:[NSString stringWithFormat:@"%@ · %@ · %08X",
+          names[zone], modelName, modelHash]
       message:@"Выберите точку для изменения или добавьте новую."
       preferredStyle:UIAlertControllerStyleActionSheet];
   for (NSUInteger index = 0; index < points.count; ++index) {
