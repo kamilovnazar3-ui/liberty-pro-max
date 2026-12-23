@@ -369,6 +369,58 @@ extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t modelHash,
   return true;
 }
 
+extern "C" bool GtaivTrainerLoadNeonModelSettings(uint32_t modelHash,
+    int* enabled, float* intensity, int* red, int* green, int* blue) {
+  if (!modelHash) return false;
+  if (enabled) *enabled = 1;
+  if (intensity) *intensity = 40.0f;
+  if (red) *red = 0;
+  if (green) *green = 100;
+  if (blue) *blue = 255;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonModelSettingsV1"];
+  id raw = root[[NSString stringWithFormat:@"%08X", modelHash]];
+  if (![raw isKindOfClass:NSDictionary.class]) return false;
+  NSDictionary* value = (NSDictionary*)raw;
+  NSNumber* e = value[@"enabled"];
+  NSNumber* i = value[@"intensity"];
+  NSNumber* r = value[@"red"];
+  NSNumber* g = value[@"green"];
+  NSNumber* b = value[@"blue"];
+  if (![e isKindOfClass:NSNumber.class] ||
+      ![i isKindOfClass:NSNumber.class] ||
+      ![r isKindOfClass:NSNumber.class] ||
+      ![g isKindOfClass:NSNumber.class] ||
+      ![b isKindOfClass:NSNumber.class]) return false;
+  const float iv = i.floatValue;
+  if (!std::isfinite(iv) || iv < 0.0f || iv > 255.0f) return false;
+  if (enabled) *enabled = e.boolValue ? 1 : 0;
+  if (intensity) *intensity = iv;
+  if (red) *red = std::clamp(r.intValue, 0, 255);
+  if (green) *green = std::clamp(g.intValue, 0, 255);
+  if (blue) *blue = std::clamp(b.intValue, 0, 255);
+  return true;
+}
+
+extern "C" bool GtaivTrainerSaveNeonModelSettings(uint32_t modelHash,
+    int enabled, float intensity, int red, int green, int blue) {
+  if (!modelHash || !std::isfinite(intensity) ||
+      intensity < 0.0f || intensity > 255.0f) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root =
+      [[defaults dictionaryForKey:@"GtaivTrainerNeonModelSettingsV1"] mutableCopy];
+  if (!root) root = [NSMutableDictionary dictionary];
+  root[[NSString stringWithFormat:@"%08X", modelHash]] = @{
+    @"enabled": @(enabled != 0),
+    @"intensity": @(intensity),
+    @"red": @(std::clamp(red, 0, 255)),
+    @"green": @(std::clamp(green, 0, 255)),
+    @"blue": @(std::clamp(blue, 0, 255))
+  };
+  [defaults setObject:root forKey:@"GtaivTrainerNeonModelSettingsV1"];
+  return true;
+}
+
 extern "C" int GtaivTrainerTakeCommand() {
   const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
   if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
@@ -539,6 +591,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)nextVehicleCard;
 - (void)showNeonProfileEditor;
 - (void)showNeonHeightOffsetEditorForModel:(uint32_t)modelHash;
+- (void)showNeonModelSettingsEditorForModel:(uint32_t)modelHash;
 - (void)showNeonProfileZone:(NSUInteger)zone modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
 - (void)showNeonPointEditor:(NSUInteger)index zone:(NSUInteger)zone
                   modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
@@ -1902,12 +1955,6 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
     return;
   }
-  if (const char* reason =
-          recomp::gen::trainer::neon::DenyReasonForModel(modelHash)) {
-    _trainerStatusLabel.text = [NSString stringWithUTF8String:reason];
-    _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
-    return;
-  }
   NSMutableArray* zones = [NSMutableArray arrayWithCapacity:4];
   std::size_t counts[4]{};
   const bool hasProfile = GtaivTrainerNeonProfileCounts(modelHash, counts);
@@ -1978,6 +2025,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       handler:^(__unused UIAlertAction* action) {
     [self showNeonHeightOffsetEditorForModel:modelHash];
   }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Параметры неона этой модели"
+      style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    [self showNeonModelSettingsEditorForModel:modelHash];
+  }]];
   [menu addAction:[UIAlertAction actionWithTitle:@"Сбросить профиль модели" style:UIAlertActionStyleDestructive
       handler:^(__unused UIAlertAction* action) {
     GtaivTrainerDeleteNeonProfile(modelHash);
@@ -1990,6 +2042,78 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   menu.popoverPresentationController.sourceView = self;
   menu.popoverPresentationController.sourceRect = self.bounds;
   [presenter presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)showNeonModelSettingsEditorForModel:(uint32_t)modelHash {
+  if (!modelHash) return;
+  int enabled = 1, red = 0, green = 100, blue = 255;
+  float intensity = 40.0f;
+  GtaivTrainerLoadNeonModelSettings(modelHash, &enabled, &intensity,
+                                    &red, &green, &blue);
+  UIAlertController* alert = [UIAlertController
+      alertControllerWithTitle:@"Параметры неона модели"
+      message:@"Значения сохраняются отдельно для выбранной модели. По умолчанию: включён, интенсивность 40, RGB 0/100/255."
+      preferredStyle:UIAlertControllerStyleAlert];
+  NSArray<NSString*>* labels = @[@"Включён (1/0)", @"Интенсивность (0–255)",
+                                  @"Красный (0–255)", @"Зелёный (0–255)",
+                                  @"Синий (0–255)"];
+  NSArray<NSString*>* values = @[@(enabled).stringValue,
+      [NSString stringWithFormat:@"%.2f", intensity], @(red).stringValue,
+      @(green).stringValue, @(blue).stringValue];
+  for (NSUInteger index = 0; index < labels.count; ++index) {
+    [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+      field.placeholder = labels[index];
+      field.text = values[index];
+      field.keyboardType = UIKeyboardTypeDecimalPad;
+    }];
+  }
+  __weak typeof(self) weakSelf = self;
+  [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить"
+      style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    GtaivTouchView* strongSelf = weakSelf;
+    if (!strongSelf) return;
+    NSArray<UITextField*>* fields = alert.textFields;
+    int parsed[5]{};
+    for (NSUInteger index = 0; index < 5; ++index) {
+      NSString* raw = [fields[index].text stringByReplacingOccurrencesOfString:@"," withString:@"."];
+      NSScanner* scanner = [NSScanner scannerWithString:raw];
+      double value = 0.0;
+      if (![scanner scanDouble:&value] || !scanner.isAtEnd || !std::isfinite(value)) {
+        strongSelf->_trainerStatusLabel.text = @"Некорректное значение параметров";
+        strongSelf->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+        return;
+      }
+      if (index == 1) {
+        if (value < 0.0 || value > 255.0) {
+          strongSelf->_trainerStatusLabel.text = @"Интенсивность должна быть от 0 до 255";
+          strongSelf->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+          return;
+        }
+      } else if (value < 0.0 || value > 255.0 ||
+                 std::floor(value) != value ||
+                 (index == 0 && value > 1.0)) {
+        strongSelf->_trainerStatusLabel.text = @"Включённость: 0/1; RGB: целые 0–255";
+        strongSelf->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+        return;
+      }
+      parsed[index] = (int)value;
+    }
+    const BOOL saved = GtaivTrainerSaveNeonModelSettings(
+        modelHash, parsed[0], (float)std::strtod(fields[1].text.UTF8String, nullptr),
+        parsed[2], parsed[3], parsed[4]);
+    const BOOL queued = saved && GtaivTrainerQueueCommand(97);
+    strongSelf->_trainerStatusLabel.text = queued
+        ? @"Параметры неона модели сохранены"
+        : (saved ? @"Сохранено; пересаживание применит параметры" : @"Ошибка сохранения параметров");
+    strongSelf->_trainerStatusLabel.textColor = saved
+        ? [UIColor colorWithRed:0.56 green:0.82 blue:1 alpha:1]
+        : UIColor.systemRedColor;
+  }]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Отмена"
+      style:UIAlertActionStyleCancel handler:nil]];
+  UIViewController* presenter = [self trainerPresenter];
+  if (presenter) [presenter presentViewController:alert animated:YES completion:nil];
 }
 
 - (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones {
