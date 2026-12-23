@@ -15,3 +15,9 @@ extern "C" bool GtaivTrainerSaveNeonProfile(uint32_t modelHash,
                                              const float* xyz,
                                              const std::size_t counts[4]);
 extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t modelHash);
+
+// The PC DLL stores a separate, per-model HeightOffset in [-0.5, 0.5].
+// Keep it separate from point Z so initial ground correction stays identical.
+extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t modelHash);
+extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t modelHash,
+                                                   float offset);
