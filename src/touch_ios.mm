@@ -345,6 +345,30 @@ extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t modelHash) {
   return true;
 }
 
+extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t modelHash) {
+  if (!modelHash) return 0.0f;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonHeightOffsetsV1"];
+  id raw = root[[NSString stringWithFormat:@"%08X", modelHash]];
+  if (![raw isKindOfClass:NSNumber.class]) return 0.0f;
+  const float value = [(NSNumber*)raw floatValue];
+  if (!std::isfinite(value)) return 0.0f;
+  return std::clamp(value, -0.5f, 0.5f);
+}
+
+extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t modelHash,
+                                                   float offset) {
+  if (!modelHash || !std::isfinite(offset)) return false;
+  const float value = std::clamp(offset, -0.5f, 0.5f);
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root =
+      [[defaults dictionaryForKey:@"GtaivTrainerNeonHeightOffsetsV1"] mutableCopy];
+  if (!root) root = [NSMutableDictionary dictionary];
+  root[[NSString stringWithFormat:@"%08X", modelHash]] = @(value);
+  [defaults setObject:root forKey:@"GtaivTrainerNeonHeightOffsetsV1"];
+  return true;
+}
+
 extern "C" int GtaivTrainerTakeCommand() {
   const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
   if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
@@ -514,6 +538,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)previousVehicleCard;
 - (void)nextVehicleCard;
 - (void)showNeonProfileEditor;
+- (void)showNeonHeightOffsetEditorForModel:(uint32_t)modelHash;
 - (void)showNeonProfileZone:(NSUInteger)zone modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
 - (void)showNeonPointEditor:(NSUInteger)index zone:(NSUInteger)zone
                   modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
@@ -1822,6 +1847,54 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   return nil;
 }
 
+- (void)showNeonHeightOffsetEditorForModel:(uint32_t)modelHash {
+  if (!modelHash) return;
+  UIViewController* presenter = [self trainerPresenter];
+  if (!presenter) return;
+  const float current = GtaivTrainerLoadNeonHeightOffset(modelHash);
+  UIAlertController* alert = [UIAlertController
+      alertControllerWithTitle:@"Смещение высоты профиля"
+      message:@"Отдельное смещение для всей раскладки этой модели. Допустимый диапазон: −0.50…+0.50."
+      preferredStyle:UIAlertControllerStyleAlert];
+  [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+    field.keyboardType = UIKeyboardTypeDecimalPad;
+    field.text = [NSString stringWithFormat:@"%.3f", current];
+    field.placeholder = @"0.000";
+  }];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Отмена"
+      style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить"
+      style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction* action) {
+    NSString* raw = alert.textFields.firstObject.text ?: @"";
+    NSString* normalized =
+        [[raw stringByReplacingOccurrencesOfString:@"," withString:@"."]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSScanner* scanner = [NSScanner scannerWithString:normalized];
+    double parsed = 0.0;
+    if (![scanner scanDouble:&parsed] || !scanner.isAtEnd || !std::isfinite(parsed)) {
+      self->_trainerStatusLabel.text = @"Некорректное смещение высоты";
+      self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+      return;
+    }
+    const float value = std::clamp(static_cast<float>(parsed), -0.5f, 0.5f);
+    if (!GtaivTrainerSaveNeonHeightOffset(modelHash, value)) {
+      self->_trainerStatusLabel.text = @"Не удалось сохранить смещение";
+      self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+      return;
+    }
+    if (GtaivTrainerQueueCommand(97)) {
+      self->_trainerStatusLabel.text =
+          [NSString stringWithFormat:@"Смещение высоты сохранено: %+.3f", value];
+      self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+    } else {
+      self->_trainerStatusLabel.text =
+          @"Смещение сохранено; пересядьте в другой автомобиль для применения";
+      self->_trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+    }
+  }]];
+  [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)showNeonProfileEditor {
   const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
   if (!modelHash) {
@@ -1898,6 +1971,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       [self showNeonProfileZone:zone modelHash:modelHash zones:zones];
     }]];
   }
+  const float heightOffset = GtaivTrainerLoadNeonHeightOffset(modelHash);
+  [menu addAction:[UIAlertAction actionWithTitle:
+      [NSString stringWithFormat:@"Смещение высоты · %+.3f", heightOffset]
+      style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    [self showNeonHeightOffsetEditorForModel:modelHash];
+  }]];
   [menu addAction:[UIAlertAction actionWithTitle:@"Сбросить профиль модели" style:UIAlertActionStyleDestructive
       handler:^(__unused UIAlertAction* action) {
     GtaivTrainerDeleteNeonProfile(modelHash);
