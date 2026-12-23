@@ -145,9 +145,13 @@ workflows:
           set -euo pipefail
           PC_TOUCH=OFF
           if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          test -d "$IOS_SDK"
+          echo "Configuring app against iPhoneOS SDK: $IOS_SDK"
           SDL3_DIR="$CM_BUILD_DIR/out/apple/prefix-ios/lib/cmake/SDL3"
           test -s "$SDL3_DIR/SDL3Config.cmake"
-          cmake --preset iphoneos -DSDL3_DIR="$SDL3_DIR" -DLIBERTY_PC_TOUCH="$PC_TOUCH"
+          cmake --preset iphoneos -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
+            -DSDL3_DIR="$SDL3_DIR" -DLIBERTY_PC_TOUCH="$PC_TOUCH"
           cmake --build --preset iphoneos --parallel 3
       - name: Bundle, ad-hoc sign and package IPA for SideStore
         script: |
