@@ -46,9 +46,17 @@ for p in $platforms; do
   prefix=$w/prefix-$p
   # macOS (the Builder's kit): the same libraries for the Mac, from 14.
   [[ $p == macos ]] && target=14.0 || target=17.0
-  cmake_common=(-G Ninja -DCMAKE_SYSTEM_NAME=$system -DCMAKE_OSX_ARCHITECTURES=arm64
-                -DCMAKE_OSX_DEPLOYMENT_TARGET=$target -DCMAKE_BUILD_TYPE=Release
-                -DCMAKE_INSTALL_PREFIX=$prefix)
+  # Do not inherit Codemagic's host macOS SDKROOT when cross-compiling.
+  # CMake must use the SDK matching this platform (iphoneos/appletvos/macosx).
+  sdk_path="$(xcrun --sdk "$sdk" --show-sdk-path)"
+  clang_path="$(xcrun --sdk "$sdk" -f clang)"
+  clangxx_path="$(xcrun --sdk "$sdk" -f clang++)"
+  test -d "$sdk_path"
+  echo "== $p: using SDK $sdk_path"
+  cmake_common=(-G Ninja -DCMAKE_SYSTEM_NAME=$system -DCMAKE_OSX_SYSROOT=$sdk_path
+                -DCMAKE_C_COMPILER=$clang_path -DCMAKE_CXX_COMPILER=$clangxx_path
+                -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=$target
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$prefix)
   echo "== $p: SDL3"
   sdl3_build=$w/deps-$p/sdl3
   sdl3_log=$w/deps-$p-sdl3.log
