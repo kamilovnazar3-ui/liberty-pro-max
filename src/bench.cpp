@@ -501,20 +501,42 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   neonState.Select(vehicle, model);
   if (!model) return;
 
-  static gaddr point = 0, ground = 0, offset = 0;
+  static gaddr point = 0, ground = 0, offset = 0, dimensions = 0;
+  static bool dimensionsLookupDone = false;
+  static uint32_t dimensionsModel = 0;
+  static float dimMinX = std::numeric_limits<float>::quiet_NaN();
+  static float dimMinY = std::numeric_limits<float>::quiet_NaN();
+  static float dimMinZ = std::numeric_limits<float>::quiet_NaN();
+  static float dimMaxX = std::numeric_limits<float>::quiet_NaN();
+  static float dimMaxY = std::numeric_limits<float>::quiet_NaN();
+  static float dimMaxZ = std::numeric_limits<float>::quiet_NaN();
   if (!point) point = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
   if (!ground) ground = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
   if (!offset) offset = natives::Find(c, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS);
+  if (!dimensionsLookupDone) {
+    dimensions = natives::Find(c, GET_MODEL_DIMENSIONS);
+    dimensionsLookupDone = true;
+  }
+  if (dimensionsModel != model) {
+    dimensionsModel = model;
+    dimMinX = dimMinY = dimMinZ = dimMaxX = dimMaxY = dimMaxZ =
+        std::numeric_limits<float>::quiet_NaN();
+  }
 
   const uint32_t invalid = Bits(std::numeric_limits<float>::quiet_NaN());
   static_assert(kOut + 6 * sizeof(float) <= kSize);
   if (!neonState.hasBounds) {
     for (unsigned i = 0; i < 6; ++i) Wr32(base + kOut + 4 * i, invalid);
-    Native(c, base, GET_MODEL_DIMENSIONS, {model, base + kOut, base + kOut + 12});
-    const neon::Layout bounds{
-        Float(Rd32(base + kOut)), Float(Rd32(base + kOut + 4)),
-        Float(Rd32(base + kOut + 8)), Float(Rd32(base + kOut + 12)),
-        Float(Rd32(base + kOut + 16)), Float(Rd32(base + kOut + 20))};
+    if (dimensions) {
+      natives::Call(c, base, dimensions, {model, base + kOut, base + kOut + 12});
+    }
+    dimMinX = Float(Rd32(base + kOut));
+    dimMinY = Float(Rd32(base + kOut + 4));
+    dimMinZ = Float(Rd32(base + kOut + 8));
+    dimMaxX = Float(Rd32(base + kOut + 12));
+    dimMaxY = Float(Rd32(base + kOut + 16));
+    dimMaxZ = Float(Rd32(base + kOut + 20));
+    const neon::Layout bounds{dimMinX, dimMinY, dimMinZ, dimMaxX, dimMaxY, dimMaxZ};
     if (bounds.Valid()) {
       neonState.layout = bounds;
       neonState.hasBounds = true;
@@ -596,6 +618,11 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
           red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
           layout.X(0), layout.X(1), layout.Y(0), layout.Y(pointCount ? pointCount - 1 : 0),
           layout.Z(0), neonState.missMask, neonState.invalidMask);
+    WarnF("gtaiv: trainer neon dimensions: model=%08X native=%s rawMin=%.3f,%.3f,%.3f "
+          "rawMax=%.3f,%.3f,%.3f valid=%s\n",
+          model, dimensions ? "yes" : "no",
+          dimMinX, dimMinY, dimMinZ, dimMaxX, dimMaxY, dimMaxZ,
+          neonState.hasBounds ? "yes" : "no");
     neonState.missMask = neonState.invalidMask = 0;
   }
 }
