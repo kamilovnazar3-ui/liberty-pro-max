@@ -24,6 +24,20 @@ int main() {
   assert(comet.Points(Zone::Right).size() == 1);
   assert(comet.Points(Zone::Rear).size() == 1);
 
+
+  const Bounds cometBounds{-1.0f, -2.2f, -0.8f, 1.0f, 2.2f, 0.6f};
+  const ModelLayout automatic = GenerateAutomaticLayout(0x3F637729, cometBounds);
+  assert(automatic.Valid());
+  assert(automatic.Points(Zone::Front).size() == 7);
+  assert(automatic.Points(Zone::Rear).size() == 7);
+  assert(automatic.Points(Zone::Left).size() == 5);
+  assert(automatic.Points(Zone::Right).size() == 5);
+  assert(automatic.PointCount() == 24);
+  assert(automatic.Points(Zone::Left).front().x !=
+         automatic.Points(Zone::Right).front().x);
+  assert(GenerateAutomaticLayout(0, cometBounds).Empty());
+  assert(GenerateAutomaticLayout(0x3F637729, Bounds{}).Empty());
+
   ProfileCatalog catalog;
   assert(catalog.Upsert(comet));
   assert(catalog.Find(0x3F637729) != nullptr);
