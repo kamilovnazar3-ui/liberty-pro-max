@@ -136,8 +136,10 @@ inline ModelLayout GenerateAutomaticLayout(std::uint32_t modelHash,
   // DLL generation order is Front, Left, Right, Rear.
   addLine(result.Points(Zone::Front), xMin, yMax, xMax, yMax,
           bumperPoints);
-  addLine(result.Points(Zone::Left), xMin, yMin, xMin, yMax, sidePoints);
-  addLine(result.Points(Zone::Right), xMax, yMin, xMax, yMax, sidePoints);
+  // The DLL starts both side rails at the front axle end (maxY) and
+  // walks toward the rear (minY); preserve that point order exactly.
+  addLine(result.Points(Zone::Left), xMin, yMax, xMin, yMin, sidePoints);
+  addLine(result.Points(Zone::Right), xMax, yMax, xMax, yMin, sidePoints);
   addLine(result.Points(Zone::Rear), xMin, yMin, xMax, yMin,
           bumperPoints);
 
