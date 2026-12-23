@@ -64,9 +64,7 @@ struct Bounds {
     return std::isfinite(minX) && std::isfinite(minY) &&
            std::isfinite(minZ) && std::isfinite(maxX) &&
            std::isfinite(maxY) && std::isfinite(maxZ) &&
-           maxX - minX > 0.5f && maxY - minY > 1.0f &&
-           maxZ - minZ > 0.1f && maxX - minX < 20.0f &&
-           maxY - minY < 40.0f && maxZ - minZ < 10.0f;
+           maxX - minX > 0.1f && maxY - minY > 0.1f;
   }
 };
 
@@ -93,96 +91,111 @@ inline ModelLayout GenerateAutomaticLayout(std::uint32_t modelHash,
 
   const float width = bounds.maxX - bounds.minX;
   const float length = bounds.maxY - bounds.minY;
-  const float z = kZOffset;
   const float xMin = bounds.minX + width * kMarginX;
   const float xMax = bounds.maxX - width * kMarginX;
   const float yMin = bounds.minY + length * kMarginY;
   const float yMax = bounds.maxY - length * kMarginY;
 
+  // AddLine in NeonLights.net.dll receives a point count, not a segment
+  // count. It uses i/(count-1), with at least two points on every line.
+  const auto linePointCount = [](float distance, float spacing) {
+    const double intervals = std::ceil(
+        static_cast<double>(distance / spacing));
+    return static_cast<unsigned>(std::max(2.0, intervals + 1.0));
+  };
   auto addLine = [&](std::vector<Point>& out, float x0, float y0,
-                     float x1, float y1, float spacing) {
-    const float dx = x1 - x0;
-    const float dy = y1 - y0;
-    const float distance = std::sqrt(dx * dx + dy * dy);
-    if (!std::isfinite(distance) || distance < 0.001f) return;
-    const unsigned segments = static_cast<unsigned>(
-        std::max(1.0f, std::ceil(distance / spacing)));
-    for (unsigned i = 0; i <= segments; ++i) {
-      const float t = static_cast<float>(i) / segments;
-      out.push_back({x0 + dx * t, y0 + dy * t, z});
+                     float x1, float y1, unsigned pointCount) {
+    if (pointCount < 2) pointCount = 2;
+    for (unsigned i = 0; i < pointCount; ++i) {
+      const float t = static_cast<float>(i) /
+                      static_cast<float>(pointCount - 1);
+      out.push_back({x0 + (x1 - x0) * t,
+                     y0 + (y1 - y0) * t, kZOffset});
     }
   };
 
-  // Bumper strips use their own wider spacing, matching the DLL's
-  // BumperTargetSpacing rather than reusing the side-skirt spacing.
-  addLine(result.Points(Zone::Front), xMin, yMax, xMax, yMax,
-          kBumperTargetSpacing);
-  addLine(result.Points(Zone::Rear), xMin, yMin, xMax, yMin,
-          kBumperTargetSpacing);
+  const unsigned bumperPoints =
+      linePointCount(xMax - xMin, kBumperTargetSpacing);
+  const unsigned sidePoints =
+      linePointCount(yMax - yMin, kTargetSpacing);
 
-  // The DLL estimates axle centers from the model's longitudinal bounds.
-  // It creates each full side rail first, then removes the wheel-arch spans.
+  // DLL generation order is Front, Left, Right, Rear.
+  addLine(result.Points(Zone::Front), xMin, yMax, xMax, yMax,
+          bumperPoints);
+  addLine(result.Points(Zone::Left), xMin, yMin, xMin, yMax, sidePoints);
+  addLine(result.Points(Zone::Right), xMax, yMin, xMax, yMax, sidePoints);
+  addLine(result.Points(Zone::Rear), xMin, yMin, xMax, yMin,
+          bumperPoints);
+
+  // The original RoundCorners projects points outside each quarter-ellipse
+  // onto its arc; it does not merely trim the ends of the straight lines.
+  const float radiusX = std::min(
+      width * kCornerRadiusWidthRatio,
+      (xMax - xMin) * 0.45f);
+  const float radiusY = std::min(
+      length * kCornerRadiusLengthRatio,
+      (yMax - yMin) * 0.45f);
+  auto roundCorners = [&](std::vector<Point>& points) {
+    if (radiusX <= 0.0f || radiusY <= 0.0f) return;
+    for (Point& point : points) {
+      const bool left = point.x < xMin + radiusX;
+      const bool right = point.x > xMax - radiusX;
+      const bool lower = point.y < yMin + radiusY;
+      const bool upper = point.y > yMax - radiusY;
+      if (!(left || right) || !(lower || upper)) continue;
+
+      const float centerX = left ? xMin + radiusX : xMax - radiusX;
+      const float centerY = lower ? yMin + radiusY : yMax - radiusY;
+      const float nx = (point.x - centerX) / radiusX;
+      const float ny = (point.y - centerY) / radiusY;
+      const float distance = static_cast<float>(
+          std::sqrt(static_cast<double>(nx * nx + ny * ny)));
+      if (distance > 1.0f) {
+        point.x = centerX + radiusX * nx / distance;
+        point.y = centerY + radiusY * ny / distance;
+      }
+    }
+  };
+  for (auto& zone : result.zones) roundCorners(zone);
+
   const float frontAxleY = bounds.maxY - length * kEstimatedAxleInset;
   const float rearAxleY = bounds.minY + length * kEstimatedAxleInset;
   const float gapHalfLength = std::clamp(
       length * kWheelGapLengthRatio,
       kMinimumWheelGapHalfLength, kMaximumWheelGapHalfLength);
 
-  auto addSideWithWheelGaps = [&](Zone zone, float x) {
-    std::vector<Point> rail;
-    addLine(rail, x, yMin, x, yMax, kTargetSpacing);
-    auto& out = result.Points(zone);
-    for (const Point& p : rail) {
-      const bool inFrontWheelGap =
-          std::fabs(p.y - frontAxleY) <= gapHalfLength;
-      const bool inRearWheelGap =
-          std::fabs(p.y - rearAxleY) <= gapHalfLength;
-      if (!inFrontWheelGap && !inRearWheelGap) out.push_back(p);
-    }
+  const auto excludeWheelAreas = [&](std::vector<Point>& points) {
+    points.erase(std::remove_if(points.begin(), points.end(),
+        [&](const Point& point) {
+          return std::fabs(point.y - frontAxleY) <= gapHalfLength ||
+                 std::fabs(point.y - rearAxleY) <= gapHalfLength;
+        }), points.end());
   };
-  addSideWithWheelGaps(Zone::Left, xMin);
-  addSideWithWheelGaps(Zone::Right, xMax);
+  excludeWheelAreas(result.Points(Zone::Left));
+  excludeWheelAreas(result.Points(Zone::Right));
 
-  // Round-corner radii are retained as explicit DLL-derived geometry
-  // parameters. End points are trimmed so adjacent zones do not share
-  // the same corner coordinate.
-  const float cornerX = width * kCornerRadiusWidthRatio;
-  const float cornerY = length * kCornerRadiusLengthRatio;
-  for (Zone zone : {Zone::Front, Zone::Rear}) {
-    auto& points = result.Points(zone);
-    if (points.size() > 2) {
-      points.front().x += cornerX * 0.5f;
-      points.back().x -= cornerX * 0.5f;
-    }
-  }
-  for (Zone zone : {Zone::Left, Zone::Right}) {
-    auto& points = result.Points(zone);
-    if (points.size() > 2) {
-      points.front().y += cornerY * 0.5f;
-      points.back().y -= cornerY * 0.5f;
-    }
-  }
+  // The DLL removes only side-rail points that coincide with one of the
+  // four bumper endpoints. SamePosition uses a strict 0.001 tolerance.
+  const auto samePosition = [](const Point& a, const Point& b) {
+    return std::fabs(a.x - b.x) < 0.001f &&
+           std::fabs(a.y - b.y) < 0.001f &&
+           std::fabs(a.z - b.z) < 0.001f;
+  };
+  const auto removeSharedCorners = [&](std::vector<Point>& side) {
+    const auto& front = result.Points(Zone::Front);
+    const auto& rear = result.Points(Zone::Rear);
+    if (front.empty() || rear.empty()) return;
+    side.erase(std::remove_if(side.begin(), side.end(),
+        [&](const Point& point) {
+          return samePosition(point, front.front()) ||
+                 samePosition(point, front.back()) ||
+                 samePosition(point, rear.front()) ||
+                 samePosition(point, rear.back());
+        }), side.end());
+  };
+  removeSharedCorners(result.Points(Zone::Left));
+  removeSharedCorners(result.Points(Zone::Right));
 
-  // Remove duplicate coordinates both inside a zone and across zones.
-  // The DLL's SamePosition comparison uses a 0.001-unit tolerance.
-  std::vector<Point> accepted;
-  for (auto& zone : result.zones) {
-    std::vector<Point> unique;
-    unique.reserve(zone.size());
-    for (const Point& p : zone) {
-      const bool duplicate = std::any_of(accepted.begin(), accepted.end(),
-          [&](const Point& q) {
-            return std::fabs(p.x-q.x) <= 0.001f &&
-                   std::fabs(p.y-q.y) <= 0.001f &&
-                   std::fabs(p.z-q.z) <= 0.001f;
-          });
-      if (!duplicate) {
-        unique.push_back(p);
-        accepted.push_back(p);
-      }
-    }
-    zone.swap(unique);
-  }
   return result;
 }
 
