@@ -591,7 +591,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
         }
       }
 
-      const float lightZ = probe.Update(modelZ, hit, groundZ);
+      const float lightZ = probe.Update(modelZ, hit, groundZ, i >= neon::kSideCount);
       natives::Call(c, base, point,
           {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
            Bits(2.2f), Bits(50.0f)});
