@@ -770,9 +770,11 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
         continue;
       }
 
+      // NeonLights.net.dll defaults: Range=1.4, Intensity=40.
+      // DRAW_LIGHT_WITH_RANGE takes range before intensity.
       natives::Call(c, base, point,
           {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
-           Bits(2.2f), Bits(50.0f)});
+           Bits(1.4f), Bits(40.0f)});
       ++draws;
     }
   }
