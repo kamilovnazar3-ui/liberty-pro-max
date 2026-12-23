@@ -509,6 +509,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)updateVehicleCard;
 - (void)previousVehicleCard;
 - (void)nextVehicleCard;
+- (void)showNeonProfileEditor;
+- (void)showNeonProfileZone:(NSUInteger)zone modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
+- (void)showNeonPointEditor:(NSUInteger)index zone:(NSUInteger)zone
+                  modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
+- (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones;
+- (UIViewController*)trainerPresenter;
 @end
 
 @implementation GtaivTouchView {
