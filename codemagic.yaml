@@ -184,7 +184,7 @@ workflows:
           IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           test -d "$IOS_SDK"
           echo "Configuring app against iPhoneOS SDK: $IOS_SDK"
-          SDL3_DIR="$CM_BUILD_DIR/out/apple/prefix-ios/lib/cmake/SDL3"
+          SDL3_DIR="$CM_BUILD_DIR/ios-source/out/apple/prefix-ios/lib/cmake/SDL3"
           test -s "$SDL3_DIR/SDL3Config.cmake"
           CONFIG_LOG="$CM_BUILD_DIR/iphoneos-configure.log"
           BUILD_LOG="$CM_BUILD_DIR/iphoneos-build.log"
