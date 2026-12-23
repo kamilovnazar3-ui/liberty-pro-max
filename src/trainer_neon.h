@@ -41,33 +41,45 @@ struct Probe {
   float modelOffset = 0.0f;
   bool valid = false;
   bool missed = false;
+  unsigned missFrames = 0;
 
   float Update(float modelZ, bool hit, float groundZ) {
     constexpr float fallback = -0.20f;
     if (hit) {
-      // On a ramp the road and mount can move together. On a flat road
-      // suspension moves just the mount. Use the closer prediction so a
-      // steady climb does not accumulate lag and periodically snap back.
-      const float moving = modelZ + modelOffset;
-      if (valid && !missed && std::fabs(groundZ - moving) < std::fabs(groundZ - surface))
-        surface = moving;
-      // Only smooth small fluctuations. Capping a real change in world Z
-      // can bury the light on a climb, or lift it inside the car on descent.
-      const float delta = groundZ - surface;
-      if (valid && !missed && std::fabs(delta) < 0.06f)
-        surface += delta * 0.25f;
-      else
+      if (!valid) {
         surface = groundZ;
+      } else {
+        // When collision sampling resumes after a miss, reconcile it with
+        // the vehicle-relative prediction instead of snapping to a possibly
+        // noisy single-frame ground result.
+        const float moving = modelZ + modelOffset;
+        float target = groundZ;
+        if (missed && std::fabs(groundZ - moving) < 0.45f)
+          target = moving + (groundZ - moving) * 0.35f;
+
+        // A bounded correction prevents a single front-corner collision
+        // sample from visibly popping the light. Small jitter is filtered
+        // more strongly; genuine ramps are followed at a controlled rate.
+        const float delta = target - surface;
+        if (std::fabs(delta) < 0.06f)
+          surface += delta * 0.25f;
+        else
+          surface += std::clamp(delta, -0.25f, 0.25f);
+      }
       modelOffset = surface - modelZ;
       valid = true;
+      missFrames = 0;
     } else {
-      // Follow this point of the moving vehicle, including pitch and roll.
-      // Hold its relative height on the first miss, then ease to fallback.
-      if (!valid)
+      // Follow the moving vehicle during brief collision-query misses.
+      // Only fade to the model-relative fallback after a sustained miss;
+      // this hysteresis prevents alternating hit/miss results from flashing.
+      if (!valid) {
         modelOffset = fallback;
-      else if (missed)
+      } else if (missFrames >= 8) {
         modelOffset += (fallback - modelOffset) * 0.12f;
+      }
       surface = modelZ + modelOffset;
+      if (missFrames < 1000000) ++missFrames;
     }
     missed = !hit;
     return surface + kClearance;
