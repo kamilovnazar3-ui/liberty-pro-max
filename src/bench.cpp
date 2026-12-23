@@ -695,7 +695,12 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
         }
       }
 
-      const float lightZ = probe.Update(modelZ, hit, groundZ, frontZone);
+      // All four zones in a generated or saved model profile use the
+      // same miss policy. Keep the legacy fallback policy only for the
+      // emergency bounds-free layout.
+      const bool holdHeightOnMiss = custom ? true : frontZone;
+      const float lightZ =
+          probe.Update(modelZ, hit, groundZ, holdHeightOnMiss);
       natives::Call(c, base, point,
           {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
            Bits(2.2f), Bits(50.0f)});
