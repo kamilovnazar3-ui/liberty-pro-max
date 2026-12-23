@@ -23,8 +23,16 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR"
           set -euo pipefail
+          : "${CM_BRANCH:?Codemagic did not provide CM_BRANCH}"
+          if [[ "$CM_BRANCH" != "fix/front-neon-dll-layout" ]]; then
+            echo "Refusing to build: expected fix/front-neon-dll-layout, got $CM_BRANCH" >&2
+            exit 1
+          fi
+          echo "Codemagic source branch: $CM_BRANCH"
+          echo "Codemagic workflow commit: ${CM_COMMIT:-unknown}"
           : "${SOURCE_SHA:?SOURCE_SHA must be pinned to a full commit SHA}"
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "Pinned neon source revision: $SOURCE_SHA"
           git fetch origin "$SOURCE_SHA"
           git worktree add --detach "$CM_BUILD_DIR/ios-source" "$SOURCE_SHA"
           test "$(git -C "$CM_BUILD_DIR/ios-source" rev-parse HEAD)" = "$SOURCE_SHA"
