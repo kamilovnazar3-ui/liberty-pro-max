@@ -816,8 +816,8 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
     collisionRequested = true;
   }
 
-  // Counts describe the current frame. The masks retain even single-frame
-  // failures since the previous report (front probes start at bit 10).
+  // Counts describe this frame. Miss masks retain single-frame failures
+  // from the ground-sampled side/rear probes since the previous report.
   if (neonState.frames++ % 300 == 0) {
     WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u groundQueries=%u groundHits=%u "
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
