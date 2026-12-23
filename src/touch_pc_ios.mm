@@ -360,6 +360,25 @@ NSString* PresetKey(int context) {
 - (void)applyKey:(int)vk down:(bool)down {
   [self setKeyInput:vk down:down];
 }
+- (NSString*)symbolForControl:(NSString*)label {
+  static NSDictionary<NSString*,NSString*>* symbols;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    symbols = @{
+      @"W":@"arrow.up", @"A":@"arrow.left", @"S":@"arrow.down", @"D":@"arrow.right",
+      @"LMB":@"hand.tap", @"RMB":@"hand.point.up.right",
+      @"WHEEL +":@"arrow.up.to.line", @"WHEEL -":@"arrow.down.to.line",
+      @"ENTER":@"return", @"ESC":@"xmark", @"BACKSPACE":@"delete.left",
+      @"SPACE":@"rectangle.wide", @"SHIFT":@"arrow.up.to.line",
+      @"CTRL":@"command", @"PHONE":@"phone.fill",
+      @"F":@"car.side.fill", @"E":@"figure.walk", @"Q":@"eye",
+      @"R":@"arrow.clockwise", @"1":@"1.circle", @"2":@"2.circle",
+      @"3":@"3.circle", @"4":@"4.circle"
+    };
+  });
+  return symbols[label] ?: @"keyboard";
+}
+
 - (void)press:(NSInteger)i down:(bool)down {
   if(i<0||i>=(NSInteger)_defs.size()) return;
   const Def& d=_defs[i];
@@ -409,6 +428,9 @@ NSString* PresetKey(int context) {
     v.center=CGPointMake(d.x*self.bounds.size.width,d.y*self.bounds.size.height);
     v.layer.cornerRadius=d.size*.5; v.layer.borderColor=[UIColor colorWithWhite:1 alpha:.65].CGColor;
     v.layer.borderWidth=1; v.alpha=d.alpha;
+    UIImageView* glyph=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:[self symbolForControl:[NSString stringWithUTF8String:d.label.c_str()]]]];
+    glyph.frame=CGRectInset(v.bounds,10,10);glyph.contentMode=UIViewContentModeScaleAspectFit;
+    glyph.tintColor=UIColor.whiteColor;glyph.alpha=.22;[v addSubview:glyph];
     UILabel* label=[[UILabel alloc]initWithFrame:v.bounds];
     label.text=[NSString stringWithUTF8String:d.label.c_str()];
     label.textColor=UIColor.whiteColor; label.font=[UIFont boldSystemFontOfSize:12];
@@ -439,6 +461,9 @@ NSString* PresetKey(int context) {
     v.bounds=CGRectMake(0,0,copy.size,copy.size);
     v.center=CGPointMake(copy.x*self.bounds.size.width,copy.y*self.bounds.size.height);
     v.layer.cornerRadius=copy.size*.5;v.alpha=copy.alpha;
+    UIImageView* glyph=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:[self symbolForControl:[NSString stringWithUTF8String:copy.label.c_str()]]]];
+    glyph.frame=CGRectInset(v.bounds,10,10);glyph.contentMode=UIViewContentModeScaleAspectFit;
+    glyph.tintColor=UIColor.whiteColor;glyph.alpha=.22;[v addSubview:glyph];
     UILabel* label=[[UILabel alloc]initWithFrame:v.bounds];
     label.text=[NSString stringWithUTF8String:copy.label.c_str()];
     label.textColor=UIColor.whiteColor;label.font=[UIFont boldSystemFontOfSize:12];
@@ -540,7 +565,7 @@ NSString* PresetKey(int context) {
       // on-foot/vehicle camera and movement gestures.
       MoveMouse(p.x-self.bounds.size.width*.5,
                 p.y-self.bounds.size.height*.5,_sensitivity);
-      SetMouseButton(MOUSE_LEFT,true);
+      [self setMouseInput:MOUSE_LEFT down:true];
       t.menuClick=true;
     }else if(p.x<self.bounds.size.width*.5){
       bool occupied=false;for(auto& e:_tracks)occupied=occupied||e.second.leftStick;
@@ -597,7 +622,7 @@ NSString* PresetKey(int context) {
       continue;
     }
     if(t.control>=0)[self press:t.control down:false];
-    if(t.menuClick)SetMouseButton(MOUSE_LEFT,false);
+    if(t.menuClick)[self setMouseInput:MOUSE_LEFT down:false];
     if(t.leftStick&&!t.ignored){
       if(_moveW)[self setKeyInput:'W' down:false];if(_moveA)[self setKeyInput:'A' down:false];
       if(_moveS)[self setKeyInput:'S' down:false];if(_moveD)[self setKeyInput:'D' down:false];
