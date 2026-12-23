@@ -527,8 +527,8 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   bool collisionRequested = false;
   bool sideMissPending = false;
   float sideMissX = 0.0f, sideMissY = 0.0f, sideMissZ = 0.0f;
+  const unsigned pointCount = layout.Count();
   if (point && offset) {
-    const unsigned pointCount = layout.Count();
     for (unsigned i = 0; i < pointCount; ++i) {
       // Transform each local point every frame. Only model bounds are static.
       for (unsigned j = 0; j < 3; ++j) Wr32(base + kOut + 4 * j, invalid);
