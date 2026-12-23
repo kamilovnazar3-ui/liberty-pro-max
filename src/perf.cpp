@@ -23,6 +23,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#if defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -139,6 +142,18 @@ void SampleJobs() {
 
 void Report(double seconds) {
   const double frames = double(g_frames.exchange(0));
+#if defined(__APPLE__)
+  static double last_cpu = -1;
+  struct rusage usage{};
+  if (getrusage(RUSAGE_SELF, &usage) == 0) {
+    double cpu = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec +
+                 (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) * 1e-6;
+    if(last_cpu >= 0 && seconds > 0)
+      WarnF("gtaiv: perf: game loop %.2f fps, process CPU %.1f%% (100%% per core)\n",
+            frames / seconds, (cpu - last_cpu) * 100.0 / seconds);
+    last_cpu = cpu;
+  }
+#endif
   WarnF("gtaiv: perf: %.0f frames; main frame %s ms (avg/max), in 008A1860 %s: wait for render "
         "(FB8) %s, RMPTFX join %s, audio join %s; render: wait for main (FB4) %s, its frame %s, "
         "period %s; single-threaded frames %llu, command buffer overflows %llu; physics slots "

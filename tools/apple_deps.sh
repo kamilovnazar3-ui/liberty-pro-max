@@ -46,13 +46,45 @@ for p in $platforms; do
   prefix=$w/prefix-$p
   # macOS (the Builder's kit): the same libraries for the Mac, from 14.
   [[ $p == macos ]] && target=14.0 || target=17.0
-  cmake_common=(-G Ninja -DCMAKE_SYSTEM_NAME=$system -DCMAKE_OSX_ARCHITECTURES=arm64
-                -DCMAKE_OSX_DEPLOYMENT_TARGET=$target -DCMAKE_BUILD_TYPE=Release
-                -DCMAKE_INSTALL_PREFIX=$prefix)
+  # Do not inherit Codemagic's host macOS SDKROOT when cross-compiling.
+  # CMake must use the SDK matching this platform (iphoneos/appletvos/macosx).
+  sdk_path="$(xcrun --sdk "$sdk" --show-sdk-path)"
+  clang_path="$(xcrun --sdk "$sdk" -f clang)"
+  clangxx_path="$(xcrun --sdk "$sdk" -f clang++)"
+  test -d "$sdk_path"
+  echo "== $p: using SDK $sdk_path"
+  cmake_common=(-G Ninja -DCMAKE_SYSTEM_NAME=$system -DCMAKE_OSX_SYSROOT=$sdk_path
+                -DCMAKE_C_COMPILER=$clang_path -DCMAKE_CXX_COMPILER=$clangxx_path
+                -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=$target
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$prefix)
   echo "== $p: SDL3"
-  cmake -S SDL3-3.4.18 -B $w/deps-$p/sdl3 $cmake_common -DSDL_SHARED=ON -DSDL_STATIC=OFF \
-        -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF > $w/deps-$p-sdl3.log
-  cmake --build $w/deps-$p/sdl3 >> $w/deps-$p-sdl3.log && cmake --install $w/deps-$p/sdl3 > /dev/null
+  sdl3_build=$w/deps-$p/sdl3
+  sdl3_log=$w/deps-$p-sdl3.log
+  if ! cmake -S SDL3-3.4.18 -B $sdl3_build $cmake_common \
+        -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_FRAMEWORK=OFF -DSDL_INSTALL=ON \
+        -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF \
+        -DSDL_INSTALL_CMAKEDIR_ROOT=lib/cmake/SDL3 > $sdl3_log 2>&1; then
+    echo "SDL3 CMake configure failed; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
+  if ! cmake --build $sdl3_build >> $sdl3_log 2>&1; then
+    echo "SDL3 build failed; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
+  if ! cmake --install $sdl3_build >> $sdl3_log 2>&1; then
+    echo "SDL3 install failed; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
+  if [[ ! -s $prefix/lib/cmake/SDL3/SDL3Config.cmake ]]; then
+    echo "SDL3 CMake package was not installed at $prefix/lib/cmake/SDL3" >&2
+    find $prefix \( -name 'SDL3Config.cmake' -o -name 'sdl3-config.cmake' \) -print >&2
+    echo "SDL3 install completed but the expected package config is missing; last 160 log lines:" >&2
+    tail -160 $sdl3_log >&2
+    exit 1
+  fi
 
   echo "== $p: glslang, SPIRV-Cross"
   cmake -S glslang -B $w/deps-$p/glslang $cmake_common -DBUILD_SHARED_LIBS=OFF \

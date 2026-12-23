@@ -25,6 +25,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <vector>
 
 #include "runtime/lifted.h"
 #include "runtime/log.h"
@@ -32,6 +33,44 @@
 #include "script_natives.h"
 #include "trainer_neon.h"
 #include "trainer_vehicle_extras.h"
+#include "trainer_neon_profiles.h"
+#include "trainer_neon_denylist.h"
+#include "trainer_neon_storage.h"
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if !defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE
+// Desktop builds have no UIKit/NSUserDefaults bridge; saved iOS profiles are
+// intentionally unavailable there, so the existing generated layout remains.
+extern "C" bool GtaivTrainerNeonProfileCounts(uint32_t, std::size_t[4]) {
+  return false;
+}
+extern "C" bool GtaivTrainerLoadNeonProfile(uint32_t, float*, std::size_t,
+                                              const std::size_t[4]) {
+  return false;
+}
+extern "C" bool GtaivTrainerSaveNeonProfile(uint32_t, const float*,
+                                              const std::size_t[4]) {
+  return false;
+}
+extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t) { return false; }
+extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t) { return 0.0f; }
+extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t, float) {
+  return false;
+}
+extern "C" bool GtaivTrainerLoadNeonModelSettings(uint32_t, int* enabled,
+    float* intensity, int* red, int* green, int* blue) {
+  if (enabled) *enabled = 1;
+  if (intensity) *intensity = 40.0f;
+  if (red) *red = 0;
+  if (green) *green = 100;
+  if (blue) *blue = 255;
+  return false;
+}
+extern "C" bool GtaivTrainerSaveNeonModelSettings(uint32_t, int, float,
+    int, int, int) { return false; }
+#endif
 
 namespace {
 std::atomic<int> gTrainerCurrentVehicleExtraMask{0};
@@ -41,6 +80,8 @@ std::atomic<int> gTrainerCurrentVehicleBrakeLevel{0};
 std::atomic<int> gTrainerCurrentVehicleSuspensionLevel{0};
 std::atomic<int> gTrainerCurrentVehicleTractionLevel{0};
 std::atomic<uint32_t> gTrainerCurrentVehicleModelHash{0};
+std::atomic<uint32_t> gTrainerNeonBoundsModelHash{0};
+std::atomic<float> gTrainerNeonBounds[6]{};
 }
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask() {
@@ -68,11 +109,26 @@ extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash() {
   return gTrainerCurrentVehicleModelHash.load(std::memory_order_relaxed);
 }
 
+extern "C" bool GtaivTrainerCurrentVehicleNeonBounds(uint32_t modelHash,
+                                                       float bounds[6]) {
+  if (!modelHash || !bounds ||
+      gTrainerNeonBoundsModelHash.load(std::memory_order_acquire) != modelHash)
+    return false;
+  for (unsigned i = 0; i < 6; ++i) {
+    bounds[i] = gTrainerNeonBounds[i].load(std::memory_order_relaxed);
+    if (!std::isfinite(bounds[i])) return false;
+  }
+  return bounds[3] - bounds[0] > 0.1f &&
+         bounds[4] - bounds[1] > 0.1f;
+}
+
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
 void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // PC touch overlay
+bool GtaivPauseSync(bool paused);
+void GtaivPauseSample(float x, float y, int width, int height);
 void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu);  // trainer overlay
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
 extern "C" int GtaivTrainerTakeVehicleCommand();  // touch_ios.mm
@@ -99,6 +155,7 @@ enum : uint32_t {
   GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
   GET_BLIP_COORDS = 0x4C1E75DB,
   GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
+  GET_CAR_COORDINATES = 0x2D432EAB,
   GET_MODEL_DIMENSIONS = 0x191B7021,
   SET_CAR_COORDINATES = 0x567B6C56,
   GET_CHAR_HEADING = 0x057A3AC7,
@@ -485,9 +542,132 @@ bool TrainerSetVehicleExtraEnabled(Ctx& c, uint32_t base, uint32_t vehicle,
 namespace neon = trainer::neon;
 neon::State neonState;
 
+namespace {
+struct RuntimeNeonPoint {
+  neon::Point point;
+  neon::Zone zone;
+};
+
+std::uint32_t gNeonProfileModel = 0;
+std::uint32_t gNeonProfileVehicle = 0;
+bool gNeonProfileChecked = false;
+bool gNeonProfileGenerated = false;
+std::vector<RuntimeNeonPoint> gNeonProfilePoints;
+std::vector<RuntimeNeonPoint> gNeonProfileBasePoints;
+std::vector<neon::Probe> gNeonProfileProbes;
+std::uint32_t gNeonProfileCorrectedVehicle = 0;
+float gNeonProfileHeightOffset = 0.0f;
+bool gNeonModelEnabled = true;
+float gNeonModelIntensity = 40.0f;
+int gNeonModelRed = 0, gNeonModelGreen = 100, gNeonModelBlue = 255;
+bool gNeonModelSettingsOverride = false;
+
+void LoadNeonProfileForModel(std::uint32_t model) {
+  gNeonProfileModel = model;
+  gNeonProfileChecked = true;
+  gNeonProfileHeightOffset = GtaivTrainerLoadNeonHeightOffset(model);
+  int modelEnabled = 1, modelRed = 0, modelGreen = 100, modelBlue = 255;
+  float modelIntensity = 40.0f;
+  gNeonModelSettingsOverride = GtaivTrainerLoadNeonModelSettings(
+      model, &modelEnabled, &modelIntensity, &modelRed, &modelGreen, &modelBlue);
+  gNeonModelEnabled = modelEnabled != 0;
+  gNeonModelIntensity = std::clamp(modelIntensity, 0.0f, 255.0f);
+  gNeonModelRed = std::clamp(modelRed, 0, 255);
+  gNeonModelGreen = std::clamp(modelGreen, 0, 255);
+  gNeonModelBlue = std::clamp(modelBlue, 0, 255);
+  gNeonProfilePoints.clear();
+  gNeonProfileBasePoints.clear();
+  gNeonProfileProbes.clear();
+  gNeonProfileCorrectedVehicle = 0;
+  gNeonProfileGenerated = false;
+
+  std::size_t counts[4]{};
+  if (!GtaivTrainerNeonProfileCounts(model, counts)) return;
+  std::size_t total = 0;
+  for (std::size_t count : counts) total += count;
+  if (!total || total > neon::kZoneCount * neon::kMaxProfilePointsPerZone) return;
+
+  std::vector<float> xyz(total * 3);
+  if (!GtaivTrainerLoadNeonProfile(model, xyz.data(), total, counts)) return;
+
+  std::size_t cursor = 0;
+  for (std::size_t zone = 0; zone < neon::kZoneCount; ++zone) {
+    for (std::size_t i = 0; i < counts[zone]; ++i) {
+      neon::Point point{xyz[cursor], xyz[cursor + 1], xyz[cursor + 2]};
+      cursor += 3;
+      // Reject implausible local offsets before they reach game natives.
+      if (!point.Valid() || std::fabs(point.x) > 20.0f ||
+          std::fabs(point.y) > 20.0f || std::fabs(point.z) > 10.0f) {
+        gNeonProfilePoints.clear();
+        return;
+      }
+      gNeonProfilePoints.push_back(
+          {point, static_cast<neon::Zone>(zone)});
+    }
+  }
+  gNeonProfileProbes.resize(gNeonProfilePoints.size());
+  gNeonProfileBasePoints = gNeonProfilePoints;
+}
+
+// ApplyInitialGroundCorrection from NeonLights.net.dll, once per live vehicle.
+// Keep an unmodified model profile so a respawn on different terrain never
+// accumulates the previous vehicle's world-height correction.
+bool ApplyNeonInitialGroundCorrection(Ctx& c, uint32_t base, uint32_t vehicle,
+                                      gaddr ground, gaddr offset,
+                                      std::vector<RuntimeNeonPoint>& points) {
+  if (!ground || !offset || points.empty()) return false;
+  static gaddr getCarCoordinates = 0;
+  if (!getCarCoordinates)
+    getCarCoordinates = natives::Find(c, GET_CAR_COORDINATES);
+  if (!getCarCoordinates) return false;
+
+  const uint32_t invalid = Bits(std::numeric_limits<float>::quiet_NaN());
+  static_assert(kOut + 4 * sizeof(float) <= kSize);
+  for (unsigned i = 0; i < 3; ++i) Wr32(base + kOut + 4 * i, invalid);
+  natives::Call(c, base, getCarCoordinates,
+      {vehicle, base + kOut, base + kOut + 4, base + kOut + 8});
+  const float vehicleX = Float(Rd32(base + kOut));
+  const float vehicleY = Float(Rd32(base + kOut + 4));
+  const float vehicleZ = Float(Rd32(base + kOut + 8));
+  // The DLL invokes this correction once when vehicle configuration changes;
+  // an unavailable/invalid sample skips correction rather than retrying it
+  // every frame and shifting the profile later when collision data appears.
+  if (!std::isfinite(vehicleX) || !std::isfinite(vehicleY) ||
+      !std::isfinite(vehicleZ)) return true;
+
+  Wr32(base + kOut + 12, invalid);
+  natives::Call(c, base, ground,
+      {Bits(vehicleX), Bits(vehicleY), Bits(vehicleZ + 5.0f),
+       base + kOut + 12});
+  const float groundZ = Float(Rd32(base + kOut + 12));
+  if (!std::isfinite(groundZ)) return true;
+
+  const float vehicleGroundDelta = vehicleZ - groundZ;
+  if (vehicleGroundDelta < -1.0f || vehicleGroundDelta > 2.5f)
+    return true;  // Original DLL skips correction when the vehicle is airborne/invalid.
+
+  for (unsigned i = 0; i < 3; ++i) Wr32(base + kOut + 4 * i, invalid);
+  natives::Call(c, base, offset,
+      {vehicle, Bits(0.0f), Bits(0.0f), Bits(points.front().point.z),
+       base + kOut, base + kOut + 4, base + kOut + 8});
+  const float firstPointWorldZ = Float(Rd32(base + kOut + 8));
+  if (!std::isfinite(firstPointWorldZ)) return true;
+
+  const float correction =
+      neon::InitialGroundCorrection(vehicleZ, groundZ, firstPointWorldZ);
+  if (correction > 0.0f) {
+    for (RuntimeNeonPoint& point : points) {
+      point.point.z += correction;
+    }
+  }
+  return true;
+}
+}  // namespace
+
 // Called only by TrainerFrame with its guest scratch space. Native pointer
 // outputs at kOut are not cleared by natives::Call, even on a failed lookup.
-void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green, int blue) {
+void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
+                      int red, int green, int blue, bool drawLights = true) {
   Wr32(base + kOut, 0);
   Native(c, base, GET_CAR_CHAR_IS_USING, {player, base + kOut});
   const uint32_t vehicle = Rd32(base + kOut);
@@ -499,87 +679,168 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   Native(c, base, GET_CAR_MODEL, {vehicle, base + kOut});
   const uint32_t model = Rd32(base + kOut);
   neonState.Select(vehicle, model);
+  // The PC denylist is used by Liberty City Customs to block kit purchases,
+  // not by NeonScript_Tick to suppress rendering for an already configured model.
   if (!model) return;
 
-  static gaddr point = 0, ground = 0, offset = 0;
+  static gaddr point = 0, ground = 0, offset = 0, dimensions = 0;
+  static uint32_t dimensionsModel = 0;
+  static float dimMinX = std::numeric_limits<float>::quiet_NaN();
+  static float dimMinY = std::numeric_limits<float>::quiet_NaN();
+  static float dimMinZ = std::numeric_limits<float>::quiet_NaN();
+  static float dimMaxX = std::numeric_limits<float>::quiet_NaN();
+  static float dimMaxY = std::numeric_limits<float>::quiet_NaN();
+  static float dimMaxZ = std::numeric_limits<float>::quiet_NaN();
   if (!point) point = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
   if (!ground) ground = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
   if (!offset) offset = natives::Find(c, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS);
+  if (!dimensions) dimensions = natives::Find(c, GET_MODEL_DIMENSIONS);
+  if (dimensionsModel != model) {
+    dimensionsModel = model;
+    gTrainerNeonBoundsModelHash.store(0, std::memory_order_release);
+    dimMinX = dimMinY = dimMinZ = dimMaxX = dimMaxY = dimMaxZ =
+        std::numeric_limits<float>::quiet_NaN();
+  }
 
   const uint32_t invalid = Bits(std::numeric_limits<float>::quiet_NaN());
   static_assert(kOut + 6 * sizeof(float) <= kSize);
   if (!neonState.hasBounds) {
     for (unsigned i = 0; i < 6; ++i) Wr32(base + kOut + 4 * i, invalid);
-    Native(c, base, GET_MODEL_DIMENSIONS, {model, base + kOut, base + kOut + 12});
-    const neon::Layout bounds{
-        Float(Rd32(base + kOut)), Float(Rd32(base + kOut + 4)),
-        Float(Rd32(base + kOut + 8)), Float(Rd32(base + kOut + 12)),
-        Float(Rd32(base + kOut + 16)), Float(Rd32(base + kOut + 20))};
+    if (dimensions) {
+      natives::Call(c, base, dimensions, {model, base + kOut, base + kOut + 12});
+    }
+    dimMinX = Float(Rd32(base + kOut));
+    dimMinY = Float(Rd32(base + kOut + 4));
+    dimMinZ = Float(Rd32(base + kOut + 8));
+    dimMaxX = Float(Rd32(base + kOut + 12));
+    dimMaxY = Float(Rd32(base + kOut + 16));
+    dimMaxZ = Float(Rd32(base + kOut + 20));
+    const neon::Layout bounds{dimMinX, dimMinY, dimMinZ, dimMaxX, dimMaxY, dimMaxZ};
     if (bounds.Valid()) {
       neonState.layout = bounds;
       neonState.hasBounds = true;
       neonState.probes = {};
+      gTrainerNeonBounds[0].store(dimMinX, std::memory_order_relaxed);
+      gTrainerNeonBounds[1].store(dimMinY, std::memory_order_relaxed);
+      gTrainerNeonBounds[2].store(dimMinZ, std::memory_order_relaxed);
+      gTrainerNeonBounds[3].store(dimMaxX, std::memory_order_relaxed);
+      gTrainerNeonBounds[4].store(dimMaxY, std::memory_order_relaxed);
+      gTrainerNeonBounds[5].store(dimMaxZ, std::memory_order_relaxed);
+      gTrainerNeonBoundsModelHash.store(model, std::memory_order_release);
     }
   }
 
+  // Bounds are also cached while neon is disabled so the profile editor
+  // can open with this model's automatic four-zone layout.
+  if (!drawLights) return;
+
   const auto& layout = neonState.layout;
-  unsigned hits = 0, draws = 0;
-  bool collisionRequested = false;
+  if (!gNeonProfileChecked || gNeonProfileModel != model)
+    LoadNeonProfileForModel(model);
+  if (gNeonProfileVehicle != vehicle) {
+    gNeonProfileVehicle = vehicle;
+    gNeonProfileCorrectedVehicle = 0;
+    if (!gNeonProfileBasePoints.empty())
+      gNeonProfilePoints = gNeonProfileBasePoints;
+    std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
+  }
+  // A saved model profile always wins. Otherwise create one four-zone
+  // automatic layout from this model's dimensions and cache it until the
+  // model changes. This replaces the old side/rear-only generic point set.
+  if (gNeonProfilePoints.empty() && !gNeonProfileGenerated &&
+      neonState.hasBounds) {
+    const neon::Bounds bounds{layout.minX, layout.minY, layout.minZ,
+                              layout.maxX, layout.maxY, layout.maxZ};
+    const neon::ModelLayout automatic =
+        neon::GenerateAutomaticLayout(model, bounds);
+    gNeonProfileGenerated = true;
+    if (automatic.Valid()) {
+      for (std::size_t zone = 0; zone < neon::kZoneCount; ++zone) {
+        for (const neon::Point& p : automatic.zones[zone])
+          gNeonProfilePoints.push_back(
+              {p, static_cast<neon::Zone>(zone)});
+      }
+      gNeonProfileProbes.resize(gNeonProfilePoints.size());
+      gNeonProfileBasePoints = gNeonProfilePoints;
+    }
+  }
+  if (!gNeonProfilePoints.empty() && gNeonProfileBasePoints.empty())
+    gNeonProfileBasePoints = gNeonProfilePoints;
+  if (gNeonProfileCorrectedVehicle != vehicle &&
+      !gNeonProfileBasePoints.empty()) {
+    gNeonProfilePoints = gNeonProfileBasePoints;
+    if (ApplyNeonInitialGroundCorrection(c, base, vehicle, ground, offset,
+                                         gNeonProfilePoints)) {
+      gNeonProfileCorrectedVehicle = vehicle;
+      std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
+    }
+  }
+  // PC DLL metadata is loaded per model; absent entries use its defaults.
+  if (!gNeonModelEnabled) return;
+  const int lightRed = gNeonModelSettingsOverride ? gNeonModelRed : red;
+  const int lightGreen = gNeonModelSettingsOverride ? gNeonModelGreen : green;
+  const int lightBlue = gNeonModelSettingsOverride ? gNeonModelBlue : blue;
+  const float lightIntensity = gNeonModelSettingsOverride
+      ? gNeonModelIntensity : 40.0f;
+  const bool hasCustomProfile = !gNeonProfilePoints.empty();
+  unsigned draws = 0;
+  const unsigned pointCount = hasCustomProfile
+      ? static_cast<unsigned>(gNeonProfilePoints.size()) : layout.Count();
   if (point && offset) {
-    for (unsigned i = 0; i < neon::kCount; ++i) {
-      // Transform each local point every frame. Only model bounds are static.
+    for (unsigned i = 0; i < pointCount; ++i) {
+      const RuntimeNeonPoint* custom =
+          hasCustomProfile ? &gNeonProfilePoints[i] : nullptr;
+      const float localX = custom ? custom->point.x : layout.X(i);
+      const float localY = custom ? custom->point.y : layout.Y(i);
+      // The DLL applies the model's separate HeightOffset after the
+      // one-shot ground correction, without rewriting stored point Z values.
+      const float localZ =
+          (custom ? custom->point.z : layout.Z(i)) + gNeonProfileHeightOffset;
+
+      // Match NeonLights.net.dll: apply ground correction once when the
+      // vehicle profile is initialized, then transform and draw every zone
+      // without per-frame ground probes.
       for (unsigned j = 0; j < 3; ++j) Wr32(base + kOut + 4 * j, invalid);
       natives::Call(c, base, offset,
-          {vehicle, Bits(layout.X(i)), Bits(layout.Y(i)), Bits(layout.Z()),
+          {vehicle, Bits(localX), Bits(localY), Bits(localZ),
            base + kOut, base + kOut + 4, base + kOut + 8});
       const float x = Float(Rd32(base + kOut));
       const float y = Float(Rd32(base + kOut + 4));
-      const float modelZ = Float(Rd32(base + kOut + 8));
-      auto& probe = neonState.probes[i];
-      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(modelZ) ||
-          std::fabs(x) > 20000.0f || std::fabs(y) > 20000.0f || std::fabs(modelZ) > 5000.0f) {
-        neonState.invalidMask |= 1u << i;
-        probe = {};
+      const float lightZ = Float(Rd32(base + kOut + 8));
+      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(lightZ) ||
+          std::fabs(x) > 20000.0f || std::fabs(y) > 20000.0f ||
+          std::fabs(lightZ) > 5000.0f) {
+        if (i < 32) neonState.invalidMask |= 1u << i;
         continue;
       }
 
-      bool hit = false;
-      float groundZ = 0.0f;
-      if (ground) {
-        Wr32(base + kOut + 12, invalid);
-        const uint32_t result = natives::Call(c, base, ground,
-            {Bits(x), Bits(y), Bits(modelZ + 4.0f), base + kOut + 12});
-        groundZ = Float(Rd32(base + kOut + 12));
-        hit = (result & 0xFFu) && neon::GroundInRange(modelZ, groundZ);
-      }
-      if (hit) {
-        ++hits;
-      } else {
-        neonState.missMask |= 1u << i;
-        if (!collisionRequested) {
-          Native(c, base, REQUEST_COLLISION_AT_POSN, {Bits(x), Bits(y), Bits(modelZ + 4.0f)});
-          collisionRequested = true;
-        }
-      }
-
-      const float lightZ = probe.Update(modelZ, hit, groundZ);
+      // NeonLights.net.dll defaults: Range=1.4, Intensity=40.
+      // DRAW_LIGHT_WITH_RANGE takes range before intensity.
       natives::Call(c, base, point,
-          {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
-           Bits(2.2f), Bits(50.0f)});
+          {Bits(x), Bits(y), Bits(lightZ), uint32_t(lightRed), uint32_t(lightGreen), uint32_t(lightBlue),
+           Bits(1.4f), Bits(lightIntensity)});
       ++draws;
     }
   }
 
-  // Counts describe the current frame. The masks retain even single-frame
-  // failures since the previous report (bits 8 and 9 are the front pair).
+  // The original DLL has no per-frame ground-miss state in its draw loop.
   if (neonState.frames++ % 300 == 0) {
-    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u "
+    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u "
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
           "missMask=%03X invalidMask=%03X\n",
-          model, point ? "yes" : "no", ground ? "yes" : "no", draws, hits, draws - hits,
-          red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
-          layout.X(0), layout.X(1), layout.Y(0), layout.Y(neon::kCount - 1), layout.Z(),
+          model, point ? "yes" : "no", ground ? "yes" : "no", draws,
+          lightRed, lightGreen, lightBlue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
+          hasCustomProfile ? gNeonProfilePoints.front().point.x : layout.X(0),
+          hasCustomProfile ? gNeonProfilePoints.back().point.x : layout.X(1),
+          hasCustomProfile ? gNeonProfilePoints.front().point.y : layout.Y(0),
+          hasCustomProfile ? gNeonProfilePoints.back().point.y : layout.Y(pointCount ? pointCount - 1 : 0),
+          hasCustomProfile ? gNeonProfilePoints.front().point.z : layout.Z(0),
           neonState.missMask, neonState.invalidMask);
+    WarnF("gtaiv: trainer neon dimensions: model=%08X native=%s rawMin=%.3f,%.3f,%.3f "
+          "rawMax=%.3f,%.3f,%.3f valid=%s\n",
+          model, dimensions ? "yes" : "no",
+          dimMinX, dimMinY, dimMinZ, dimMaxX, dimMaxY, dimMaxZ,
+          neonState.hasBounds ? "yes" : "no");
     neonState.missMask = neonState.invalidMask = 0;
   }
 }
@@ -629,7 +890,8 @@ void TrainerFrame(Ctx& c) {
   static uint32_t savedOutfitTexture[5] = {};
   static int32_t savedOutfitProps[11] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   static bool neonEnabled = false;
-  static int neonRed = 48, neonGreen = 142, neonBlue = 255;
+  // Match NeonLights.net.dll's default Color.FromArgb(255, 0, 100, 255).
+  static int neonRed = 0, neonGreen = 100, neonBlue = 255;
   static unsigned extraMaskRefreshTicks = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
@@ -755,8 +1017,8 @@ void TrainerFrame(Ctx& c) {
       const int legacy = i < 2 ? ::GtaivTrainerLoadSetting(110 + int(i), -1) : -1;
       savedOutfitProps[i] = ::GtaivTrainerLoadSetting(130 + int(i), legacy);
     }
-    neonRed = std::clamp(::GtaivTrainerLoadSetting(120, 48), 0, 255);
-    neonGreen = std::clamp(::GtaivTrainerLoadSetting(121, 142), 0, 255);
+    neonRed = std::clamp(::GtaivTrainerLoadSetting(120, 0), 0, 255);
+    neonGreen = std::clamp(::GtaivTrainerLoadSetting(121, 100), 0, 255);
     neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, 255), 0, 255);
     trainerSettingsLoaded = true;
     applySavedInvincibility = true;
@@ -840,7 +1102,7 @@ void TrainerFrame(Ctx& c) {
 
   if (!playerChar) neonState.Select(0, 0);
   if (playerChar) {
-    if (neonEnabled) DrawTrainerNeon(c, base, playerChar, neonRed, neonGreen, neonBlue);
+    DrawTrainerNeon(c, base, playerChar, neonRed, neonGreen, neonBlue, neonEnabled);
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;
@@ -1108,6 +1370,18 @@ void TrainerFrame(Ctx& c) {
       neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, neonBlue), 0, 255);
       WarnF("gtaiv: trainer: underbody neon colour rgb=%d,%d,%d\n",
             neonRed, neonGreen, neonBlue);
+    } else if (command == 97) {
+      // The UI saved or deleted this model's profile. Reload it on the game
+      // thread before the next neon draw; no UI-thread cache mutation.
+      gNeonProfileChecked = false;
+      gNeonProfileModel = 0;
+      gNeonProfilePoints.clear();
+      gNeonProfileBasePoints.clear();
+      gNeonProfileProbes.clear();
+      gNeonProfileCorrectedVehicle = 0;
+      gNeonProfileVehicle = 0;
+      neonState.Select(0, 0);
+      WarnF("gtaiv: trainer: neon model profile cache invalidated\n");
     } else if (command >= 84 && command <= 92) {
       const unsigned extra = unsigned(command - 83);
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
@@ -1653,12 +1927,16 @@ void f_008A1860(Ctx& c) {
   GtaivPadFeedbackFrame(c);
   GtaivAchievementVehicleFrame(c);
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
-  // The touch controls' layout, a few times a second.
+  // Check CMenuManager each frame (same flag as options.cpp). Only poll
+  // vehicle state at the old rate, or immediately on a menu transition.
   static uint32_t touch_frames = 0;
-  if (++touch_frames % 10 == 0) {
+  static bool last_menu = false, paused = false;
+  const bool menu_active = trainer_player_ready && Rd8(0x010FC63F);
+  if (++touch_frames % 10 == 0 || last_menu != menu_active || paused != menu_active) {
+    last_menu = menu_active;
     const uint32_t eax = c.eax, ebx = c.ebx, esi = c.esi, edi = c.edi, ebp = c.ebp;
-    const uint32_t esp = c.esp;
-    const bool in_game = CallGuest(c, kFindPlayerPed, {}) != 0;
+    const uint32_t ecx = c.ecx, edx = c.edx, esp = c.esp;
+    const bool in_game = trainer_player_ready;
     bool in_vehicle = false, menu = false;
     if (in_game) {
       c.esp -= kSize;
@@ -1670,6 +1948,9 @@ void f_008A1860(Ctx& c) {
       in_vehicle = (Native(c, base, IS_CHAR_IN_ANY_CAR, {Rd32(base + kOut)}) & 0xFF) != 0;
       menu = (Native(c, base, IS_PAUSE_MENU_ACTIVE, {}) & 0xFF) != 0;
     }
+    paused = in_game && menu;
+    c.ecx = ecx;
+    c.edx = edx;
     c.eax = eax;
     c.ebx = ebx;
     c.esi = esi;
@@ -1678,6 +1959,21 @@ void f_008A1860(Ctx& c) {
     c.esp = esp;
     ::GtaivTouchContext(in_game, in_vehicle, menu);
     ::GtaivTrainerOverlayContext(in_game, in_vehicle, menu);
+  }
+  if (::GtaivPauseSync(paused)) {
+    // GET_MOUSE_POSITION returns normalized screen coordinates. Sample on
+    // the guest thread, never from UIKit. Render dimensions follow mode changes.
+    const uint32_t eax=c.eax, ebx=c.ebx, ecx=c.ecx, edx=c.edx;
+    const uint32_t esi=c.esi, edi=c.edi, ebp=c.ebp, esp=c.esp;
+    const uint32_t base=(uint32_t(c.esp)-kSize)&~0xFu;
+    c.esp=base;
+    Wr32(base+kOut, Bits(-1.f));
+    Wr32(base+kOut+4, Bits(-1.f));
+    Native(c,base,0x0ECB2DEE,{base+kOut,base+kOut+4});
+    float x=Float(Rd32(base+kOut)), y=Float(Rd32(base+kOut+4));
+    c.eax=eax; c.ebx=ebx; c.ecx=ecx; c.edx=edx;
+    c.esi=esi; c.edi=edi; c.ebp=ebp; c.esp=esp;
+    ::GtaivPauseSample(x,y,int(Rd32(0x010A7518)),int(Rd32(0x010A751C)));
   }
 #endif
   const Scene& s = Config();

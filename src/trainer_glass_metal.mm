@@ -342,8 +342,8 @@ static void ReleaseCaptureToken(void* token) {
 
   CAMetalLayer* metalLayer = (CAMetalLayer*)self.layer;
   CGFloat scale = metalLayer.contentsScale ?: UIScreen.mainScreen.scale;
-  metalLayer.drawableSize = CGSizeMake(CGRectGetWidth(self.bounds) * scale,
-                                       CGRectGetHeight(self.bounds) * scale);
+  CGSize targetSize=CGSizeMake(CGRectGetWidth(self.bounds)*scale,CGRectGetHeight(self.bounds)*scale);
+  if (!CGSizeEqualToSize(metalLayer.drawableSize,targetSize)) metalLayer.drawableSize=targetSize;
   id<CAMetalDrawable> drawable = [metalLayer nextDrawable];
   if (!drawable) {
     ReleaseCaptureToken(releaseToken);
@@ -412,6 +412,22 @@ static void ReleaseCaptureToken(void* token) {
   [encoder setFragmentTexture:_sourceTexture atIndex:0];
   [encoder setFragmentSamplerState:_sampler atIndex:0];
   [encoder setFragmentBytes:&uniforms length:sizeof(uniforms) atIndex:0];
+  // With the panel closed the rest of the transparent layer was already
+  // cleared. Match shapeRect's second spring expansion, plus AA coverage.
+  if (uniforms.count == 1) {
+    const auto& r=uniforms.rects[0];
+    const double growth=std::max(1.0,double(uniforms.press[1]));
+    const double cx=(r[0]+r[2]*.5)*scale, cy=(r[1]+r[3]*.5)*scale;
+    const double rx=(r[2]*growth*.5+2)*scale, ry=(r[3]*growth*.5+2)*scale;
+    NSUInteger x0=NSUInteger(std::max(0.,std::floor(cx-rx)));
+    NSUInteger y0=NSUInteger(std::max(0.,std::floor(cy-ry)));
+    NSUInteger x1=std::min(drawable.texture.width,NSUInteger(std::ceil(cx+rx)));
+    NSUInteger y1=std::min(drawable.texture.height,NSUInteger(std::ceil(cy+ry)));
+    if (x1>x0 && y1>y0) {
+      MTLScissorRect area={x0,y0,x1-x0,y1-y0};
+      [encoder setScissorRect:area];
+    }
+  }
   [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
   [encoder endEncoding];
 

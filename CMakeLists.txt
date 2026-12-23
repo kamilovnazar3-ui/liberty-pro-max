@@ -99,6 +99,17 @@ if(TARGET gtaiv_lifted)
       target_sources(gtaiv PRIVATE src/launcher_tvos.mm)
       set_source_files_properties(src/launcher_tvos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     else()
+      # Build just the ZIP64 reader against the SDK's libz. No extra dylibs.
+      include(FetchContent)
+      FetchContent_Declare(liberty_zip
+        GIT_REPOSITORY https://github.com/madler/zlib.git
+        GIT_TAG da607da739fa6047df13e66a2af6b8bec7c2a498
+        SOURCE_SUBDIR no_cmake_subproject)
+      FetchContent_MakeAvailable(liberty_zip)
+      set(mz "${liberty_zip_SOURCE_DIR}/contrib/minizip")
+      target_sources(gtaiv PRIVATE "${mz}/ioapi.c" "${mz}/unzip.c")
+      set_source_files_properties("${mz}/unzip.c" PROPERTIES COMPILE_DEFINITIONS NOUNCRYPT)
+      target_include_directories(gtaiv PRIVATE "${mz}")
       target_sources(gtaiv PRIVATE src/launcher_ios.mm src/mod_manager_ios.mm)
       set_source_files_properties(src/launcher_ios.mm src/mod_manager_ios.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     endif()
@@ -278,6 +289,15 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_trainer_neon_test tests/trainer_neon_test.cpp)
   target_include_directories(gtaiv_trainer_neon_test PRIVATE src)
   add_test(NAME trainer_neon COMMAND gtaiv_trainer_neon_test)
+  add_executable(gtaiv_trainer_neon_profiles_test tests/trainer_neon_profiles_test.cpp)
+  target_include_directories(gtaiv_trainer_neon_profiles_test PRIVATE src)
+  add_test(NAME trainer_neon_profiles COMMAND gtaiv_trainer_neon_profiles_test)
+  add_executable(gtaiv_trainer_neon_denylist_test tests/trainer_neon_denylist_test.cpp)
+  target_include_directories(gtaiv_trainer_neon_denylist_test PRIVATE src)
+  add_test(NAME trainer_neon_denylist COMMAND gtaiv_trainer_neon_denylist_test)
+  add_executable(gtaiv_trainer_neon_vehicle_catalog_test tests/trainer_neon_vehicle_catalog_test.cpp)
+  target_include_directories(gtaiv_trainer_neon_vehicle_catalog_test PRIVATE src)
+  add_test(NAME trainer_neon_vehicle_catalog COMMAND gtaiv_trainer_neon_vehicle_catalog_test)
   # What the game culls while shadows are ray traced (src/rt_anticull.h): the
   # near rule of the sphere test.
   add_executable(gtaiv_rt_anticull_test tests/rt_anticull_test.cpp)

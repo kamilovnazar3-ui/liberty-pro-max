@@ -10,6 +10,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstring>
+#include <cstdlib>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -23,6 +25,10 @@
 #include "trainer_vehicles.h"
 #include "trainer_vehicle_extra_labels.h"
 #include "trainer_glass_metal.h"
+#include "trainer_neon_profiles.h"
+#include "trainer_neon_denylist.h"
+#include "trainer_neon_vehicle_catalog.h"
+#include "trainer_neon_storage.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
 extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask();
@@ -31,6 +37,8 @@ extern "C" int GtaivTrainerCurrentVehicleBrakeLevel();
 extern "C" int GtaivTrainerCurrentVehicleSuspensionLevel();
 extern "C" int GtaivTrainerCurrentVehicleTractionLevel();
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash();
+extern "C" bool GtaivTrainerCurrentVehicleNeonBounds(uint32_t modelHash,
+                                                        float bounds[6]);
 
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
   if (@available(iOS 26.0, *)) {
@@ -231,6 +239,190 @@ extern "C" void GtaivTrainerSaveSetting(int key, int value) {
   [defaults setInteger:value forKey:name];
 }
 
+
+#include "trainer_neon_storage.h"
+
+// Profiles are stored by GTA model hash, with each zone kept as an independent
+// array of XYZ triples. The game thread only copies bounded POD data across
+// this bridge; Foundation objects never escape this Objective-C++ file.
+extern "C" bool GtaivTrainerNeonProfileCounts(uint32_t modelHash,
+                                               size_t counts[4]) {
+  if (!modelHash || !counts) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"];
+  NSString* modelKey = [NSString stringWithFormat:@"%08X", modelHash];
+  NSDictionary* model = [root[modelKey] isKindOfClass:NSDictionary.class] ? root[modelKey] : nil;
+  if (!model) return false;
+  static NSString* const zoneKeys[] = {@"front", @"left", @"right", @"rear"};
+  size_t total = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    id raw = model[zoneKeys[z]];
+    if (![raw isKindOfClass:NSArray.class]) return false;
+    NSArray* points = (NSArray*)raw;
+    if (points.count > recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      return false;
+    counts[z] = points.count;
+    total += counts[z];
+  }
+  return total != 0;
+}
+
+extern "C" bool GtaivTrainerLoadNeonProfile(uint32_t modelHash, float* xyz,
+                                              size_t capacity,
+                                              const size_t counts[4]) {
+  if (!modelHash || !xyz || !counts) return false;
+  size_t total = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    if (counts[z] > recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      return false;
+    total += counts[z];
+  }
+  if (!total || total > capacity) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"];
+  NSString* modelKey = [NSString stringWithFormat:@"%08X", modelHash];
+  NSDictionary* model = [root[modelKey] isKindOfClass:NSDictionary.class] ? root[modelKey] : nil;
+  if (!model) return false;
+  static NSString* const zoneKeys[] = {@"front", @"left", @"right", @"rear"};
+  size_t cursor = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    id raw = model[zoneKeys[z]];
+    if (![raw isKindOfClass:NSArray.class] || [(NSArray*)raw count] != counts[z])
+      return false;
+    for (id value in (NSArray*)raw) {
+      if (![value isKindOfClass:NSArray.class] || [(NSArray*)value count] != 3)
+        return false;
+      for (NSUInteger axis = 0; axis < 3; ++axis) {
+        id component = value[axis];
+        if (![component isKindOfClass:NSNumber.class]) return false;
+        const float v = [component floatValue];
+        if (!std::isfinite(v)) return false;
+        xyz[cursor++] = v;
+      }
+    }
+  }
+  return true;
+}
+
+extern "C" bool GtaivTrainerSaveNeonProfile(uint32_t modelHash,
+                                              const float* xyz,
+                                              const size_t counts[4]) {
+  if (!modelHash || !xyz || !counts) return false;
+  size_t total = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    if (counts[z] > recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      return false;
+    total += counts[z];
+  }
+  if (!total) return false;
+  NSMutableDictionary* model = [NSMutableDictionary dictionary];
+  static NSString* const zoneKeys[] = {@"front", @"left", @"right", @"rear"};
+  size_t cursor = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    NSMutableArray* points = [NSMutableArray arrayWithCapacity:counts[z]];
+    for (size_t i = 0; i < counts[z]; ++i) {
+      const float x = xyz[cursor++], y = xyz[cursor++], zc = xyz[cursor++];
+      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(zc))
+        return false;
+      [points addObject:@[@(x), @(y), @(zc)]];
+    }
+    model[zoneKeys[z]] = points;
+  }
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root = [[defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"] mutableCopy];
+  if (!root) root = [NSMutableDictionary dictionary];
+  root[[NSString stringWithFormat:@"%08X", modelHash]] = model;
+  [defaults setObject:root forKey:@"GtaivTrainerNeonProfilesV1"];
+  return true;
+}
+
+extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t modelHash) {
+  if (!modelHash) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root = [[defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"] mutableCopy];
+  NSString* key = [NSString stringWithFormat:@"%08X", modelHash];
+  if (!root || !root[key]) return false;
+  [root removeObjectForKey:key];
+  [defaults setObject:root forKey:@"GtaivTrainerNeonProfilesV1"];
+  return true;
+}
+
+extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t modelHash) {
+  if (!modelHash) return 0.0f;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonHeightOffsetsV1"];
+  id raw = root[[NSString stringWithFormat:@"%08X", modelHash]];
+  if (![raw isKindOfClass:NSNumber.class]) return 0.0f;
+  const float value = [(NSNumber*)raw floatValue];
+  if (!std::isfinite(value)) return 0.0f;
+  return std::clamp(value, -0.5f, 0.5f);
+}
+
+extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t modelHash,
+                                                   float offset) {
+  if (!modelHash || !std::isfinite(offset)) return false;
+  const float value = std::clamp(offset, -0.5f, 0.5f);
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root =
+      [[defaults dictionaryForKey:@"GtaivTrainerNeonHeightOffsetsV1"] mutableCopy];
+  if (!root) root = [NSMutableDictionary dictionary];
+  root[[NSString stringWithFormat:@"%08X", modelHash]] = @(value);
+  [defaults setObject:root forKey:@"GtaivTrainerNeonHeightOffsetsV1"];
+  return true;
+}
+
+extern "C" bool GtaivTrainerLoadNeonModelSettings(uint32_t modelHash,
+    int* enabled, float* intensity, int* red, int* green, int* blue) {
+  if (!modelHash) return false;
+  if (enabled) *enabled = 1;
+  if (intensity) *intensity = 40.0f;
+  if (red) *red = 0;
+  if (green) *green = 100;
+  if (blue) *blue = 255;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonModelSettingsV1"];
+  id raw = root[[NSString stringWithFormat:@"%08X", modelHash]];
+  if (![raw isKindOfClass:NSDictionary.class]) return false;
+  NSDictionary* value = (NSDictionary*)raw;
+  NSNumber* e = value[@"enabled"];
+  NSNumber* i = value[@"intensity"];
+  NSNumber* r = value[@"red"];
+  NSNumber* g = value[@"green"];
+  NSNumber* b = value[@"blue"];
+  if (![e isKindOfClass:NSNumber.class] ||
+      ![i isKindOfClass:NSNumber.class] ||
+      ![r isKindOfClass:NSNumber.class] ||
+      ![g isKindOfClass:NSNumber.class] ||
+      ![b isKindOfClass:NSNumber.class]) return false;
+  const float iv = i.floatValue;
+  if (!std::isfinite(iv) || iv < 0.0f || iv > 255.0f) return false;
+  if (enabled) *enabled = e.boolValue ? 1 : 0;
+  if (intensity) *intensity = iv;
+  if (red) *red = std::clamp(r.intValue, 0, 255);
+  if (green) *green = std::clamp(g.intValue, 0, 255);
+  if (blue) *blue = std::clamp(b.intValue, 0, 255);
+  return true;
+}
+
+extern "C" bool GtaivTrainerSaveNeonModelSettings(uint32_t modelHash,
+    int enabled, float intensity, int red, int green, int blue) {
+  if (!modelHash || !std::isfinite(intensity) ||
+      intensity < 0.0f || intensity > 255.0f) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root =
+      [[defaults dictionaryForKey:@"GtaivTrainerNeonModelSettingsV1"] mutableCopy];
+  if (!root) root = [NSMutableDictionary dictionary];
+  root[[NSString stringWithFormat:@"%08X", modelHash]] = @{
+    @"enabled": @(enabled != 0),
+    @"intensity": @(intensity),
+    @"red": @(std::clamp(red, 0, 255)),
+    @"green": @(std::clamp(green, 0, 255)),
+    @"blue": @(std::clamp(blue, 0, 255))
+  };
+  [defaults setObject:root forKey:@"GtaivTrainerNeonModelSettingsV1"];
+  return true;
+}
+
 extern "C" int GtaivTrainerTakeCommand() {
   const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
   if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
@@ -310,6 +502,93 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   [self dismissViewControllerAnimated:YES completion:nil];
 }
 @end
+// Cache a small set of decoded cards. Prefer actual photos from enabled
+// replacement packs, in the same folder order as the game loader.
+static UIImage* VehicleCardImage(NSString* key, NSString* path, NSString** pack) {
+  static NSDictionary* models;
+  static NSDictionary* enabled;
+  static NSCache<NSString*,UIImage*>* images;
+  static NSMutableSet* stockCards;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    stockCards=[NSMutableSet new];
+    images=[NSCache new]; images.countLimit=12;
+    NSMutableDictionary* source=[NSMutableDictionary dictionary];
+    NSString* file=[NSBundle.mainBundle pathForResource:@"manifest" ofType:@"json" inDirectory:@"VehicleImages"];
+    NSData* bytes=file ? [NSData dataWithContentsOfFile:file] : nil;
+    if(bytes) for(NSDictionary* row in [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil])
+      source[row[@"model_hash"]]=[[row[@"source_model"] stringByDeletingPathExtension] lowercaseString];
+    models=source;
+    NSMutableDictionary* packs=[NSMutableDictionary dictionary];
+    NSString* root=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/gtaiv/drive_c/mods"];
+    NSArray* dirs=[NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil];
+    if([NSUserDefaults.standardUserDefaults boolForKey:@"Mods"])
+    for(NSString* dir in [dirs sortedArrayUsingComparator:^NSComparisonResult(id lhs, id rhs) {
+      int order=std::strcmp([lhs UTF8String],[rhs UTF8String]);
+      return order<0 ? NSOrderedAscending : order>0 ? NSOrderedDescending : NSOrderedSame;
+    }]) {
+      if([dir hasPrefix:@"."]) continue;
+      NSString* folder=[root stringByAppendingPathComponent:dir];
+      NSString* names=[NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:@".vehicles"] encoding:NSUTF8StringEncoding error:nil];
+      for(NSString* idName in [names componentsSeparatedByString:@"\n"])
+        if(idName.length) packs[idName]=folder;
+    }
+    enabled=packs;
+  });
+  NSString* model=models[key];
+  NSString* folder=model ? enabled[model] : nil;
+  *pack=folder.lastPathComponent;
+  if(folder && ![NSFileManager.defaultManager fileExistsAtPath:[[folder stringByAppendingPathComponent:@".photos"] stringByAppendingPathComponent:model]])
+    *pack=[*pack stringByAppendingString:@" · стандартное превью"];
+  UIImage* cached=[images objectForKey:key];
+  if(cached) {
+    if(folder && [stockCards containsObject:key]) *pack=[*pack stringByAppendingString:@" · стандартное превью"];
+    return cached;
+  }
+  UIImage* result=nil;
+  if(folder) {
+    NSString* photo=[[folder stringByAppendingPathComponent:@".photos"] stringByAppendingPathComponent:model];
+    UIImage* raw=[UIImage imageWithContentsOfFile:photo];
+    if(raw) result=[raw imageByPreparingThumbnailOfSize:CGSizeMake(720,440)];
+  }
+  if(!result && path) {
+    [stockCards addObject:key];
+    UIImage* base=[UIImage imageWithContentsOfFile:path];
+    if(!base) return nil;
+    // Keep windows, tyres, lights and alpha. Colour only neutral body highlights.
+    size_t w=CGImageGetWidth(base.CGImage),h=CGImageGetHeight(base.CGImage);
+    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx=CGBitmapContextCreate(nullptr,w,h,8,w*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if(!ctx) return base;
+    CGContextDrawImage(ctx,CGRectMake(0,0,w,h),base.CGImage);
+    auto* pixels=static_cast<uint8_t*>(CGBitmapContextGetData(ctx));
+    static constexpr int paints[][3]={{250,96,23},{181,34,32},{47,128,201},{208,156,62},{42,141,111},{137,109,184}};
+    const auto& paint=paints[std::strtoul(key.UTF8String,nullptr,16)%6];
+    for(size_t i=0;i<w*h;++i) {
+      auto* rgb=pixels+i*4;
+      int lo=std::min({rgb[0],rgb[1],rgb[2]}), hi=std::max({rgb[0],rgb[1],rgb[2]});
+      if(hi-lo>16 || lo<75 || rgb[3]<240) continue;
+      int weight=std::min({180,(lo-75)*4,(255-hi)*4});
+      for(int j=0;j<3;++j) rgb[j]=uint8_t(rgb[j]*(65536-weight*(255-paint[j]))/65536);
+    }
+    CGImageRef frame=CGBitmapContextCreateImage(ctx);
+    if(frame) { result=[UIImage imageWithCGImage:frame]; CGImageRelease(frame); }
+    CGContextRelease(ctx);
+    if(!result) result=base;
+
+  }
+  if(result) [images setObject:result forKey:key];
+  return result;
+}
+
+@interface LibertyTrainerScroll : UIScrollView
+@end
+@implementation LibertyTrainerScroll
+- (BOOL)touchesShouldCancelInContentView:(UIView*)view {
+  return [view isKindOfClass:UIControl.class] || [super touchesShouldCancelInContentView:view];
+}
+@end
 
 @interface GtaivGlassSwitch : UIControl
 @property(nonatomic, getter=isOn) BOOL on;
@@ -371,15 +650,15 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _thumb.layer.borderWidth=0.7;
   _thumb.layer.borderColor=[UIColor colorWithWhite:1 alpha:0.76].CGColor;
   _thumbGlass.effect=TrainerLiquidGlassEffect(
-      self.isOn ? [UIColor colorWithRed:0.20 green:0.58 blue:1 alpha:0.88]
+      self.isOn ? [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.88]
                 : [UIColor colorWithWhite:0.80 alpha:0.56], YES);
 }
 - (void)setOn:(BOOL)on { [self setOn:on animated:NO]; }
 - (void)setOn:(BOOL)on animated:(BOOL)animated {
   _on=on;
-  _track.backgroundColor=on ? [UIColor colorWithRed:0.03 green:0.42 blue:0.95 alpha:0.72] : [UIColor colorWithWhite:1 alpha:0.10];
-  _track.layer.borderColor=on ? [UIColor colorWithRed:0.30 green:0.72 blue:1 alpha:0.95].CGColor : [UIColor colorWithWhite:1 alpha:0.34].CGColor;
-  _track.layer.shadowColor=[UIColor colorWithRed:0.12 green:0.55 blue:1 alpha:1].CGColor;
+  _track.backgroundColor=on ? [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.72] : [UIColor colorWithWhite:1 alpha:0.10];
+  _track.layer.borderColor=on ? [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.95].CGColor : [UIColor colorWithWhite:1 alpha:0.34].CGColor;
+  _track.layer.shadowColor=[UIColor colorWithRed:1 green:.31 blue:.055 alpha:1].CGColor;
   _track.layer.shadowOpacity=on ? 0.75 : 0.0;
   _track.layer.shadowRadius=on ? 9 : 0;
   _track.layer.shadowOffset=CGSizeZero;
@@ -399,6 +678,20 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 - (void)updateVehicleCard;
 - (void)previousVehicleCard;
 - (void)nextVehicleCard;
+- (void)showNeonProfileEditor;
+- (void)showNeonHeightOffsetEditorForModel:(uint32_t)modelHash;
+- (void)showNeonModelSettingsEditorForModel:(uint32_t)modelHash;
+- (void)showNeonProfileZone:(NSUInteger)zone modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
+- (void)showNeonPointEditor:(NSUInteger)index zone:(NSUInteger)zone
+                  modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
+- (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones;
+- (UIViewController*)trainerPresenter;
+- (void)setPCTrainerEditing:(BOOL)editing;
+- (int)selectPCTrainerElementAt:(CGPoint)point center:(CGPoint*)center;
+- (void)movePCTrainerElement:(int)selection center:(CGPoint)center;
+- (void)savePCTrainerElement:(int)selection;
+- (BOOL)resizePCTrainerElement:(int)selection increase:(BOOL)increase;
+- (BOOL)changePCTrainerElementOpacity:(int)selection increase:(BOOL)increase;
 @end
 
 @implementation GtaivTouchView {
@@ -445,6 +738,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   BOOL _trainerMoved;
   UIView* _trainerPanel;
   UIVisualEffectView* _trainerGlass;
+  CGFloat _trainerButtonBaseAlpha, _trainerPanelBaseAlpha, _trainerPanelScale, _trainerButtonSide;
+  BOOL _trainerPanelWasHidden, _pcTrainerEditing;
+  UIView* _wardrobe;
+  UIScrollView* _wardrobeList;
   UIGlassContainerEffect* _trainerGlassContainer;
   UIVisualEffectView* _trainerMiddleGlass;
   NSUInteger _trainerButtonPulseGeneration;
@@ -552,13 +849,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlow = [UIView new];
     _trainerButtonGlow.userInteractionEnabled = NO;
     _trainerButtonGlow.backgroundColor =
-        [UIColor colorWithRed:0.10 green:0.48 blue:1.0 alpha:0.22];
-    _trainerButtonGlow.layer.cornerRadius = 16;
+        [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.22];
+    _trainerButtonGlow.layer.cornerRadius = 26;
     _trainerButtonGlow.layer.borderWidth = 1.2;
     _trainerButtonGlow.layer.borderColor =
-        [UIColor colorWithRed:0.28 green:0.66 blue:1 alpha:0.0].CGColor;
+        [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.0].CGColor;
     _trainerButtonGlow.layer.shadowColor =
-        [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
+        [UIColor colorWithRed:1 green:.31 blue:.055 alpha:1].CGColor;
     _trainerButtonGlow.layer.shadowOpacity = 0.0;
     _trainerButtonGlow.layer.shadowRadius = 22;
     _trainerButtonGlow.layer.shadowOffset = CGSizeZero;
@@ -568,28 +865,34 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerButton setTitle:@"IV" forState:UIControlStateNormal];
     _trainerButton.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightHeavy];
     _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
-    [_trainerButton setTitleColor:[UIColor colorWithRed:0.88 green:0.96 blue:1 alpha:1] forState:UIControlStateNormal];
-    _trainerButton.backgroundColor = UIColor.clearColor;
-    _trainerButton.layer.cornerRadius = 13;
+    [_trainerButton setTitleColor:[UIColor colorWithRed:1 green:.88 blue:.71 alpha:1] forState:UIControlStateNormal];
+    _trainerButton.backgroundColor = [UIColor colorWithRed:.055 green:.022 blue:.012 alpha:.57];
+    _trainerButton.layer.cornerRadius = 26;
     _trainerButton.layer.borderWidth = 1.0;
-    _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.62].CGColor;
-    _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
+    _trainerButton.layer.borderColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.62].CGColor;
+    _trainerButton.layer.shadowColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:1].CGColor;
     _trainerButton.layer.shadowOpacity = 0.20;
     _trainerButton.layer.shadowRadius = 11;
     _trainerButton.layer.shadowOffset = CGSizeZero;
     _trainerButtonGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.17], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17], YES)];
     _trainerButtonGlass.frame = _trainerButton.bounds;
     _trainerButtonGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerButtonGlass.userInteractionEnabled = NO;
-    _trainerButtonGlass.layer.cornerRadius = 13;
+    _trainerButtonGlass.layer.cornerRadius = 26;
     _trainerButtonGlass.layer.borderWidth = 0.8;
     _trainerButtonGlass.layer.borderColor =
         [UIColor colorWithWhite:1 alpha:0.48].CGColor;
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
     _trainerButtonGlass.hidden = YES;  // replaced by the live Metal refraction pass
-    _trainerButton.alpha = 0.94;
+    NSUserDefaults* trainerDefaults=[NSUserDefaults standardUserDefaults];
+    _trainerButtonBaseAlpha=[trainerDefaults objectForKey:@"GtaivTrainerButtonOpacity"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerButtonOpacity"],.08,1):.94;
+    _trainerPanelBaseAlpha=[trainerDefaults objectForKey:@"GtaivTrainerPanelOpacity"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerPanelOpacity"],.08,1):1;
+    _trainerPanelScale=[trainerDefaults objectForKey:@"GtaivTrainerPanelScale"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerPanelScale"],.62,1.25):1;
+    _trainerButtonSide=[trainerDefaults objectForKey:@"GtaivTrainerButtonSize"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerButtonSize"],36,100):52;
+    _pcTrainerEditing=NO;
+    _trainerButton.alpha=_trainerButtonBaseAlpha;
     [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(pressTrainerButtonGlass) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
@@ -598,7 +901,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     UILongPressGestureRecognizer* trainerHold = [[UILongPressGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleTrainerLongPress:)];
     trainerHold.minimumPressDuration = 0.38;
-    trainerHold.cancelsTouchesInView = NO;
+    trainerHold.cancelsTouchesInView = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stopTrainerInteraction:) name:UIApplicationWillResignActiveNotification object:nil];
     [_trainerButton addGestureRecognizer:trainerHold];
     [self addSubview:_trainerButton];
     [self fadeTrainerButton];
@@ -627,9 +931,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerPanel sendSubviewToBack:_trainerGlass];
     _trainerPanel.layer.cornerRadius = 20;
     _trainerPanel.layer.borderWidth = 1.0;
-    _trainerPanel.layer.borderColor = [UIColor colorWithRed:0.30 green:0.66 blue:1 alpha:0.30].CGColor;
+    _trainerPanel.layer.borderColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.30].CGColor;
     _trainerPanel.layer.shadowColor = UIColor.blackColor.CGColor;
     _trainerPanel.layer.shadowOpacity = 0.42;
+    _trainerPanel.alpha=_trainerPanelBaseAlpha;
     _trainerPanel.layer.shadowRadius = 20;
     _trainerPanel.layer.shadowOffset = CGSizeMake(0, 8);
     _trainerPanel.clipsToBounds = YES;
@@ -639,7 +944,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerGlass.hidden = YES;  // panel glass is rendered from the current GTA IV frame
 
     _trainerTitleLabel = [UILabel new];
-    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER • ULTIMATE EDITION";
+    _trainerTitleLabel.text = @"LIBERTY   /   PRO MAX     •     TRAINER";
     _trainerTitleLabel.textColor = [UIColor colorWithRed:0.82 green:0.70 blue:0.48 alpha:1.0];
     _trainerTitleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
     _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
@@ -801,7 +1106,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
       button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
       button.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 10);
-      [button setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1.0]
+      [button setTitleColor:[UIColor colorWithRed:1 green:.88 blue:.71 alpha:1.0]
                    forState:UIControlStateNormal];
       button.backgroundColor = [UIColor colorWithRed:0.105 green:0.12 blue:0.14 alpha:0.18];
       button.layer.cornerRadius = 9;
@@ -819,10 +1124,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerHeader.userInteractionEnabled = NO;
     _trainerHeader.layer.cornerRadius = 13;
     _trainerHeader.layer.borderWidth = 0.8;
-    _trainerHeader.layer.borderColor = [UIColor colorWithRed:0.42 green:0.72 blue:1 alpha:0.34].CGColor;
+    _trainerHeader.layer.borderColor = [UIColor colorWithRed:1 green:.59 blue:.055 alpha:0.34].CGColor;
     _trainerHeader.clipsToBounds = YES;
     _trainerHeaderGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.12 green:0.38 blue:0.74 alpha:0.17], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17], YES)];
     _trainerHeaderGlass.frame = _trainerHeader.bounds;
     _trainerHeaderGlass.layer.cornerRadius = 13;
     _trainerHeaderGlass.layer.borderWidth = 0.8;
@@ -833,8 +1138,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerGlass.contentView addSubview:_trainerHeaderGlass];
     [_trainerTitleLabel removeFromSuperview];
     [_trainerStatusLabel removeFromSuperview];
-    _trainerTitleLabel.text = @"LIBERTY PRO TRAINER • ULTIMATE EDITION";
-    _trainerTitleLabel.textColor = [UIColor colorWithRed:0.92 green:0.97 blue:1 alpha:1];
+    _trainerTitleLabel.text = @"LIBERTY   /   PRO MAX     •     TRAINER";
+    _trainerTitleLabel.textColor = [UIColor colorWithRed:1 green:.88 blue:.71 alpha:1];
     _trainerTitleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightHeavy];
     _trainerTitleLabel.textAlignment = NSTextAlignmentLeft;
     _trainerTitleLabel.backgroundColor = UIColor.clearColor;
@@ -849,11 +1154,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerStatusLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerHeader addSubview:_trainerTitleLabel];
     [_trainerPanel addSubview:_trainerHeader];
-    _trainerCategoryScroll = [UIScrollView new];
+    _trainerCategoryScroll = [LibertyTrainerScroll new];
+    _trainerCategoryScroll.delaysContentTouches=NO;
     _trainerCategoryScroll.showsVerticalScrollIndicator = NO;
-    _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
+    _trainerCategoryScroll.backgroundColor = [UIColor colorWithRed:.045 green:.022 blue:.012 alpha:.72];
     _trainerSidebarGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.20 green:0.48 blue:0.82 alpha:0.17], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17], YES)];
     _trainerSidebarGlass.frame = _trainerCategoryScroll.bounds;
     _trainerSidebarGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerSidebarGlass.userInteractionEnabled = NO;
@@ -864,7 +1170,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerSidebarGlass.clipsToBounds = YES;
     [_trainerGlass.contentView addSubview:_trainerSidebarGlass];
     _trainerSelectionGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.17], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17], YES)];
     _trainerSelectionGlass.userInteractionEnabled = NO;
     _trainerSelectionGlass.layer.cornerRadius = 10;
     _trainerSelectionGlass.layer.borderWidth = 0.8;
@@ -892,7 +1198,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         @[@"Отключить трафик и пешеходов",@27],@[@"Замедление / ускорение времени",@28],@[@"Сохранить позицию",@29],@[@"Вернуться к позиции",@30],
         @[@"Устранить ближайшего пешехода",@31],@[@"Заморозить / разморозить пешехода",@32],@[@"Суперпрыжок",@35],@[@"Изменить уровень розыска",@36],
         @[@"Скрыть / показать HUD и радар",@42],@[@"Атака ближайших противников",@44],@[@"Хаос на дорогах",@45]],
-      @[@[@"Следующая верхняя одежда",@50],@[@"Следующие брюки",@51],@[@"Следующая обувь",@52],@[@"Следующая куртка",@53],
+      @[@[@"Примерочная · на персонаже",@-3],@[@"Следующая верхняя одежда",@50],@[@"Следующие брюки",@51],@[@"Следующая обувь",@52],@[@"Следующая куртка",@53],
         @[@"Следующая причёска",@54],@[@"Следующий головной убор",@55],@[@"Следующие очки",@56],
         @[@"Следующие серьги",@72],@[@"Аксессуар для лица",@73],@[@"Аксессуар левой руки",@74],
         @[@"Аксессуар правой руки",@75],@[@"Аксессуар левого запястья",@76],@[@"Аксессуар правого запястья",@77],
@@ -904,6 +1210,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         @[@"Следующая ливрея (если есть)",@69],
         @[@"Следующий уровень производительности",@70],@[@"Заводские характеристики",@71],
         @[@"Неоновая подсветка под автомобилем",@82],@[@"Выбрать цвет неона…",@83],
+        @[@"Редактор раскладки неона · по модели",@97],
         @[@"Двигатель · уровень 0/3",@93],@[@"Тормоза · уровень 0/3",@94],
         @[@"Подвеска · уровень 0/3",@95],@[@"Тяга шин · уровень 0/3",@96],
         @[@"Переключить Extra 1 (если есть)",@84],@[@"Переключить Extra 2 (если есть)",@85],
@@ -926,13 +1233,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       [tab addTarget:self action:@selector(selectTrainerCategory:) forControlEvents:UIControlEventTouchUpInside];
       [_trainerCategoryScroll addSubview:tab];
       [_trainerCategoryButtons addObject:tab];
-      UIScrollView* page = [UIScrollView new];
+      UIScrollView* page = [LibertyTrainerScroll new];
+      page.delaysContentTouches=NO;
       page.showsVerticalScrollIndicator = YES;
       page.alwaysBounceVertical = YES;
-      page.backgroundColor = UIColor.clearColor;
+      page.backgroundColor = [UIColor colorWithRed:.04 green:.022 blue:.012 alpha:.68];
       if (c == 0) {
         _trainerMiddleGlass = [[UIVisualEffectView alloc] initWithEffect:
-            TrainerLiquidGlassEffect([UIColor colorWithRed:0.18 green:0.34 blue:0.56 alpha:0.17], YES)];
+            TrainerLiquidGlassEffect([UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17], YES)];
         _trainerMiddleGlass.userInteractionEnabled = NO;
         _trainerMiddleGlass.layer.cornerRadius = 18;
         _trainerMiddleGlass.layer.borderWidth = 0.8;
@@ -952,7 +1260,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           _trainerTuningPartsHeading.tag = 8401;
           _trainerTuningPartsHeading.text = @"ДЕТАЛИ КУЗОВА И ОБВЕСЫ";
           _trainerTuningPartsHeading.textColor =
-              [UIColor colorWithRed:0.62 green:0.83 blue:1 alpha:1];
+              [UIColor colorWithRed:1 green:.59 blue:.055 alpha:1];
           _trainerTuningPartsHeading.font =
               [UIFont systemFontOfSize:10 weight:UIFontWeightHeavy];
           _trainerTuningPartsHeading.numberOfLines = 1;
@@ -981,7 +1289,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           row.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
           UILabel* label = [UILabel new];
           label.text = title;
-          label.textColor = [UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1];
+          label.textColor = [UIColor colorWithRed:1 green:.88 blue:.71 alpha:1];
           label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
           label.adjustsFontSizeToFitWidth = YES;
           label.minimumScaleFactor = 0.78;
@@ -1015,7 +1323,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           row.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.24].CGColor;
           UILabel* label = [UILabel new];
           label.text = title;
-          label.textColor = [UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1];
+          label.textColor = [UIColor colorWithRed:1 green:.88 blue:.71 alpha:1];
           label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
           label.adjustsFontSizeToFitWidth = YES;
           label.minimumScaleFactor = 0.78;
@@ -1043,7 +1351,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
           action.titleLabel.minimumScaleFactor = 0.82;
           action.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
           action.contentEdgeInsets = UIEdgeInsetsMake(0, 14, 0, 8);
-          [action setTitleColor:[UIColor colorWithRed:0.91 green:0.92 blue:0.94 alpha:1] forState:UIControlStateNormal];
+          [action setTitleColor:[UIColor colorWithRed:1 green:.88 blue:.71 alpha:1] forState:UIControlStateNormal];
           action.backgroundColor = [UIColor colorWithWhite:1 alpha:0.035];
           action.layer.cornerRadius = 12;
           action.layer.borderWidth = 1;
@@ -1054,13 +1362,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       }
     }
     _trainerDetailPanel = [UIView new];
-    _trainerDetailPanel.backgroundColor = UIColor.clearColor;
+    _trainerDetailPanel.backgroundColor = [UIColor colorWithRed:.045 green:.022 blue:.012 alpha:.72];
     _trainerDetailPanel.layer.cornerRadius = 16;
     _trainerDetailPanel.layer.borderWidth = 1.0;
     _trainerDetailPanel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.38].CGColor;
     _trainerDetailPanel.clipsToBounds = YES;
     _trainerDetailGlass = [[UIVisualEffectView alloc] initWithEffect:
-        TrainerLiquidGlassEffect([UIColor colorWithRed:0.16 green:0.42 blue:0.82 alpha:0.17], YES)];
+        TrainerLiquidGlassEffect([UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17], YES)];
     _trainerDetailGlass.frame = _trainerDetailPanel.bounds;
     _trainerDetailGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerDetailGlass.userInteractionEnabled = NO;
@@ -1072,7 +1380,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerGlass.contentView addSubview:_trainerDetailGlass];
     _trainerDetailIcon = [UIImageView new];
     if (@available(iOS 13.0, *)) _trainerDetailIcon.image = [UIImage systemImageNamed:@"car.side.fill"];
-    _trainerDetailIcon.tintColor = [UIColor colorWithRed:0.30 green:0.67 blue:1 alpha:1];
+    _trainerDetailIcon.tintColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:1];
     _trainerDetailIcon.contentMode = UIViewContentModeScaleAspectFit;
     [_trainerDetailPanel addSubview:_trainerDetailIcon];
     _trainerDetailTitle = [UILabel new];
@@ -1089,7 +1397,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_trainerDetailPanel addSubview:_trainerDetailText];
     _trainerDetailHint = [UILabel new];
     _trainerDetailHint.text = @"GTA IV  ·  LIVE TRAINER";
-    _trainerDetailHint.textColor = [UIColor colorWithRed:0.34 green:0.70 blue:1 alpha:1];
+    _trainerDetailHint.textColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:1];
     _trainerDetailHint.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
     [_trainerDetailPanel addSubview:_trainerDetailHint];
 
@@ -1098,7 +1406,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _vehicleNextButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _vehicleIndexLabel = [UILabel new];
     for (UIButton* arrow in @[_vehiclePrevButton, _vehicleNextButton]) {
-      [arrow setTitleColor:[UIColor colorWithRed:0.62 green:0.84 blue:1 alpha:1] forState:UIControlStateNormal];
+      [arrow setTitleColor:[UIColor colorWithRed:1 green:.59 blue:.055 alpha:1] forState:UIControlStateNormal];
       arrow.titleLabel.font = [UIFont systemFontOfSize:29 weight:UIFontWeightSemibold];
       arrow.backgroundColor = [UIColor colorWithWhite:1 alpha:0.075];
       arrow.layer.cornerRadius = 11;
@@ -1119,17 +1427,49 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_vehicleSpawnCardButton setTitle:@"ЗАСПАВНИТЬ МАШИНУ" forState:UIControlStateNormal];
     _vehicleSpawnCardButton.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightHeavy];
     [_vehicleSpawnCardButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    _vehicleSpawnCardButton.backgroundColor = [UIColor colorWithRed:0.02 green:0.39 blue:0.88 alpha:0.78];
+    _vehicleSpawnCardButton.backgroundColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.78];
     _vehicleSpawnCardButton.layer.cornerRadius = 13;
     _vehicleSpawnCardButton.layer.borderWidth = 1.2;
-    _vehicleSpawnCardButton.layer.borderColor = [UIColor colorWithRed:0.36 green:0.78 blue:1 alpha:0.95].CGColor;
-    _vehicleSpawnCardButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.55 blue:1 alpha:1].CGColor;
+    _vehicleSpawnCardButton.layer.borderColor = [UIColor colorWithRed:1 green:.59 blue:.055 alpha:0.95].CGColor;
+    _vehicleSpawnCardButton.layer.shadowColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:1].CGColor;
     _vehicleSpawnCardButton.layer.shadowOpacity = 0.65;
     _vehicleSpawnCardButton.layer.shadowRadius = 10;
     _vehicleSpawnCardButton.layer.shadowOffset = CGSizeZero;
     [_vehicleSpawnCardButton addTarget:self action:@selector(queueSpawnSelectedVehicle) forControlEvents:UIControlEventTouchUpInside];
     [_trainerDetailPanel addSubview:_vehicleSpawnCardButton];
     [_trainerPanel addSubview:_trainerDetailPanel];
+    _wardrobe=[UIView new];
+    _wardrobe.hidden=YES;
+    _wardrobe.backgroundColor=[UIColor colorWithRed:.055 green:.036 blue:.024 alpha:.95];
+    _wardrobe.layer.cornerRadius=18;
+    _wardrobe.layer.borderWidth=1;
+    _wardrobe.layer.borderColor=UIColor.systemOrangeColor.CGColor;
+    [self addSubview:_wardrobe];
+    UIButton* close=[UIButton buttonWithType:UIButtonTypeSystem];
+    [close setTitle:@"‹  ГАРДЕРОБ   /   НАЗАД" forState:UIControlStateNormal];
+    close.tintColor=UIColor.systemOrangeColor;
+    close.frame=CGRectMake(0,0,222,42);
+    [close addTarget:self action:@selector(closeWardrobe) forControlEvents:UIControlEventTouchUpInside];
+    [_wardrobe addSubview:close];
+    _wardrobeList=[LibertyTrainerScroll new];
+    _wardrobeList.delaysContentTouches=NO;
+    [_wardrobe addSubview:_wardrobeList];
+    CGFloat rowY=0;
+    for(NSArray* item in categoryItems[4]) {
+      if([item[1] integerValue]<0) continue;
+      UIButton* choice=[UIButton buttonWithType:UIButtonTypeSystem];
+      choice.tag=[item[1] integerValue];
+      choice.frame=CGRectMake(6,rowY,210,41);
+      choice.layer.cornerRadius=10;
+      choice.backgroundColor=[UIColor colorWithWhite:1 alpha:.07];
+      choice.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      choice.titleLabel.adjustsFontSizeToFitWidth=YES;
+      choice.tintColor=UIColor.whiteColor;
+      [choice setTitle:item[0] forState:UIControlStateNormal];
+      [choice addTarget:self action:@selector(tryWardrobeItem:) forControlEvents:UIControlEventTouchUpInside];
+      [_wardrobeList addSubview:choice];rowY+=45;
+    }
+    _wardrobeList.contentSize=CGSizeMake(222,rowY);
     _selectedVehicleIndex = 17; // Comet, the reference vehicle.
     _hasVehicleSelection = YES;
     [self updateVehicleCard];
@@ -1187,6 +1527,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     [_sensDown addTarget:self action:@selector(changeLookSensitivity:) forControlEvents:UIControlEventTouchUpInside];
     [_sensUp addTarget:self action:@selector(changeLookSensitivity:) forControlEvents:UIControlEventTouchUpInside];
     [self updateSensitivityLabel];
+    if(g_trainer_only) {
+      _ring.hidden=_knob.hidden=_lookRing.hidden=_lookKnob.hidden=YES;
+      _editToggle.hidden=_sensDown.hidden=_sensUp.hidden=_sensLabel.hidden=YES;
+      for(UIButton* tool in tools) tool.hidden=YES;
+    }
   }
   return self;
 }
@@ -1200,10 +1545,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 150, 16, 150, 26);
-  _trainerButtonGlass.frame = _trainerButton.bounds;
-  _trainerButtonGlass.layer.cornerRadius = 13;
+  const CGFloat trainerSide=_trainerButtonSide;
+  _trainerButton.frame=CGRectMake(right-trainerSide-12,12,trainerSide,trainerSide);
+  _trainerButtonGlass.frame=_trainerButton.bounds;
+  _trainerButton.layer.cornerRadius=trainerSide*.5;
+  _trainerButtonGlass.layer.cornerRadius=trainerSide*.5;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -1214,20 +1560,22 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         std::clamp<CGFloat>(cx, halfW, std::max<CGFloat>(halfW, width - halfW)),
         std::clamp<CGFloat>(cy, halfH, std::max<CGFloat>(halfH, height - halfH)));
   }
-  _trainerButtonGlow.frame = CGRectInset(_trainerButton.frame, -3, -4);
-  _trainerButtonGlow.layer.cornerRadius = 16;
-  _trainerButtonGlow.layer.shadowPath =
-      [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:16].CGPath;
+  const CGFloat glowRadius=trainerSide*.5+4;
+  _trainerButtonGlow.frame=CGRectInset(_trainerButton.frame,-4,-4);
+  _trainerButtonGlow.layer.cornerRadius=glowRadius;
+  _trainerButtonGlow.layer.shadowPath=[UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:glowRadius].CGPath;
 
   // Three-column Liquid Glass layout: reference canvas is 926x428 pt.
   // The content block targets 666x261 pt (126 + 14 + 254 + 14 + 256).
-  const CGFloat scale = std::min<CGFloat>(1.0,
-      std::min((width - 24) / 666.0, (height - 82) / 261.0));
-  const CGFloat panelW = 666.0 * std::max<CGFloat>(0.62, scale);
-  const CGFloat panelH = 261.0 * std::max<CGFloat>(0.62, scale);
-  const CGFloat panelX = (width - panelW) * 0.5;
-  const CGFloat panelY = std::max<CGFloat>(54, (height - panelH) * 0.5 + 14);
-  _trainerPanel.frame = CGRectMake(panelX, panelY, panelW, panelH);
+  const CGFloat available=std::min<CGFloat>((width-24)/666.0,(height-82)/261.0);
+  const CGFloat scale=std::max<CGFloat>(.62,std::min(_trainerPanelScale,available));
+  const CGFloat panelW=666.0*scale,panelH=261.0*scale;
+  const CGFloat panelX=(width-panelW)*.5,panelY=std::max<CGFloat>(54,(height-panelH)*.5+14);
+  _trainerPanel.frame=CGRectMake(panelX,panelY,panelW,panelH);
+  if([trainerDefaults objectForKey:@"GtaivTrainerPanelX"]&&[trainerDefaults objectForKey:@"GtaivTrainerPanelY"]){
+    CGFloat hw=panelW*.5,hh=panelH*.5,cx=[trainerDefaults doubleForKey:@"GtaivTrainerPanelX"]*width,cy=[trainerDefaults doubleForKey:@"GtaivTrainerPanelY"]*height;
+    _trainerPanel.center=CGPointMake(std::clamp<CGFloat>(cx,hw,std::max<CGFloat>(hw,width-hw)),std::clamp<CGFloat>(cy,hh,std::max<CGFloat>(hh,height-hh)));
+  }
 
   const CGFloat s = panelW / 666.0;
   const CGFloat sidebarW = 126.0 * s;
@@ -1255,7 +1603,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   _trainerCategoryScroll.frame = CGRectMake(0, 0, sidebarW, contentH);
   _trainerCategoryScroll.clipsToBounds = YES;
-  _trainerCategoryScroll.backgroundColor = UIColor.clearColor;
+  _trainerCategoryScroll.backgroundColor = [UIColor colorWithRed:.045 green:.022 blue:.012 alpha:.72];
   _trainerSidebarGlass.frame = CGRectMake(0, 38.0 * s, sidebarW, contentH);
   _trainerSidebarGlass.layer.cornerRadius = 18.0 * s;
   _trainerMiddleGlass.frame = CGRectMake(sidebarW + gap, 38.0 * s, middleW, contentH);
@@ -1269,7 +1617,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     page.clipsToBounds = YES;
     page.contentInset = UIEdgeInsetsMake(2 * s, 0, 4 * s, 0);
     page.scrollIndicatorInsets = UIEdgeInsetsMake(2 * s, 0, 2 * s, 0);
-    page.backgroundColor = UIColor.clearColor;
+    page.backgroundColor = [UIColor colorWithRed:.04 green:.022 blue:.012 alpha:.68];
     page.layer.cornerRadius = 18.0 * s;
     page.layer.borderWidth = 1.0;
     page.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.30].CGColor;
@@ -1277,7 +1625,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   _trainerDetailPanel.frame = CGRectMake(sidebarW + middleW + gap * 2,
       0, detailW, contentH);
-  _trainerDetailPanel.backgroundColor = UIColor.clearColor;
+  _trainerDetailPanel.backgroundColor = [UIColor colorWithRed:.045 green:.022 blue:.012 alpha:.72];
   _trainerDetailGlass.frame = CGRectMake(sidebarW + middleW + gap * 2,
       38.0 * s, detailW, contentH);
   _trainerDetailGlass.layer.cornerRadius = 18.0 * s;
@@ -1375,10 +1723,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     page.contentSize = CGSizeMake(pageW, 18.0 * s + rowIndex * (rowH + rowGap));
   }
 
-  const CGFloat available = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
+  const CGFloat toolWidth = std::max<CGFloat>(40, (width - 24 - 24) / 5.0);
   NSArray<UIButton*>* tools = @[_addButton,_deleteButton,_opacityDown,_opacityUp,_resetLayout];
   for (NSUInteger i = 0; i < tools.count; ++i)
-    tools[i].frame = CGRectMake(12 + i * (available + 6), 58, available, 32);
+    tools[i].frame = CGRectMake(12 + i * (toolWidth + 6), 58, toolWidth, 32);
+  _wardrobe.frame=CGRectMake(self.safeAreaInsets.left+12,12,222,std::max<CGFloat>(120,height-24-self.safeAreaInsets.bottom));
+  _wardrobeList.frame=CGRectMake(0,42,222,_wardrobe.bounds.size.height-48);
   [self updateMetalGlassGeometry];
 }
 
@@ -1405,22 +1755,23 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   if (_trainerButton && !_trainerButton.hidden) {
     appendShape([self convertRect:_trainerButton.bounds fromView:_trainerButton],
-                13.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.17]);
+                CGRectGetHeight(_trainerButton.bounds) * 0.5,
+                [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17]);
   }
 
   if (_trainerPanel && !_trainerPanel.hidden && _trainerGlass) {
     UIView* glassContent = _trainerGlass.contentView;
     appendShape([self convertRect:_trainerHeaderGlass.frame fromView:glassContent],
-                13.0, [UIColor colorWithRed:0.15 green:0.45 blue:0.78 alpha:0.17]);
+                13.0, [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17]);
     appendShape([self convertRect:_trainerSidebarGlass.frame fromView:glassContent],
-                18.0, [UIColor colorWithRed:0.14 green:0.36 blue:0.62 alpha:0.17]);
+                18.0, [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17]);
     appendShape([self convertRect:_trainerMiddleGlass.frame fromView:glassContent],
-                18.0, [UIColor colorWithRed:0.16 green:0.38 blue:0.64 alpha:0.17]);
+                18.0, [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17]);
     appendShape([self convertRect:_trainerDetailGlass.frame fromView:glassContent],
-                18.0, [UIColor colorWithRed:0.18 green:0.42 blue:0.72 alpha:0.17]);
+                18.0, [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17]);
     if (_trainerSelectionGlass) {
       appendShape([self convertRect:_trainerSelectionGlass.frame fromView:_trainerCategoryScroll],
-                  10.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.94 alpha:0.17]);
+                  10.0, [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.17]);
     }
   }
 
@@ -1441,7 +1792,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   if (!_trainerButtonGlass) return;
   if (@available(iOS 26.0, *)) {
     UIGlassEffect* glass = (UIGlassEffect*)_trainerButtonGlass.effect;
-    glass.tintColor = [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:alpha];
+    glass.tintColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:alpha];
     _trainerButtonGlass.effect = glass;
   }
 }
@@ -1453,15 +1804,15 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
       animations:^{
         if (generation != self->_trainerButtonPulseGeneration) return;
-        self->_trainerButton.alpha = 0.68;
+        self->_trainerButton.alpha = self->_trainerButtonBaseAlpha * 0.72;
         self->_trainerButton.layer.shadowOpacity = 0.12;
         self->_trainerButton.layer.shadowRadius = 7.0;
         self->_trainerButton.layer.borderColor =
-            [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.40].CGColor;
+            [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.40].CGColor;
         self->_trainerButton.layer.borderWidth = 0.8;
         self->_trainerButtonGlow.alpha = 0.0;
         self->_trainerButtonGlow.backgroundColor =
-            [UIColor colorWithRed:0.10 green:0.48 blue:1.0 alpha:0.10];
+            [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.10];
         self->_trainerButtonGlow.layer.shadowOpacity = 0.0;
         [self setTrainerButtonGlassTintAlpha:0.17];
       } completion:nil];
@@ -1483,22 +1834,22 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   const NSUInteger generation = _trainerButtonPulseGeneration;
   [_trainerButton.layer removeAllAnimations];
   [_trainerButtonGlow.layer removeAllAnimations];
-  _trainerButton.alpha = 1.0;
+  _trainerButton.alpha = _trainerButtonBaseAlpha;
   _trainerButtonGlow.alpha = 1.0;
   _trainerButtonGlow.backgroundColor =
-      [UIColor colorWithRed:0.10 green:0.48 blue:1.0 alpha:0.28];
+      [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.28];
   _trainerButtonGlow.transform = CGAffineTransformIdentity;
   _trainerButtonGlow.layer.borderColor =
-      [UIColor colorWithRed:0.44 green:0.82 blue:1 alpha:0.98].CGColor;
+      [UIColor colorWithRed:1 green:.59 blue:.055 alpha:0.98].CGColor;
   _trainerButtonGlow.layer.shadowOpacity = 1.0;
   _trainerButtonGlow.layer.shadowRadius = 24.0;
   _trainerButtonGlow.layer.shadowPath =
       [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:13].CGPath;
   _trainerButton.transform = CGAffineTransformIdentity;
   _trainerButton.layer.borderColor =
-      [UIColor colorWithRed:0.38 green:0.78 blue:1 alpha:0.98].CGColor;
+      [UIColor colorWithRed:1 green:.59 blue:.055 alpha:0.98].CGColor;
   _trainerButton.layer.borderWidth = 1.5;
-  _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
+  _trainerButton.layer.shadowColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:1].CGColor;
   _trainerButton.layer.shadowOpacity = 1.0;
   _trainerButton.layer.shadowRadius = 24.0;
   _trainerButton.layer.shadowOffset = CGSizeZero;
@@ -1522,6 +1873,22 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   [self fadeTrainerButton];
 }
 
+- (void)stopTrainerInteraction:(NSNotification*)notification {
+  _trainerDragging=NO; _trainerMoved=NO;
+  [_trainerButton cancelTrackingWithEvent:nil];
+  _trainerButton.transform=CGAffineTransformIdentity;
+  [self releaseTrainerButtonGlass];
+}
+- (void)closeWardrobe {
+  _wardrobe.hidden=YES; _trainerPanel.hidden=NO;
+  [self updateMetalGlassGeometry];
+}
+- (void)tryWardrobeItem:(UIButton*)item {
+  BOOL ok=GtaivTrainerQueueCommand((int)item.tag);
+  for(UIView* row in _wardrobeList.subviews)
+    if([row isKindOfClass:UIButton.class]) row.backgroundColor=[UIColor colorWithWhite:1 alpha:.07];
+  item.backgroundColor=ok ? [UIColor colorWithRed:.63 green:.18 blue:.015 alpha:1] : UIColor.systemRedColor;
+}
 - (void)handleTrainerLongPress:(UILongPressGestureRecognizer*)gesture {
   if (_editing) return;
   if (gesture.state == UIGestureRecognizerStateBegan) {
@@ -1539,7 +1906,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         std::clamp<CGFloat>(p.x + _trainerDragOffset.x, halfW, std::max<CGFloat>(halfW, self.bounds.size.width - halfW)),
         std::clamp<CGFloat>(p.y + _trainerDragOffset.y, halfH, std::max<CGFloat>(halfH, self.bounds.size.height - halfH)));
     _trainerButtonGlow.center = _trainerButton.center;
-    _trainerMoved = YES;
+    _trainerMoved = YES; [self updateMetalGlassGeometry];
   } else if ((gesture.state == UIGestureRecognizerStateEnded ||
               gesture.state == UIGestureRecognizerStateCancelled ||
               gesture.state == UIGestureRecognizerStateFailed) && _trainerDragging) {
@@ -1553,16 +1920,21 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       [defaults setDouble:_trainerButton.center.y / std::max<CGFloat>(1, self.bounds.size.height)
                    forKey:@"GtaivTrainerButtonY"];
     }
+    _trainerMoved=NO;
+    [self releaseTrainerButtonGlass];
+    [self updateMetalGlassGeometry];
   }
 }
 
 - (void)toggleTrainerPanel {
-  if (_editing) return;
-  if (_trainerMoved) {
-    _trainerMoved = NO;
-    return;
-  }
+  if (_editing || _pcTrainerEditing) return;
+  if (_trainerDragging) return;
+  if (!_wardrobe.hidden) { [self closeWardrobe]; return; }
   _trainerPanel.hidden = !_trainerPanel.hidden;
+  if(!_trainerPanel.hidden) {
+    [NSNotificationCenter.defaultCenter postNotificationName:@"LibertyTrainerOpened" object:nil];
+    [self updateAvailableVehicleExtras];
+  }
   [self updateMetalGlassGeometry];
 }
 
@@ -1620,13 +1992,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   for (NSUInteger i = 0; i < _trainerCategoryButtons.count; ++i) {
     UIButton* tab = _trainerCategoryButtons[i];
     const BOOL active = (NSInteger)i == index;
-    tab.backgroundColor = UIColor.clearColor;
+    tab.backgroundColor = active ? [UIColor colorWithRed:.85 green:.20 blue:.015 alpha:.42] : UIColor.clearColor;
     tab.layer.borderWidth = active ? 0.65 : 0.35;
     tab.layer.borderColor = active
-        ? [UIColor colorWithRed:0.43 green:0.77 blue:1 alpha:0.50].CGColor
+        ? [UIColor colorWithRed:1 green:.59 blue:.055 alpha:0.50].CGColor
         : [UIColor colorWithWhite:1 alpha:0.08].CGColor;
     [tab setTitleColor:active
-        ? [UIColor colorWithRed:0.95 green:0.98 blue:1 alpha:1]
+        ? [UIColor colorWithRed:1 green:.88 blue:.71 alpha:1]
         : [UIColor colorWithWhite:0.78 alpha:1] forState:UIControlStateNormal];
   }
   if (_trainerSelectionGlass && sender && !CGRectIsEmpty(sender.frame)) {
@@ -1636,7 +2008,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   for (NSString* name in _trainerCategoryPages)
     _trainerCategoryPages[name].hidden = ![name isEqualToString:selected];
   _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  /  SELECT AN ACTION", selected];
-  _trainerStatusLabel.textColor = [UIColor colorWithRed:0.45 green:0.76 blue:1 alpha:1];
+  _trainerStatusLabel.textColor = [UIColor colorWithRed:1 green:.59 blue:.055 alpha:1];
   [self showTrainerDetail:selected command:-999 enabled:NO];
   const BOOL showVehicle = index == 2;
   _vehiclePrevButton.hidden = !showVehicle;
@@ -1644,6 +2016,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _vehicleIndexLabel.hidden = !showVehicle;
   _vehicleSpawnCardButton.hidden = !showVehicle;
   if (showVehicle) [self updateVehicleCard];
+  if(index==5) [self updateAvailableVehicleExtras];
   [self updateMetalGlassGeometry];
 }
 
@@ -1660,12 +2033,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     return;
   }
   row.layer.borderColor = sender.isOn
-      ? [UIColor colorWithRed:0.20 green:0.63 blue:1 alpha:0.92].CGColor
+      ? [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.92].CGColor
       : [UIColor colorWithWhite:1 alpha:0.22].CGColor;
   NSString* title = label.text ?: [NSString stringWithFormat:@"Extra %ld", (long)(command - 83)];
   _trainerStatusLabel.text = [NSString stringWithFormat:@"%@  ·  %@",
       title, sender.isOn ? @"ВКЛЮЧЕНИЕ" : @"ОТКЛЮЧЕНИЕ"];
-  _trainerStatusLabel.textColor = [UIColor colorWithRed:0.48 green:0.78 blue:1 alpha:1];
+  _trainerStatusLabel.textColor = [UIColor colorWithRed:1 green:.59 blue:.055 alpha:1];
   [self showTrainerDetail:title command:command enabled:sender.isOn];
 }
 
@@ -1682,14 +2055,419 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:stateKey];
   UIView* row = sender.superview;
   row.layer.borderColor = sender.isOn
-      ? [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:0.85].CGColor
+      ? [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.85].CGColor
       : [UIColor colorWithWhite:1 alpha:0.075].CGColor;
   _trainerStatusLabel.text = [NSString stringWithFormat:@"%@: %@",
       ((UILabel*)row.subviews.firstObject).text, sender.isOn ? @"ВКЛ" : @"ВЫКЛ"];
   _trainerStatusLabel.textColor = sender.isOn
-      ? [UIColor colorWithRed:0.38 green:0.68 blue:1 alpha:1]
+      ? [UIColor colorWithRed:1 green:.59 blue:.055 alpha:1]
       : [UIColor colorWithWhite:0.82 alpha:1];
   [self showTrainerDetail:((UILabel*)row.subviews.firstObject).text command:command enabled:sender.isOn];
+}
+
+- (UIViewController*)trainerPresenter {
+  UIResponder* responder = self;
+  while ((responder = [responder nextResponder])) {
+    if ([responder isKindOfClass:[UIViewController class]])
+      return (UIViewController*)responder;
+  }
+  return nil;
+}
+
+- (void)showNeonHeightOffsetEditorForModel:(uint32_t)modelHash {
+  if (!modelHash) return;
+  UIViewController* presenter = [self trainerPresenter];
+  if (!presenter) return;
+  const float current = GtaivTrainerLoadNeonHeightOffset(modelHash);
+  UIAlertController* alert = [UIAlertController
+      alertControllerWithTitle:@"Смещение высоты профиля"
+      message:@"Отдельное смещение для всей раскладки этой модели. Допустимый диапазон: −0.50…+0.50."
+      preferredStyle:UIAlertControllerStyleAlert];
+  [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+    field.keyboardType = UIKeyboardTypeDecimalPad;
+    field.text = [NSString stringWithFormat:@"%.3f", current];
+    field.placeholder = @"0.000";
+  }];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Отмена"
+      style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить"
+      style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction* action) {
+    NSString* raw = alert.textFields.firstObject.text ?: @"";
+    NSString* normalized =
+        [[raw stringByReplacingOccurrencesOfString:@"," withString:@"."]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSScanner* scanner = [NSScanner scannerWithString:normalized];
+    double parsed = 0.0;
+    if (![scanner scanDouble:&parsed] || !scanner.isAtEnd || !std::isfinite(parsed)) {
+      self->_trainerStatusLabel.text = @"Некорректное смещение высоты";
+      self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+      return;
+    }
+    const float value = std::clamp(static_cast<float>(parsed), -0.5f, 0.5f);
+    if (!GtaivTrainerSaveNeonHeightOffset(modelHash, value)) {
+      self->_trainerStatusLabel.text = @"Не удалось сохранить смещение";
+      self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+      return;
+    }
+    if (GtaivTrainerQueueCommand(97)) {
+      self->_trainerStatusLabel.text =
+          [NSString stringWithFormat:@"Смещение высоты сохранено: %+.3f", value];
+      self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+    } else {
+      self->_trainerStatusLabel.text =
+          @"Смещение сохранено; пересядьте в другой автомобиль для применения";
+      self->_trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+    }
+  }]];
+  [presenter presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)showNeonProfileEditor {
+  const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
+  if (!modelHash) {
+    _trainerStatusLabel.text = @"Сначала сядьте в автомобиль";
+    _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+    return;
+  }
+  NSMutableArray* zones = [NSMutableArray arrayWithCapacity:4];
+  std::size_t counts[4]{};
+  const bool hasProfile = GtaivTrainerNeonProfileCounts(modelHash, counts);
+  std::size_t total = 0;
+  for (std::size_t count : counts) total += count;
+  std::vector<float> packed(total * 3);
+  const bool loadedProfile = hasProfile &&
+      total > 0 &&
+      GtaivTrainerLoadNeonProfile(modelHash, packed.data(), total, counts);
+  if (loadedProfile) {
+    std::size_t cursor = 0;
+    for (std::size_t zone = 0; zone < 4; ++zone) {
+      NSMutableArray* points = [NSMutableArray arrayWithCapacity:counts[zone]];
+      for (std::size_t i = 0; i < counts[zone]; ++i) {
+        [points addObject:@[@(packed[cursor]), @(packed[cursor + 1]), @(packed[cursor + 2])]];
+        cursor += 3;
+      }
+      [zones addObject:points];
+    }
+  } else {
+    for (NSUInteger zone = 0; zone < 4; ++zone)
+      [zones addObject:[NSMutableArray array]];
+    // Start the editor from the same model-specific automatic geometry used
+    // by the renderer. The user can adjust it and save a persistent profile.
+    float rawBounds[6]{};
+    if (GtaivTrainerCurrentVehicleNeonBounds(modelHash, rawBounds)) {
+      const recomp::gen::trainer::neon::Bounds bounds{
+          rawBounds[0], rawBounds[1], rawBounds[2],
+          rawBounds[3], rawBounds[4], rawBounds[5]};
+      const auto automatic =
+          recomp::gen::trainer::neon::GenerateAutomaticLayout(modelHash, bounds);
+      if (automatic.Valid()) {
+        for (std::size_t zone = 0; zone < 4; ++zone) {
+          NSMutableArray* points = zones[zone];
+          for (const auto& point : automatic.zones[zone]) {
+            [points addObject:@[@(point.x), @(point.y), @(point.z)]];
+          }
+        }
+      }
+    }
+  }
+
+  UIViewController* presenter = [self trainerPresenter];
+  if (!presenter) return;
+  const char* rawModelName =
+      recomp::gen::trainer::neon::VehicleModelName(modelHash);
+  NSString* modelName = rawModelName
+      ? [NSString stringWithUTF8String:rawModelName]
+      : [NSString stringWithFormat:@"UNKNOWN %08X", modelHash];
+  UIAlertController* menu = [UIAlertController
+      alertControllerWithTitle:[NSString stringWithFormat:@"NEON · %@ · %08X", modelName, modelHash]
+      message:@"Каждая зона хранит собственные локальные координаты X, Y, Z. Изменения сохраняются отдельно для этой модели."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  NSArray* names = @[@"Front · перед", @"Left · левый борт",
+                     @"Right · правый борт", @"Rear · зад"];
+  for (NSUInteger zone = 0; zone < 4; ++zone) {
+    NSString* title = [NSString stringWithFormat:@"%@  ·  %lu точек",
+        names[zone], (unsigned long)[zones[zone] count]];
+    [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      [self showNeonProfileZone:zone modelHash:modelHash zones:zones];
+    }]];
+  }
+  const float heightOffset = GtaivTrainerLoadNeonHeightOffset(modelHash);
+  [menu addAction:[UIAlertAction actionWithTitle:
+      [NSString stringWithFormat:@"Смещение высоты · %+.3f", heightOffset]
+      style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    [self showNeonHeightOffsetEditorForModel:modelHash];
+  }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Параметры неона этой модели"
+      style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    [self showNeonModelSettingsEditorForModel:modelHash];
+  }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Сбросить профиль модели" style:UIAlertActionStyleDestructive
+      handler:^(__unused UIAlertAction* action) {
+    GtaivTrainerDeleteNeonProfile(modelHash);
+    if (GtaivTrainerQueueCommand(97))
+      self->_trainerStatusLabel.text = @"Профиль удалён; восстановлена автоматическая раскладка";
+    else
+      self->_trainerStatusLabel.text = @"Профиль удалён; пересаживание в другой автомобиль применит сброс";
+  }]];
+  [menu addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleCancel handler:nil]];
+  menu.popoverPresentationController.sourceView = self;
+  menu.popoverPresentationController.sourceRect = self.bounds;
+  [presenter presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)showNeonModelSettingsEditorForModel:(uint32_t)modelHash {
+  if (!modelHash) return;
+  int enabled = 1, red = 0, green = 100, blue = 255;
+  float intensity = 40.0f;
+  GtaivTrainerLoadNeonModelSettings(modelHash, &enabled, &intensity,
+                                    &red, &green, &blue);
+  UIAlertController* alert = [UIAlertController
+      alertControllerWithTitle:@"Параметры неона модели"
+      message:@"Значения сохраняются отдельно для выбранной модели. По умолчанию: включён, интенсивность 40, RGB 0/100/255."
+      preferredStyle:UIAlertControllerStyleAlert];
+  NSArray<NSString*>* labels = @[@"Включён (1/0)", @"Интенсивность (0–255)",
+                                  @"Красный (0–255)", @"Зелёный (0–255)",
+                                  @"Синий (0–255)"];
+  NSArray<NSString*>* values = @[@(enabled).stringValue,
+      [NSString stringWithFormat:@"%.2f", intensity], @(red).stringValue,
+      @(green).stringValue, @(blue).stringValue];
+  for (NSUInteger index = 0; index < labels.count; ++index) {
+    [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+      field.placeholder = labels[index];
+      field.text = values[index];
+      field.keyboardType = UIKeyboardTypeDecimalPad;
+    }];
+  }
+  __weak GtaivTouchView* weakSelf = self;
+  [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить"
+      style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    GtaivTouchView* strongSelf = weakSelf;
+    if (!strongSelf) return;
+    NSArray<UITextField*>* fields = alert.textFields;
+    int parsed[5]{};
+    double parsedValues[5]{};
+    for (NSUInteger index = 0; index < 5; ++index) {
+      NSString* raw = [fields[index].text stringByReplacingOccurrencesOfString:@"," withString:@"."];
+      NSScanner* scanner = [NSScanner scannerWithString:raw];
+      double value = 0.0;
+      if (![scanner scanDouble:&value] || !scanner.isAtEnd || !std::isfinite(value)) {
+        strongSelf->_trainerStatusLabel.text = @"Некорректное значение параметров";
+        strongSelf->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+        return;
+      }
+      if (index == 1) {
+        if (value < 0.0 || value > 255.0) {
+          strongSelf->_trainerStatusLabel.text = @"Интенсивность должна быть от 0 до 255";
+          strongSelf->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+          return;
+        }
+      } else if (value < 0.0 || value > 255.0 ||
+                 std::floor(value) != value ||
+                 (index == 0 && value > 1.0)) {
+        strongSelf->_trainerStatusLabel.text = @"Включённость: 0/1; RGB: целые 0–255";
+        strongSelf->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+        return;
+      }
+      parsed[index] = (int)value;
+      parsedValues[index] = value;
+    }
+    const BOOL saved = GtaivTrainerSaveNeonModelSettings(
+        modelHash, parsed[0], (float)parsedValues[1],
+        parsed[2], parsed[3], parsed[4]);
+    const BOOL queued = saved && GtaivTrainerQueueCommand(97);
+    strongSelf->_trainerStatusLabel.text = queued
+        ? @"Параметры неона модели сохранены"
+        : (saved ? @"Сохранено; пересаживание применит параметры" : @"Ошибка сохранения параметров");
+    strongSelf->_trainerStatusLabel.textColor = saved
+        ? [UIColor colorWithRed:0.56 green:0.82 blue:1 alpha:1]
+        : UIColor.systemRedColor;
+  }]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Отмена"
+      style:UIAlertActionStyleCancel handler:nil]];
+  UIViewController* presenter = [self trainerPresenter];
+  if (presenter) [presenter presentViewController:alert animated:YES completion:nil];
+}
+
+- (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones {
+  if (!modelHash || zones.count != 4) return NO;
+  std::size_t counts[4]{};
+  std::size_t total = 0;
+  for (NSUInteger zone = 0; zone < 4; ++zone) {
+    NSArray* points = zones[zone];
+    if (![points isKindOfClass:NSArray.class] ||
+        points.count > recomp::gen::trainer::neon::kMaxProfilePointsPerZone) return NO;
+    counts[zone] = points.count;
+    total += counts[zone];
+  }
+  if (!total) {
+    // An entirely empty four-zone layout means "remove the custom profile"
+    // and restore the generated fallback for this model.
+    GtaivTrainerDeleteNeonProfile(modelHash);
+    return YES;
+  }
+  std::vector<float> packed;
+  packed.reserve(total * 3);
+  for (NSUInteger zone = 0; zone < 4; ++zone) {
+    for (NSArray* point in zones[zone]) {
+      if (![point isKindOfClass:NSArray.class] || point.count != 3) return NO;
+      for (NSNumber* value in point) {
+        if (![value isKindOfClass:NSNumber.class]) return NO;
+        const float coordinate = value.floatValue;
+        if (!std::isfinite(coordinate) || std::fabs(coordinate) > 20.0f) return NO;
+        packed.push_back(coordinate);
+      }
+    }
+  }
+  return GtaivTrainerSaveNeonProfile(modelHash, packed.data(), counts) ? YES : NO;
+}
+
+- (void)showNeonProfileZone:(NSUInteger)zone modelHash:(uint32_t)modelHash
+                      zones:(NSMutableArray*)zones {
+  if (zone >= 4) return;
+  NSArray* names = @[@"Front", @"Left", @"Right", @"Rear"];
+  NSMutableArray* points = zones[zone];
+  UIViewController* presenter = [self trainerPresenter];
+  if (!presenter) return;
+  const char* rawModelName =
+      recomp::gen::trainer::neon::VehicleModelName(modelHash);
+  NSString* modelName = rawModelName
+      ? [NSString stringWithUTF8String:rawModelName]
+      : [NSString stringWithFormat:@"UNKNOWN %08X", modelHash];
+  UIAlertController* menu = [UIAlertController
+      alertControllerWithTitle:[NSString stringWithFormat:@"%@ · %@ · %08X",
+          names[zone], modelName, modelHash]
+      message:@"Выберите точку для изменения или добавьте новую."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  for (NSUInteger index = 0; index < points.count; ++index) {
+    NSArray* p = points[index];
+    NSString* title = [NSString stringWithFormat:@"#%lu  %.3f, %.3f, %.3f",
+        (unsigned long)(index + 1), [p[0] floatValue], [p[1] floatValue], [p[2] floatValue]];
+    [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      [self showNeonPointEditor:index zone:zone modelHash:modelHash zones:zones];
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"＋ Добавить точку" style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    [self showNeonPointEditor:NSNotFound zone:zone modelHash:modelHash zones:zones];
+  }]];
+  if (points.count) {
+    [menu addAction:[UIAlertAction actionWithTitle:@"Очистить эту зону" style:UIAlertActionStyleDestructive
+        handler:^(__unused UIAlertAction* action) {
+      [points removeAllObjects];
+      if ([self saveNeonProfileModel:modelHash zones:zones]) {
+        if (GtaivTrainerQueueCommand(97))
+          self->_trainerStatusLabel.text = @"Зона очищена и профиль сохранён";
+        else
+          self->_trainerStatusLabel.text = @"Сохранено; для применения пересядьте в другой автомобиль и обратно";
+      } else {
+        self->_trainerStatusLabel.text = @"Не удалось сохранить профиль";
+      }
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Назад" style:UIAlertActionStyleCancel
+      handler:^(__unused UIAlertAction* action) { [self showNeonProfileEditor]; }]];
+  menu.popoverPresentationController.sourceView = self;
+  menu.popoverPresentationController.sourceRect = self.bounds;
+  [presenter presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)showNeonPointEditor:(NSUInteger)index zone:(NSUInteger)zone
+                  modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones {
+  if (zone >= 4) return;
+  NSMutableArray* points = zones[zone];
+  const BOOL editing = index != NSNotFound && index < points.count;
+  NSArray* existing = editing ? points[index] : nil;
+  UIAlertController* alert = [UIAlertController
+      alertControllerWithTitle:editing ? @"Изменить координаты" : @"Новая точка"
+      message:@"Локальные координаты относительно центра модели."
+      preferredStyle:UIAlertControllerStyleAlert];
+  NSArray* labels = @[@"X", @"Y", @"Z"];
+  for (NSUInteger axis = 0; axis < 3; ++axis) {
+    [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+      field.placeholder = labels[axis];
+      field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+      field.text = editing ? [NSString stringWithFormat:@"%.3f", [existing[axis] floatValue]]
+                           : (axis == 2 ? @"-0.400" : @"0.000");
+    }];
+  }
+  [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    NSMutableArray* point = [NSMutableArray arrayWithCapacity:3];
+    for (UITextField* field in alert.textFields) {
+      NSString* value = [field.text stringByTrimmingCharactersInSet:
+          NSCharacterSet.whitespaceAndNewlineCharacterSet];
+      if (!value.length) {
+        self->_trainerStatusLabel.text = @"Введите все три координаты";
+        return;
+      }
+      NSString* normalized = [value stringByReplacingOccurrencesOfString:@"," withString:@"."];
+      NSScanner* scanner = [NSScanner scannerWithString:normalized];
+      double coordinate = 0.0;
+      if (![scanner scanDouble:&coordinate] || !scanner.isAtEnd ||
+          !std::isfinite(coordinate) || std::fabs(coordinate) > 20.0) {
+        self->_trainerStatusLabel.text = @"Введите число от -20 до 20 (например, 0.125)";
+        return;
+      }
+      [point addObject:@(coordinate)];
+    }
+    if (editing) points[index] = point;
+    else if (points.count < recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      [points addObject:point];
+    else {
+      self->_trainerStatusLabel.text = @"Достигнут лимит точек в зоне";
+      return;
+    }
+    if ([self saveNeonProfileModel:modelHash zones:zones]) {
+      if (GtaivTrainerQueueCommand(97)) {
+        self->_trainerStatusLabel.text = @"Точка сохранена для этой модели";
+        self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+      } else {
+        self->_trainerStatusLabel.text = @"Сохранено; пересаживание в другой автомобиль применит профиль";
+        self->_trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+      }
+    } else {
+      self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
+      self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+    }
+  }]];
+  if (editing) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"Дублировать точку" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      if (points.count >= recomp::gen::trainer::neon::kMaxProfilePointsPerZone) {
+        self->_trainerStatusLabel.text = @"Достигнут лимит точек в зоне";
+        return;
+      }
+      [points insertObject:[existing mutableCopy] atIndex:index + 1];
+      if ( [self saveNeonProfileModel:modelHash zones:zones] ) {
+        if (GtaivTrainerQueueCommand(97))
+          self->_trainerStatusLabel.text = @"Точка продублирована";
+        else
+          self->_trainerStatusLabel.text = @"Дубликат сохранён; смените автомобиль для применения";
+      } else {
+        self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
+      }
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Удалить точку" style:UIAlertActionStyleDestructive
+        handler:^(__unused UIAlertAction* action) {
+      [points removeObjectAtIndex:index];
+      if ([self saveNeonProfileModel:modelHash zones:zones]) {
+        if (GtaivTrainerQueueCommand(97))
+          self->_trainerStatusLabel.text = @"Точка удалена";
+        else
+          self->_trainerStatusLabel.text = @"Удалено; пересядьте в другой автомобиль для применения";
+      } else {
+        self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
+      }
+    }]];
+  }
+  UIViewController* presenter = [self trainerPresenter];
+  if (presenter) [presenter presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)showNeonColorPicker {
@@ -1697,8 +2475,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     UIColorPickerViewController* picker = [UIColorPickerViewController new];
     picker.delegate = self;
     picker.supportsAlpha = NO;
-    const CGFloat r = GtaivTrainerLoadSetting(120, 48) / 255.0;
-    const CGFloat g = GtaivTrainerLoadSetting(121, 142) / 255.0;
+    const CGFloat r = GtaivTrainerLoadSetting(120, 0) / 255.0;
+    const CGFloat g = GtaivTrainerLoadSetting(121, 100) / 255.0;
     const CGFloat b = GtaivTrainerLoadSetting(122, 255) / 255.0;
     picker.selectedColor = [UIColor colorWithRed:r green:g blue:b alpha:1];
     UIResponder* responder = self;
@@ -1731,8 +2509,16 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
 - (void)handleTrainerAction:(UIButton*)sender {
   const NSInteger command = sender.tag;
+  if (command == -3) {
+    _trainerPanel.hidden=YES; _wardrobe.hidden=NO;
+    [self bringSubviewToFront:_wardrobe]; [self updateMetalGlassGeometry]; return;
+  }
   if (command == 83) {
     [self showNeonColorPicker];
+    return;
+  }
+  if (command == 97) {
+    [self showNeonProfileEditor];
     return;
   }
   if (command == -1) {
@@ -1809,7 +2595,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   }
   [self updateVehicleCard];
   _trainerStatusLabel.text = @"КАТАЛОГ ТРАНСПОРТА · ВЫБЕРИТЕ МОДЕЛЬ СПРАВА";
-  _trainerStatusLabel.textColor = [UIColor colorWithRed:0.38 green:0.72 blue:1 alpha:1];
+  _trainerStatusLabel.textColor = [UIColor colorWithRed:1 green:.59 blue:.055 alpha:1];
 }
 
 - (void)updateVehicleCard {
@@ -1824,13 +2610,15 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _vehicleIndexLabel.text = [NSString stringWithFormat:@"%lu / %lu",
       (unsigned long)(_selectedVehicleIndex + 1), (unsigned long)count];
   _trainerDetailTitle.text = name;
-  _trainerDetailText.text = @"GTA IV · ОРИГИНАЛЬНАЯ МОДЕЛЬ\nВыберите стрелками нужный автомобиль. Спавн выполняется игровой очередью.";
   _trainerDetailHint.text = [NSString stringWithFormat:@"MODEL ID  %08X", vehicle.model_hash];
   NSString* vehicleImageName = [NSString stringWithFormat:@"%08X", vehicle.model_hash];
   NSString* vehicleImagePath = [[NSBundle mainBundle] pathForResource:vehicleImageName
                                                                ofType:@"png"
                                                           inDirectory:@"VehicleImages"];
-  UIImage* vehiclePreview = vehicleImagePath ? [UIImage imageWithContentsOfFile:vehicleImagePath] : nil;
+  NSString* pack=nil;
+  UIImage* vehiclePreview=VehicleCardImage(vehicleImageName,vehicleImagePath,&pack);
+  _trainerDetailText.text=pack.length ? [@"МОД · " stringByAppendingString:pack] : @"LIBERTY CITY   /   ЗАВОДСКАЯ МОДЕЛЬ";
+  _trainerDetailText.adjustsFontSizeToFitWidth=YES;
   _trainerDetailIcon.image = vehiclePreview ?: [UIImage systemImageNamed:@"car.side.fill"];
   _trainerDetailIcon.contentMode = UIViewContentModeScaleAspectFit;
   _vehiclePrevButton.hidden = NO;
@@ -1840,7 +2628,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _trainerDetailIcon.backgroundColor = vehiclePreview ? UIColor.clearColor : [UIColor colorWithWhite:1 alpha:0.055];
   _trainerDetailIcon.layer.cornerRadius = 12;
   _trainerDetailIcon.layer.borderWidth = 1;
-  _trainerDetailIcon.layer.borderColor = [UIColor colorWithRed:0.28 green:0.62 blue:1 alpha:0.32].CGColor;
+  _trainerDetailIcon.layer.borderColor = [UIColor colorWithRed:1 green:.31 blue:.055 alpha:0.32].CGColor;
 }
 
 - (void)previousVehicleCard {
@@ -2393,8 +3181,84 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   }
 }
 
+- (void)setPCTrainerEditing:(BOOL)editing {
+  if(_pcTrainerEditing==editing)return;
+  if(editing && !_wardrobe.hidden) [self closeWardrobe];
+  _pcTrainerEditing=editing;
+  if(editing){
+    _trainerButton.alpha=_trainerButtonBaseAlpha;
+    _trainerPanelWasHidden=_trainerPanel.hidden;_trainerPanel.hidden=NO;
+    _trainerButton.hidden=NO;_trainerButtonGlow.hidden=NO;
+    _trainerButton.userInteractionEnabled=NO;_trainerPanel.userInteractionEnabled=NO;
+  }else{
+    _trainerPanel.hidden=_trainerPanelWasHidden;
+    _trainerButton.userInteractionEnabled=YES;_trainerPanel.userInteractionEnabled=YES;
+    _trainerButton.alpha=_trainerButtonBaseAlpha;[self revealTrainerButton];
+  }
+  [self updateMetalGlassGeometry];
+}
+- (int)selectPCTrainerElementAt:(CGPoint)p center:(CGPoint*)center {
+  if(!_pcTrainerEditing)return -1;
+  if(!_trainerButton.hidden&&CGRectContainsPoint(_trainerButton.frame,p)){if(center)*center=_trainerButton.center;return -3;}
+  if(!_trainerPanel.hidden&&CGRectContainsPoint(_trainerPanel.frame,p)){if(center)*center=_trainerPanel.center;return -4;}
+  return -1;
+}
+- (void)movePCTrainerElement:(int)selection center:(CGPoint)c {
+  if(!_pcTrainerEditing)return;
+  if(selection==-3){
+    CGFloat h=_trainerButton.bounds.size.width*.5;
+    _trainerButton.center=CGPointMake(std::clamp<CGFloat>(c.x,h,self.bounds.size.width-h),std::clamp<CGFloat>(c.y,h,self.bounds.size.height-h));
+    _trainerButtonGlow.center=_trainerButton.center;
+  }else if(selection==-4){
+    CGFloat hw=_trainerPanel.bounds.size.width*.5,hh=_trainerPanel.bounds.size.height*.5;
+    _trainerPanel.center=CGPointMake(std::clamp<CGFloat>(c.x,hw,self.bounds.size.width-hw),std::clamp<CGFloat>(c.y,hh,self.bounds.size.height-hh));
+    [self updateMetalGlassGeometry];
+  }
+}
+- (void)savePCTrainerElement:(int)selection {
+  NSUserDefaults*d=NSUserDefaults.standardUserDefaults;
+  if(selection==-3){
+    [d setDouble:_trainerButton.center.x/std::max<CGFloat>(1,self.bounds.size.width) forKey:@"GtaivTrainerButtonX"];
+    [d setDouble:_trainerButton.center.y/std::max<CGFloat>(1,self.bounds.size.height) forKey:@"GtaivTrainerButtonY"];
+  }else if(selection==-4){
+    [d setDouble:_trainerPanel.center.x/std::max<CGFloat>(1,self.bounds.size.width) forKey:@"GtaivTrainerPanelX"];
+    [d setDouble:_trainerPanel.center.y/std::max<CGFloat>(1,self.bounds.size.height) forKey:@"GtaivTrainerPanelY"];
+  }
+}
+- (BOOL)resizePCTrainerElement:(int)selection increase:(BOOL)increase {
+  if(!_pcTrainerEditing)return NO;
+  NSUserDefaults*d=NSUserDefaults.standardUserDefaults;
+  if(selection==-3){
+    _trainerButtonSide=std::clamp<CGFloat>(_trainerButtonSide+(increase?8:-8),36,100);
+    [d setDouble:_trainerButtonSide forKey:@"GtaivTrainerButtonSize"];
+    [self setNeedsLayout];[self layoutIfNeeded];return YES;
+  }
+  if(selection==-4){
+    _trainerPanelScale=std::clamp<CGFloat>(_trainerPanelScale+(increase?.05:-.05),.62,1.25);
+    [d setDouble:_trainerPanelScale forKey:@"GtaivTrainerPanelScale"];
+    [self setNeedsLayout];[self layoutIfNeeded];[self updateMetalGlassGeometry];return YES;
+  }
+  return NO;
+}
+- (BOOL)changePCTrainerElementOpacity:(int)selection increase:(BOOL)increase {
+  if(!_pcTrainerEditing)return NO;
+  CGFloat delta=increase?.08:-.08;NSUserDefaults*d=NSUserDefaults.standardUserDefaults;
+  if(selection==-3){
+    _trainerButtonBaseAlpha=std::clamp<CGFloat>(_trainerButtonBaseAlpha+delta,.08,1);
+    [d setDouble:_trainerButtonBaseAlpha forKey:@"GtaivTrainerButtonOpacity"];
+    _trainerButton.alpha=_trainerButtonBaseAlpha;[self updateMetalGlassGeometry];return YES;
+  }
+  if(selection==-4){
+    _trainerPanelBaseAlpha=std::clamp<CGFloat>(_trainerPanelBaseAlpha+delta,.08,1);
+    [d setDouble:_trainerPanelBaseAlpha forKey:@"GtaivTrainerPanelOpacity"];
+    _trainerPanel.alpha=_trainerPanelBaseAlpha;[self updateMetalGlassGeometry];return YES;
+  }
+  return NO;
+}
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
+  if(g_trainer_only&&_pcTrainerEditing)return NO;
   if (!g_trainer_only) return [super pointInside:point withEvent:event];
+  if(_wardrobe && !_wardrobe.hidden && CGRectContainsPoint(_wardrobe.frame,point)) return YES;
   if (_trainerButton && !_trainerButton.hidden &&
       CGRectContainsPoint(CGRectInset(_trainerButton.frame, -8, -9), point)) return YES;
   return _trainerPanel && !_trainerPanel.hidden && CGRectContainsPoint(_trainerPanel.frame, point);
@@ -2666,17 +3530,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 
 - (void)tick {
-  if (g_trainer_only) [self updateAvailableVehicleExtras];
+  if(g_trainer_only) {
+    if(!_trainerPanel.hidden && _selectedTrainerCategory==5) [self updateAvailableVehicleExtras];
+    return;
+  }
   const int want = g_context.load();
   if (want != _layout || !CGSizeEqualToSize(_laidOutFor,self.bounds.size)) [self showLayout:want];
-  if (g_trainer_only) {
-    for (UIView* control in _buttons) control.hidden = YES;
-    _ring.hidden = _knob.hidden = _lookRing.hidden = _lookKnob.hidden = YES;
-    _editToggle.hidden = YES;
-    _sensDown.hidden = _sensUp.hidden = _sensLabel.hidden = YES;
-    _smaller.hidden = _larger.hidden = YES;
-    for (UIButton* tool in @[_addButton, _deleteButton, _opacityDown, _opacityUp, _resetLayout]) tool.hidden = YES;
-  }
   if (_editing) {
     _lookX = _lookY = 0;
     if (g_pad) {
@@ -2754,6 +3613,25 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
 @end
 
+static GtaivTouchView* TrainerViewForPCBridge(){
+  for(UIScene*scene in UIApplication.sharedApplication.connectedScenes){
+    if(![scene isKindOfClass:UIWindowScene.class])continue;
+    for(UIWindow*w in ((UIWindowScene*)scene).windows){
+      if(!w.isKeyWindow||!w.rootViewController.view)continue;
+      for(UIView*v in w.rootViewController.view.subviews)if([v isKindOfClass:GtaivTouchView.class])return (GtaivTouchView*)v;
+    }
+  }return nil;
+}
+extern "C" void GtaivTrainerOverlaySetPCEditing(bool editing){[TrainerViewForPCBridge() setPCTrainerEditing:editing?YES:NO];}
+extern "C" int GtaivTrainerOverlaySelectAt(CGFloat x,CGFloat y,CGFloat*cx,CGFloat*cy){
+  GtaivTouchView*v=TrainerViewForPCBridge();if(!v)return -1;CGPoint c=CGPointZero;
+  int s=[v selectPCTrainerElementAt:CGPointMake(x,y) center:&c];if(cx)*cx=c.x;if(cy)*cy=c.y;return s;
+}
+extern "C" void GtaivTrainerOverlayMoveSelected(int s,CGFloat x,CGFloat y){[TrainerViewForPCBridge() movePCTrainerElement:s center:CGPointMake(x,y)];}
+extern "C" void GtaivTrainerOverlaySaveSelected(int s){[TrainerViewForPCBridge() savePCTrainerElement:s];}
+extern "C" bool GtaivTrainerOverlayResizeSelected(int s,bool up){return [TrainerViewForPCBridge() resizePCTrainerElement:s increase:up?YES:NO];}
+extern "C" bool GtaivTrainerOverlayChangeSelectedOpacity(int s,bool up){return [TrainerViewForPCBridge() changePCTrainerElementOpacity:s increase:up?YES:NO];}
+
 // main.cpp: once the launcher is gone.
 void GtaivTrainerOverlayStart() {
   if (const char* e = std::getenv("GTAIV_TOUCH"); e && *e == '0') return;
@@ -2771,20 +3649,9 @@ void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu) {
 
 // Called by the PC-touch driver after it installs its full-screen view.
 void GtaivTrainerOverlayBringToFront() {
-  for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
-    if (![scene isKindOfClass:UIWindowScene.class]) continue;
-    for (UIWindow* window in ((UIWindowScene*)scene).windows) {
-      if (!window.isKeyWindow || !window.rootViewController.view) continue;
-      UIView* trainerView = nil;
-      for (UIView* subview in window.rootViewController.view.subviews) {
-        if ([subview isKindOfClass:GtaivTouchView.class]) {
-          trainerView = subview;
-          break;
-        }
-      }
-      UIView* root = window.rootViewController.view;
-      if (trainerView && root.subviews.lastObject != trainerView)
-        [root bringSubviewToFront:trainerView];
-    }
-  }
+  static __weak UIView* cached;
+  UIView* overlay=cached;
+  if(!overlay.window) { overlay=TrainerViewForPCBridge(); cached=overlay; }
+  UIView* root=overlay.superview;
+  if(overlay && root.subviews.lastObject!=overlay) [root bringSubviewToFront:overlay];
 }

@@ -1,0 +1,287 @@
+workflows:
+  liberty-ios:
+    name: Liberty Pro Max iOS ARM64
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      groups:
+        - Dropbox
+      vars:
+        SOURCE_SHA: "33c3801bdf7ca9533da1e31399d6b5cee4bd2d25"
+        LAUNCHER_BACKGROUND_URL: "https://www.dropbox.com/scl/fi/5o6lxse9fnkvenybkwf9c/wide_cinematic_night_dusk_cityscape_in_the_style_o.png?rlkey=dyysvgibwe2ok71l9989udu9m&st=24pbmyrw&dl=1"
+        CONTROL_VARIANT: pc-touch
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: fix/front-neon-dll-layout
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Prepare exact source revision
+        script: |
+          cd "$CM_BUILD_DIR"
+          set -euo pipefail
+          : "${CM_BRANCH:?Codemagic did not provide CM_BRANCH}"
+          if [[ "$CM_BRANCH" != "fix/front-neon-dll-layout" ]]; then
+            echo "Refusing to build: expected fix/front-neon-dll-layout, got $CM_BRANCH" >&2
+            exit 1
+          fi
+          echo "Codemagic source branch: $CM_BRANCH"
+          echo "Codemagic workflow commit: ${CM_COMMIT:-unknown}"
+          : "${SOURCE_SHA:?SOURCE_SHA must be pinned to a full commit SHA}"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "Pinned neon source revision: $SOURCE_SHA"
+          git fetch origin "$SOURCE_SHA"
+          git worktree add --detach "$CM_BUILD_DIR/ios-source" "$SOURCE_SHA"
+          test "$(git -C "$CM_BUILD_DIR/ios-source" rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Verify Apple Silicon and Xcode
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {v=$2} END {print v}')"
+          if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
+            echo "Xcode 26 or newer is required; found $XCODE_VERSION" >&2
+            exit 1
+          fi
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Install build tools
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python; do
+            brew list "$package" >/dev/null 2>&1 || brew install "$package"
+          done
+      - name: Download and verify private GTA IV build inputs
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          : "${DROPBOX_ACCESS_TOKEN:?Missing the existing temporary DROPBOX_ACCESS_TOKEN in Codemagic group Dropbox}"
+          INPUTS="$CM_BUILD_DIR/.liberty-inputs"
+          GAME_DIR="$INPUTS/game"
+          ICON_DIR="$INPUTS/icons"
+          mkdir -p "$GAME_DIR/pc" "$ICON_DIR"
+          download_dropbox_file() {
+            local remote_path="$1" destination="$2" response="$CM_BUILD_DIR/.dropbox-response"
+            local http_code
+            http_code="$(curl --silent --show-error --retry 3 \
+              --output "$response" --write-out '%{http_code}' \
+              -X POST \
+              -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+              -H "Dropbox-API-Arg: {\"path\":\"$remote_path\"}" \
+              https://content.dropboxapi.com/2/files/download || true)"
+            if [[ "$http_code" != "200" ]]; then
+              echo "Dropbox download failed for $remote_path (HTTP $http_code)." >&2
+              cat "$response" >&2 || true
+              exit 1
+            fi
+            mv "$response" "$destination"
+          }
+          download_dropbox_file "/GTAIV.exe" "$GAME_DIR/GTAIV.exe"
+          download_dropbox_file "/vehicles.img" "$GAME_DIR/pc/vehicles.img"
+          download_dropbox_file "/AppIcon.png" "$ICON_DIR/icon1024.png"
+          : "${LAUNCHER_BACKGROUND_URL:?Missing public Dropbox launcher background URL}"
+          curl --fail --location --retry 3 --silent --show-error \
+            "$LAUNCHER_BACKGROUND_URL" --output "$INPUTS/LauncherBackground.png"
+          test "$(od -An -tx1 -N8 "$INPUTS/LauncherBackground.png" | tr -d ' \\n')" = "89504e470d0a1a0a"
+          background_size="$(sips -g pixelWidth -g pixelHeight "$INPUTS/LauncherBackground.png")"
+          echo "$background_size"
+          echo "$background_size" | grep -q 'pixelWidth: 1672'
+          echo "$background_size" | grep -q 'pixelHeight: 941'
+          test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = "MZ"
+          test "$(stat -f %z "$GAME_DIR/pc/vehicles.img")" -eq 90306560
+          test "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \\n')" = "89504e470d0a1a0a"
+          export GTAIV_GAME_DIR="$GAME_DIR" ICONS="$ICON_DIR"
+          mkdir -p tools
+          printf 'GTAIV_GAME_DIR=%s\nICONS=%s\nLAUNCHER_BACKGROUND=%s\n' "$GTAIV_GAME_DIR" "$ICONS" "$INPUTS/LauncherBackground.png" > tools/local.env
+          echo "Verified GTAIV.exe, pc/vehicles.img and AppIcon.png from Dropbox."
+      - name: Render vehicle previews from the verified game assets
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          source tools/local.env
+          ASSET_DIR="$CM_BUILD_DIR/.codemagic-assets"
+          OPENRAGE_ARCHIVE="$ASSET_DIR/openrage-macos-arm64.tar.gz"
+          OPENRAGE_DIR="$ASSET_DIR/openrage"
+          mkdir -p "$ASSET_DIR"
+          python3 -m venv "$ASSET_DIR/render-venv"
+          "$ASSET_DIR/render-venv/bin/pip" install --disable-pip-version-check Pillow
+          curl --fail --location --retry 3 \
+            https://github.com/Two-Play/openRAGE/releases/download/v0.9.0/openrage-v0.9.0-macos-arm64.tar.gz \
+            -o "$OPENRAGE_ARCHIVE"
+          mkdir -p "$OPENRAGE_DIR"
+          tar -xzf "$OPENRAGE_ARCHIVE" -C "$OPENRAGE_DIR"
+          OPENRAGE_BIN="$(find "$OPENRAGE_DIR" -type f -name openrage -perm -u+x -print -quit)"
+          test -n "$OPENRAGE_BIN"
+          "$OPENRAGE_BIN" --version
+          "$ASSET_DIR/render-venv/bin/python" tools/render_gtaiv_vehicle_previews.py \
+            --openrage "$OPENRAGE_BIN" --game-dir "$GTAIV_GAME_DIR" \
+            --catalog src/trainer_vehicles.h --output Resources/VehicleImages --jobs 4
+      - name: Fetch pinned x86recomp source
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          mkdir -p vendor
+          git clone https://github.com/Awis13/x86recomp.git vendor/x86recomp
+          git -C vendor/x86recomp checkout 94d677cb5347886ca95f2a0b63f505468d90b2ab
+          test "$(git -C vendor/x86recomp rev-parse HEAD)" = "94d677cb5347886ca95f2a0b63f505468d90b2ab"
+      - name: Verify and syntax-check iOS sources
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -I/opt/homebrew/include src/touch_ios.mm
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -Ivendor/x86recomp/src -I/opt/homebrew/include src/touch_pc_ios.mm
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            src/trainer_glass_metal.mm
+      - name: Apply pinned MetalFX compatibility patch
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("vendor/x86recomp/src/runtime/gfx/rt_denoise.mm")
+          s = p.read_text()
+          old = """    MTLTextureUsage reactive_usage;
+              if (@available(macOS 27.0, iOS 27.0, tvOS 27.0, *))
+                reactive_usage = sc.reactiveMaskTextureUsage;
+              else
+                reactive_usage = sc.reactiveTextureUsage;"""
+          new = """    MTLTextureUsage reactive_usage = sc.reactiveTextureUsage;"""
+          if old not in s:
+              raise SystemExit("Expected MetalFX compatibility block was not found; refusing an unsafe patch.")
+          p.write_text(s.replace(old, new, 1))
+          PY
+      - name: Apply trainer runtime overlays
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          python3 tools/apply_trainer_glass_runtime.py
+          python3 tools/apply_enb_simple079.py
+      - name: Build host-side GTA IV lifter
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          cmake --preset release
+          cmake --build --preset release --parallel 4
+      - name: Lift the user's GTA IV 1.0.8.0 executable
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          tools/lift.sh
+      - name: Build iOS dependencies
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          PLATFORMS=ios zsh tools/apple_deps.sh
+      - name: Compile native iOS ARM64 app
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          PC_TOUCH=OFF
+          if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          test -d "$IOS_SDK"
+          echo "Configuring app against iPhoneOS SDK: $IOS_SDK"
+          SDL3_DIR="$CM_BUILD_DIR/ios-source/out/apple/prefix-ios/lib/cmake/SDL3"
+          test -s "$SDL3_DIR/SDL3Config.cmake"
+          CONFIG_LOG="$CM_BUILD_DIR/iphoneos-configure.log"
+          BUILD_LOG="$CM_BUILD_DIR/iphoneos-build.log"
+
+          echo "=== CMake configure: iphoneos ==="
+          set +e
+          cmake --preset iphoneos -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
+            -DSDL3_DIR="$SDL3_DIR" -DLIBERTY_PC_TOUCH="$PC_TOUCH" \
+            2>&1 | tee "$CONFIG_LOG"
+          CONFIG_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [[ "$CONFIG_STATUS" -ne 0 ]]; then
+            echo "CMake configure failed with exit code $CONFIG_STATUS; last 160 log lines:"
+            tail -n 160 "$CONFIG_LOG"
+            exit "$CONFIG_STATUS"
+          fi
+
+          echo "=== CMake build: iphoneos (verbose) ==="
+          set +e
+          cmake --build --preset iphoneos --parallel 3 --verbose \
+            2>&1 | tee "$BUILD_LOG"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [[ "$BUILD_STATUS" -ne 0 ]]; then
+            echo "CMake build failed with exit code $BUILD_STATUS; last 200 log lines:"
+            tail -n 200 "$BUILD_LOG"
+            exit "$BUILD_STATUS"
+          fi
+      - name: Bundle, ad-hoc sign and package IPA for SideStore
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          source tools/local.env
+          zsh tools/ios_bundle.sh
+          APP="out/apple/out/LibertyProMax.app"
+          test -d "$APP"
+          IPA_DIR="$CM_BUILD_DIR/.codemagic-ipa"
+          rm -rf "$IPA_DIR"
+          mkdir -p "$IPA_DIR/Payload"
+          ditto "$APP" "$IPA_DIR/Payload/LibertyProMax.app"
+          (cd "$IPA_DIR" && ditto -c -k --sequesterRsrc --keepParent Payload "$CM_BUILD_DIR/LibertyProMax.ipa")
+      - name: Verify IPA and record reproducible build metadata
+        script: |
+          cd "$CM_BUILD_DIR/ios-source"
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          IPA="$CM_BUILD_DIR/LibertyProMax.ipa"
+          bytes="$(stat -f %z "$IPA")"
+          echo "IPA size: $bytes bytes"
+          if (( bytes < 10 * 1024 * 1024 )); then
+            echo "Unexpectedly small IPA" >&2
+            exit 1
+          fi
+          unzip -tq "$IPA"
+          check="$(mktemp -d "$CM_BUILD_DIR/.ipa-check.XXXXXX")"
+          ditto -x -k "$IPA" "$check"
+          app="$check/Payload/LibertyProMax.app"
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" = gtaiv
+          test "$(plutil -extract CFBundlePackageType raw "$app/Info.plist")" = APPL
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = iPhoneOS
+          test -x "$app/gtaiv"
+          test -s "$app/Assets.car"
+          test -s "$app/LauncherLogo.png"
+          test -s "$app/LauncherBackground.png"
+          background_size="$(sips -g pixelWidth -g pixelHeight "$app/LauncherBackground.png")"
+          echo "$background_size" | grep -q 'pixelWidth: 1672'
+          echo "$background_size" | grep -q 'pixelHeight: 941'
+          diff -qr Resources/VehicleImages "$app/VehicleImages"
+          for file in out/apple/build-ios/x86recomp/librecomp_*.dylib out/apple/prefix-ios/lib/libSDL3.0.dylib; do
+            test -s "$file"
+            test -s "$app/Frameworks/$(basename "$file")"
+          done
+          for binary in "$app/gtaiv" "$app"/Frameworks/*.dylib; do
+            xcrun lipo "$binary" -verify_arch arm64
+          done
+          codesign --verify --deep --strict "$app"
+          {
+            echo "Source: $(git rev-parse HEAD)"
+            echo "Workflow: $(git -C "$CM_BUILD_DIR" rev-parse HEAD)"
+            echo "Controls: $CONTROL_VARIANT"
+            echo "IPA bytes: $bytes"
+            echo "Previews: $(find Resources/VehicleImages -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+            echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+            xcodebuild -version
+          } > build-info.txt
+          shasum -a 256 "$IPA" > "$CM_BUILD_DIR/LibertyProMax.sha256"
+    artifacts:
+      - LibertyProMax.ipa
+      - LibertyProMax.sha256
+      - ios-source/build-info.txt

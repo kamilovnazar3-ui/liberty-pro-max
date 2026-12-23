@@ -448,7 +448,7 @@ void hook_00AC659A(Ctx& c) {
   // The episode being started; the game reads the list again for another.
   const uint32_t episode = Rd32(0x0112D788);
   static uint32_t added_for = 0xFFFFFFFFu;
-  if (FfData() && added_for != episode) {
+  if ((FfData() || !g_mod_imgs.empty()) && added_for != episode) {
     added_for = episode;
     const auto add = [&c](const std::string& path) {
       const uint32_t room = (uint32_t(path.size()) + 1 + 15) & ~15u;
@@ -458,7 +458,7 @@ void hook_00AC659A(Ctx& c) {
       c.esp += room;
       WarnF("gtaiv: update folder: archive %s added\n", path.c_str());
     };
-    for (const auto& [relative, guest] : Folder().imgs) {
+    if (FfData()) for (const auto& [relative, guest] : Folder().imgs) {
       if (!ArchiveForEpisode(relative, episode)) continue;
       // Keep the game's update device for files in the original update folder.
       const auto prefix = Game().guest_dir + "\\update\\";
