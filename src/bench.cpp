@@ -632,7 +632,8 @@ bool ApplyNeonInitialGroundCorrection(Ctx& c, uint32_t base, uint32_t vehicle,
 
 // Called only by TrainerFrame with its guest scratch space. Native pointer
 // outputs at kOut are not cleared by natives::Call, even on a failed lookup.
-void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green, int blue) {
+void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
+                      int red, int green, int blue, bool drawLights = true) {
   Wr32(base + kOut, 0);
   Native(c, base, GET_CAR_CHAR_IS_USING, {player, base + kOut});
   const uint32_t vehicle = Rd32(base + kOut);
@@ -692,6 +693,10 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
       gTrainerNeonBoundsModelHash.store(model, std::memory_order_release);
     }
   }
+
+  // Bounds are also cached while neon is disabled so the profile editor
+  // can open with this model's automatic four-zone layout.
+  if (!drawLights) return;
 
   const auto& layout = neonState.layout;
   if (!gNeonProfileChecked || gNeonProfileModel != model)
@@ -1089,7 +1094,7 @@ void TrainerFrame(Ctx& c) {
 
   if (!playerChar) neonState.Select(0, 0);
   if (playerChar) {
-    if (neonEnabled) DrawTrainerNeon(c, base, playerChar, neonRed, neonGreen, neonBlue);
+    DrawTrainerNeon(c, base, playerChar, neonRed, neonGreen, neonBlue, neonEnabled);
     if (applySavedInvincibility) {
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
       applySavedInvincibility = false;
