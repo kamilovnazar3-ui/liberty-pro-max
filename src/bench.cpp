@@ -855,7 +855,8 @@ void TrainerFrame(Ctx& c) {
   static uint32_t savedOutfitTexture[5] = {};
   static int32_t savedOutfitProps[11] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
   static bool neonEnabled = false;
-  static int neonRed = 48, neonGreen = 142, neonBlue = 255;
+  // Match NeonLights.net.dll's default Color.FromArgb(255, 0, 100, 255).
+  static int neonRed = 0, neonGreen = 100, neonBlue = 255;
   static unsigned extraMaskRefreshTicks = 0;
   constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
   // GTA IV base-game land vehicles. Keep hashes sourced from the GTA IV model table.
@@ -981,8 +982,8 @@ void TrainerFrame(Ctx& c) {
       const int legacy = i < 2 ? ::GtaivTrainerLoadSetting(110 + int(i), -1) : -1;
       savedOutfitProps[i] = ::GtaivTrainerLoadSetting(130 + int(i), legacy);
     }
-    neonRed = std::clamp(::GtaivTrainerLoadSetting(120, 48), 0, 255);
-    neonGreen = std::clamp(::GtaivTrainerLoadSetting(121, 142), 0, 255);
+    neonRed = std::clamp(::GtaivTrainerLoadSetting(120, 0), 0, 255);
+    neonGreen = std::clamp(::GtaivTrainerLoadSetting(121, 100), 0, 255);
     neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, 255), 0, 255);
     trainerSettingsLoaded = true;
     applySavedInvincibility = true;
