@@ -1862,6 +1862,14 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       [self showNeonProfileZone:zone modelHash:modelHash zones:zones];
     }]];
   }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Сбросить профиль модели" style:UIAlertActionStyleDestructive
+      handler:^(__unused UIAlertAction* action) {
+    GtaivTrainerDeleteNeonProfile(modelHash);
+    if (GtaivTrainerQueueCommand(97))
+      self->_trainerStatusLabel.text = @"Профиль удалён; восстановлена автоматическая раскладка";
+    else
+      self->_trainerStatusLabel.text = @"Профиль удалён; пересаживание в другой автомобиль применит сброс";
+  }]];
   [menu addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleCancel handler:nil]];
   menu.popoverPresentationController.sourceView = self;
   menu.popoverPresentationController.sourceRect = self.bounds;
@@ -2004,6 +2012,22 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     }
   }]];
   if (editing) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"Дублировать точку" style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      if (points.count >= recomp::gen::trainer::neon::kMaxProfilePointsPerZone) {
+        self->_trainerStatusLabel.text = @"Достигнут лимит точек в зоне";
+        return;
+      }
+      [points insertObject:[existing mutableCopy] atIndex:index + 1];
+      if ( [self saveNeonProfileModel:modelHash zones:zones] ) {
+        if (GtaivTrainerQueueCommand(97))
+          self->_trainerStatusLabel.text = @"Точка продублирована";
+        else
+          self->_trainerStatusLabel.text = @"Дубликат сохранён; смените автомобиль для применения";
+      } else {
+        self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
+      }
+    }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Удалить точку" style:UIAlertActionStyleDestructive
         handler:^(__unused UIAlertAction* action) {
       [points removeObjectAtIndex:index];
