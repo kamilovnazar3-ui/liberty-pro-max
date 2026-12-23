@@ -224,6 +224,7 @@ NSString* PresetKey(int context) {
     NSInteger control = -1;
     bool leftStick = false;
     bool camera = false;
+    bool menuClick = false;
     bool ignored = false;
     CGPoint start{}, last{}, at{}, offset{};
   };
@@ -533,6 +534,14 @@ NSString* PresetKey(int context) {
     }
     if(t.control>=0){
       [self press:t.control down:true];
+    }else if(_layout==kMenu){
+      // In game menus a direct screen tap must be a real mouse click, not
+      // merely a relative cursor movement. Keep this separate from the
+      // on-foot/vehicle camera and movement gestures.
+      MoveMouse(p.x-self.bounds.size.width*.5,
+                p.y-self.bounds.size.height*.5,_sensitivity);
+      SetMouseButton(MOUSE_LEFT,true);
+      t.menuClick=true;
     }else if(p.x<self.bounds.size.width*.5){
       bool occupied=false;for(auto& e:_tracks)occupied=occupied||e.second.leftStick;
       if(occupied)t.ignored=true;
@@ -588,6 +597,7 @@ NSString* PresetKey(int context) {
       continue;
     }
     if(t.control>=0)[self press:t.control down:false];
+    if(t.menuClick)SetMouseButton(MOUSE_LEFT,false);
     if(t.leftStick&&!t.ignored){
       if(_moveW)[self setKeyInput:'W' down:false];if(_moveA)[self setKeyInput:'A' down:false];
       if(_moveS)[self setKeyInput:'S' down:false];if(_moveD)[self setKeyInput:'D' down:false];
