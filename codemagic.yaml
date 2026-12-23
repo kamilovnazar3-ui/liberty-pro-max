@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: latest
       groups:
-        - liberty_dropbox
+        - Dropbox
       vars:
         CONTROL_VARIANT: pc-touch
     triggering:
