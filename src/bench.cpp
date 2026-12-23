@@ -123,6 +123,7 @@ enum : uint32_t {
   GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
   GET_BLIP_COORDS = 0x4C1E75DB,
   GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
+  GET_CAR_COORDINATES = 0x2D432EAB,
   GET_MODEL_DIMENSIONS = 0x191B7021,
   SET_CAR_COORDINATES = 0x567B6C56,
   GET_CHAR_HEADING = 0x057A3AC7,
@@ -520,13 +521,17 @@ std::uint32_t gNeonProfileVehicle = 0;
 bool gNeonProfileChecked = false;
 bool gNeonProfileGenerated = false;
 std::vector<RuntimeNeonPoint> gNeonProfilePoints;
+std::vector<RuntimeNeonPoint> gNeonProfileBasePoints;
 std::vector<neon::Probe> gNeonProfileProbes;
+std::uint32_t gNeonProfileCorrectedVehicle = 0;
 
 void LoadNeonProfileForModel(std::uint32_t model) {
   gNeonProfileModel = model;
   gNeonProfileChecked = true;
   gNeonProfilePoints.clear();
+  gNeonProfileBasePoints.clear();
   gNeonProfileProbes.clear();
+  gNeonProfileCorrectedVehicle = 0;
   gNeonProfileGenerated = false;
 
   std::size_t counts[4]{};
@@ -554,6 +559,59 @@ void LoadNeonProfileForModel(std::uint32_t model) {
     }
   }
   gNeonProfileProbes.resize(gNeonProfilePoints.size());
+  gNeonProfileBasePoints = gNeonProfilePoints;
+}
+
+// ApplyInitialGroundCorrection from NeonLights.net.dll, once per live vehicle.
+// Keep an unmodified model profile so a respawn on different terrain never
+// accumulates the previous vehicle's world-height correction.
+bool ApplyNeonInitialGroundCorrection(Ctx& c, uint32_t base, uint32_t vehicle,
+                                      gaddr ground, gaddr offset,
+                                      std::vector<RuntimeNeonPoint>& points) {
+  if (!ground || !offset || points.empty()) return false;
+  static gaddr getCarCoordinates = 0;
+  if (!getCarCoordinates)
+    getCarCoordinates = natives::Find(c, GET_CAR_COORDINATES);
+  if (!getCarCoordinates) return false;
+
+  const uint32_t invalid = Bits(std::numeric_limits<float>::quiet_NaN());
+  static_assert(kOut + 4 * sizeof(float) <= kSize);
+  for (unsigned i = 0; i < 3; ++i) Wr32(base + kOut + 4 * i, invalid);
+  natives::Call(c, base, getCarCoordinates,
+      {vehicle, base + kOut, base + kOut + 4, base + kOut + 8});
+  const float vehicleX = Float(Rd32(base + kOut));
+  const float vehicleY = Float(Rd32(base + kOut + 4));
+  const float vehicleZ = Float(Rd32(base + kOut + 8));
+  if (!std::isfinite(vehicleX) || !std::isfinite(vehicleY) ||
+      !std::isfinite(vehicleZ)) return false;
+
+  Wr32(base + kOut + 12, invalid);
+  const uint32_t groundResult = natives::Call(c, base, ground,
+      {Bits(vehicleX), Bits(vehicleY), Bits(vehicleZ + 5.0f),
+       base + kOut + 12});
+  const float groundZ = Float(Rd32(base + kOut + 12));
+  if (!(groundResult & 0xFFu) || !std::isfinite(groundZ)) return false;
+
+  const float vehicleGroundDelta = vehicleZ - groundZ;
+  if (vehicleGroundDelta < -1.0f || vehicleGroundDelta > 2.5f)
+    return true;  // Original DLL skips correction when the vehicle is airborne/invalid.
+
+  for (unsigned i = 0; i < 3; ++i) Wr32(base + kOut + 4 * i, invalid);
+  natives::Call(c, base, offset,
+      {vehicle, Bits(0.0f), Bits(0.0f), Bits(points.front().point.z),
+       base + kOut, base + kOut + 4, base + kOut + 8});
+  const float firstPointWorldZ = Float(Rd32(base + kOut + 8));
+  if (!std::isfinite(firstPointWorldZ)) return false;
+
+  const float correction =
+      neon::InitialGroundCorrection(vehicleZ, groundZ, firstPointWorldZ);
+  if (correction > 0.0f) {
+    for (RuntimeNeonPoint& point : points) {
+      point.point.z += correction;
+      if (!point.point.Valid()) return false;
+    }
+  }
+  return true;
 }
 }  // namespace
 
@@ -617,6 +675,9 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
     LoadNeonProfileForModel(model);
   if (gNeonProfileVehicle != vehicle) {
     gNeonProfileVehicle = vehicle;
+    gNeonProfileCorrectedVehicle = 0;
+    if (!gNeonProfileBasePoints.empty())
+      gNeonProfilePoints = gNeonProfileBasePoints;
     std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
   }
   // A saved model profile always wins. Otherwise create one four-zone
@@ -636,6 +697,18 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
               {p, static_cast<neon::Zone>(zone)});
       }
       gNeonProfileProbes.resize(gNeonProfilePoints.size());
+      gNeonProfileBasePoints = gNeonProfilePoints;
+    }
+  }
+  if (!gNeonProfilePoints.empty() && gNeonProfileBasePoints.empty())
+    gNeonProfileBasePoints = gNeonProfilePoints;
+  if (gNeonProfileCorrectedVehicle != vehicle &&
+      !gNeonProfileBasePoints.empty()) {
+    gNeonProfilePoints = gNeonProfileBasePoints;
+    if (ApplyNeonInitialGroundCorrection(c, base, vehicle, ground, offset,
+                                         gNeonProfilePoints)) {
+      gNeonProfileCorrectedVehicle = vehicle;
+      std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
     }
   }
   const bool hasCustomProfile = !gNeonProfilePoints.empty();
@@ -1267,7 +1340,10 @@ void TrainerFrame(Ctx& c) {
       gNeonProfileChecked = false;
       gNeonProfileModel = 0;
       gNeonProfilePoints.clear();
+      gNeonProfileBasePoints.clear();
       gNeonProfileProbes.clear();
+      gNeonProfileCorrectedVehicle = 0;
+      gNeonProfileVehicle = 0;
       neonState.Select(0, 0);
       WarnF("gtaiv: trainer: neon model profile cache invalidated\n");
     } else if (command >= 84 && command <= 92) {
