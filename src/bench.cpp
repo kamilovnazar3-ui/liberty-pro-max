@@ -597,15 +597,18 @@ bool ApplyNeonInitialGroundCorrection(Ctx& c, uint32_t base, uint32_t vehicle,
   const float vehicleX = Float(Rd32(base + kOut));
   const float vehicleY = Float(Rd32(base + kOut + 4));
   const float vehicleZ = Float(Rd32(base + kOut + 8));
+  // The DLL invokes this correction once when vehicle configuration changes;
+  // an unavailable/invalid sample skips correction rather than retrying it
+  // every frame and shifting the profile later when collision data appears.
   if (!std::isfinite(vehicleX) || !std::isfinite(vehicleY) ||
-      !std::isfinite(vehicleZ)) return false;
+      !std::isfinite(vehicleZ)) return true;
 
   Wr32(base + kOut + 12, invalid);
-  const uint32_t groundResult = natives::Call(c, base, ground,
+  natives::Call(c, base, ground,
       {Bits(vehicleX), Bits(vehicleY), Bits(vehicleZ + 5.0f),
        base + kOut + 12});
   const float groundZ = Float(Rd32(base + kOut + 12));
-  if (!(groundResult & 0xFFu) || !std::isfinite(groundZ)) return false;
+  if (!std::isfinite(groundZ)) return true;
 
   const float vehicleGroundDelta = vehicleZ - groundZ;
   if (vehicleGroundDelta < -1.0f || vehicleGroundDelta > 2.5f)
@@ -616,14 +619,13 @@ bool ApplyNeonInitialGroundCorrection(Ctx& c, uint32_t base, uint32_t vehicle,
       {vehicle, Bits(0.0f), Bits(0.0f), Bits(points.front().point.z),
        base + kOut, base + kOut + 4, base + kOut + 8});
   const float firstPointWorldZ = Float(Rd32(base + kOut + 8));
-  if (!std::isfinite(firstPointWorldZ)) return false;
+  if (!std::isfinite(firstPointWorldZ)) return true;
 
   const float correction =
       neon::InitialGroundCorrection(vehicleZ, groundZ, firstPointWorldZ);
   if (correction > 0.0f) {
     for (RuntimeNeonPoint& point : points) {
       point.point.z += correction;
-      if (!point.point.Valid()) return false;
     }
   }
   return true;
