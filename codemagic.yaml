@@ -62,7 +62,6 @@ workflows:
       - name: Render vehicle previews from the verified game assets
         script: |
           cd "$CM_BUILD_DIR/ios-source"
-          cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
           source tools/local.env
           ASSET_DIR="$CM_BUILD_DIR/.codemagic-assets"
@@ -163,7 +162,6 @@ workflows:
       - name: Bundle, ad-hoc sign and package IPA for SideStore
         script: |
           cd "$CM_BUILD_DIR/ios-source"
-          cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
           source tools/local.env
           zsh tools/ios_bundle.sh
@@ -176,7 +174,6 @@ workflows:
           (cd "$IPA_DIR" && ditto -c -k --sequesterRsrc --keepParent Payload "$CM_BUILD_DIR/LibertyProMax.ipa")
       - name: Verify IPA and record reproducible build metadata
         script: |
-          cd "$CM_BUILD_DIR/ios-source"
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
