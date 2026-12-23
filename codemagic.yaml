@@ -1,0 +1,171 @@
+workflows:
+  liberty-ios:
+    name: Liberty Pro Max iOS ARM64
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      groups:
+        - liberty_dropbox
+      vars:
+        CONTROL_VARIANT: pc-touch
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: fix/front-neon-dll-layout
+          include: true
+          source: true
+      cancel_previous_builds: false
+    scripts:
+      - name: Verify Apple Silicon and Xcode
+        script: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          XCODE_VERSION="$(xcodebuild -version | awk '/^Xcode / {v=$2} END {print v}')"
+          if [[ "${XCODE_VERSION%%.*}" -lt 26 ]]; then
+            echo "Xcode 26 or newer is required; found $XCODE_VERSION" >&2
+            exit 1
+          fi
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Install build tools
+        script: |
+          set -euo pipefail
+          for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python; do
+            brew list "$package" >/dev/null 2>&1 || brew install "$package"
+          done
+      - name: Download GTA IV source assets from Dropbox
+        script: |
+          set -euo pipefail
+          : "${DROPBOX_APP_KEY:?Missing DROPBOX_APP_KEY in Codemagic group liberty_dropbox}"
+          : "${DROPBOX_APP_SECRET:?Missing DROPBOX_APP_SECRET in Codemagic group liberty_dropbox}"
+          : "${DROPBOX_REFRESH_TOKEN:?Missing DROPBOX_REFRESH_TOKEN in Codemagic group liberty_dropbox}"
+          ASSET_DIR="$CM_BUILD_DIR/.codemagic-assets"
+          GAME_DIR="$ASSET_DIR/gtaiv-game"
+          ICON_DIR="$ASSET_DIR/icons"
+          mkdir -p "$GAME_DIR/pc" "$ICON_DIR"
+          TOKEN_JSON="$(curl --fail --silent --show-error --retry 3 \
+            -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
+            --data-urlencode "grant_type=refresh_token" \
+            --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
+            https://api.dropbox.com/oauth2/token)"
+          DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$TOKEN_JSON")"
+          download_dropbox() {
+            local remote="$1" output="$2" code
+            code="$(curl --silent --show-error --retry 3 --output "$output" --write-out '%{http_code}' \
+              -X POST -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+              -H "Dropbox-API-Arg: {\"path\":\"$remote\"}" \
+              https://content.dropboxapi.com/2/files/download || true)"
+            if [[ "$code" != "200" ]]; then
+              echo "Dropbox download failed for $remote (HTTP $code)" >&2
+              cat "$output" || true
+              exit 1
+            fi
+          }
+          download_dropbox "/GTAIV.exe" "$GAME_DIR/GTAIV.exe"
+          download_dropbox "/vehicles.img" "$GAME_DIR/pc/vehicles.img"
+          download_dropbox "/AppIcon.png" "$ICON_DIR/icon1024.png"
+          [[ "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" == "MZ" ]]
+          [[ "$(stat -f%z "$GAME_DIR/pc/vehicles.img")" == "90306560" ]]
+          [[ "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \n')" == "89504e470d0a1a0a" ]]
+          mkdir -p tools
+          printf 'GTAIV_GAME_DIR=%s\n' "$GAME_DIR" > tools/local.env
+          echo "Downloaded and validated GTAIV.exe, vehicles.img and AppIcon.png."
+      - name: Render vehicle previews from the user's vehicles.img
+        script: |
+          set -euo pipefail
+          ASSET_DIR="$CM_BUILD_DIR/.codemagic-assets"
+          GAME_DIR="$ASSET_DIR/gtaiv-game"
+          OPENRAGE_ARCHIVE="$ASSET_DIR/openrage-macos-arm64.tar.gz"
+          OPENRAGE_DIR="$ASSET_DIR/openrage"
+          python3 -m venv "$ASSET_DIR/render-venv"
+          "$ASSET_DIR/render-venv/bin/pip" install --disable-pip-version-check Pillow
+          curl --fail --location --retry 3 \
+            https://github.com/Two-Play/openRAGE/releases/download/v0.9.0/openrage-v0.9.0-macos-arm64.tar.gz \
+            -o "$OPENRAGE_ARCHIVE"
+          mkdir -p "$OPENRAGE_DIR"
+          tar -xzf "$OPENRAGE_ARCHIVE" -C "$OPENRAGE_DIR"
+          OPENRAGE_BIN="$(find "$OPENRAGE_DIR" -type f -name openrage -perm -u+x -print -quit)"
+          test -n "$OPENRAGE_BIN"
+          "$OPENRAGE_BIN" --version
+          "$ASSET_DIR/render-venv/bin/python" tools/render_gtaiv_vehicle_previews.py \
+            --openrage "$OPENRAGE_BIN" --game-dir "$GAME_DIR" \
+            --catalog src/trainer_vehicles.h --output Resources/VehicleImages --jobs 4
+      - name: Fetch pinned x86recomp source
+        script: |
+          set -euo pipefail
+          mkdir -p vendor
+          git clone https://github.com/Awis13/x86recomp.git vendor/x86recomp
+          git -C vendor/x86recomp checkout 94d677cb5347886ca95f2a0b63f505468d90b2ab
+          test "$(git -C vendor/x86recomp rev-parse HEAD)" = "94d677cb5347886ca95f2a0b63f505468d90b2ab"
+      - name: Verify and syntax-check iOS sources
+        script: |
+          set -euo pipefail
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -I/opt/homebrew/include src/touch_ios.mm
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -Ivendor/x86recomp/src -I/opt/homebrew/include src/touch_pc_ios.mm
+          xcrun --sdk iphoneos clang++ -fsyntax-only -x objective-c++ \
+            -std=c++20 -fobjc-arc -fblocks -target arm64-apple-ios17.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            src/trainer_glass_metal.mm
+      - name: Apply pinned MetalFX compatibility patch
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("vendor/x86recomp/src/runtime/gfx/rt_denoise.mm")
+          s = p.read_text()
+          old = """    MTLTextureUsage reactive_usage;
+              if (@available(macOS 27.0, iOS 27.0, tvOS 27.0, *))
+                reactive_usage = sc.reactiveMaskTextureUsage;
+              else
+                reactive_usage = sc.reactiveTextureUsage;"""
+          new = """    MTLTextureUsage reactive_usage = sc.reactiveTextureUsage;"""
+          if old not in s:
+              raise SystemExit("Expected MetalFX compatibility block was not found; refusing an unsafe patch.")
+          p.write_text(s.replace(old, new, 1))
+          PY
+      - name: Apply trainer runtime overlays
+        script: |
+          set -euo pipefail
+          python3 tools/apply_trainer_glass_runtime.py
+          python3 tools/apply_enb_simple079.py
+      - name: Build host-side GTA IV lifter
+        script: |
+          set -euo pipefail
+          cmake --preset release
+          cmake --build --preset release --parallel 4
+      - name: Lift the user's GTA IV 1.0.8.0 executable
+        script: |
+          set -euo pipefail
+          tools/lift.sh
+      - name: Build iOS dependencies
+        script: |
+          set -euo pipefail
+          PLATFORMS=ios zsh tools/apple_deps.sh
+      - name: Compile native iOS ARM64 app
+        script: |
+          set -euo pipefail
+          PC_TOUCH=OFF
+          if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
+          cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH"
+          cmake --build --preset iphoneos --parallel 3
+      - name: Bundle, ad-hoc sign and package IPA for SideStore
+        script: |
+          set -euo pipefail
+          ICONS="$CM_BUILD_DIR/.codemagic-assets/icons" zsh tools/ios_bundle.sh
+          APP="out/apple/out/LibertyProMax.app"
+          test -d "$APP"
+          IPA_DIR="$CM_BUILD_DIR/.codemagic-ipa"
+          rm -rf "$IPA_DIR"
+          mkdir -p "$IPA_DIR/Payload"
+          ditto "$APP" "$IPA_DIR/Payload/LibertyProMax.app"
+          (cd "$IPA_DIR" && ditto -c -k --sequesterRsrc --keepParent Payload "$CM_BUILD_DIR/LibertyProMax.ipa")
+          unzip -t "$CM_BUILD_DIR/LibertyProMax.ipa"
+    artifacts:
+      - LibertyProMax.ipa
