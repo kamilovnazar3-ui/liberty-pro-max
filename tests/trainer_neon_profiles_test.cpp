@@ -39,6 +39,16 @@ int main() {
          automatic.Points(Zone::Rear).size());
   assert(automatic.Points(Zone::Left).front().x !=
          automatic.Points(Zone::Right).front().x);
+  for (const auto& zone : automatic.zones)
+    for (const Point& p : zone) assert(std::fabs(p.z + 0.40f) < 0.0001f);
+  const float rearWheelCenter = cometBounds.minY +
+      (cometBounds.maxY - cometBounds.minY) * 0.22f;
+  for (const Point& p : automatic.Points(Zone::Left)) {
+    assert(std::fabs(p.y - wheelCenter) >
+           (cometBounds.maxY - cometBounds.minY) * 0.10f);
+    assert(std::fabs(p.y - rearWheelCenter) >
+           (cometBounds.maxY - cometBounds.minY) * 0.10f);
+  }
   const float wheelCenter = cometBounds.maxY -
       (cometBounds.maxY - cometBounds.minY) * 0.22f;
   for (const Point& p : automatic.Points(Zone::Left))
