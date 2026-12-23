@@ -1879,7 +1879,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     counts[zone] = points.count;
     total += counts[zone];
   }
-  if (!total) return NO;
+  if (!total) {
+    // An entirely empty four-zone layout means "remove the custom profile"
+    // and restore the generated fallback for this model.
+    GtaivTrainerDeleteNeonProfile(modelHash);
+    return YES;
+  }
   std::vector<float> packed;
   packed.reserve(total * 3);
   for (NSUInteger zone = 0; zone < 4; ++zone) {
