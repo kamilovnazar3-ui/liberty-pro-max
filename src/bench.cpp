@@ -34,6 +34,7 @@
 #include "trainer_neon.h"
 #include "trainer_vehicle_extras.h"
 #include "trainer_neon_profiles.h"
+#include "trainer_neon_denylist.h"
 #include "trainer_neon_storage.h"
 
 #if defined(__APPLE__)
@@ -570,7 +571,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   Native(c, base, GET_CAR_MODEL, {vehicle, base + kOut});
   const uint32_t model = Rd32(base + kOut);
   neonState.Select(vehicle, model);
-  if (!model) return;
+  if (!model || neon::IsDeniedModel(model)) return;
 
   static gaddr point = 0, ground = 0, offset = 0, dimensions = 0;
   static uint32_t dimensionsModel = 0;
