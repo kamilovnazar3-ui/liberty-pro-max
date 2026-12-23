@@ -597,6 +597,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
                   modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
 - (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones;
 - (UIViewController*)trainerPresenter;
+- (void)setPCTrainerEditing:(BOOL);
+- (int)selectPCTrainerElementAt:(CGPoint)point center:(CGPoint*)center;
+- (void)movePCTrainerElement:(int)selection center:(CGPoint)center;
+- (void)savePCTrainerElement:(int)selection;
+- (BOOL)resizePCTrainerElement:(int)selection increase:(BOOL)increase;
+- (BOOL)changePCTrainerElementOpacity:(int)selection increase:(BOOL)increase;
 @end
 
 @implementation GtaivTouchView {
@@ -643,6 +649,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   BOOL _trainerMoved;
   UIView* _trainerPanel;
   UIVisualEffectView* _trainerGlass;
+  CGFloat _trainerButtonBaseAlpha, _trainerPanelBaseAlpha, _trainerPanelScale, _trainerButtonSide;
+  BOOL _trainerPanelWasHidden, _pcTrainerEditing;
   UIGlassContainerEffect* _trainerGlassContainer;
   UIVisualEffectView* _trainerMiddleGlass;
   NSUInteger _trainerButtonPulseGeneration;
@@ -787,7 +795,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlass.clipsToBounds = YES;
     [_trainerButton insertSubview:_trainerButtonGlass atIndex:0];
     _trainerButtonGlass.hidden = YES;  // replaced by the live Metal refraction pass
-    _trainerButton.alpha = 0.94;
+    NSUserDefaults* trainerDefaults=[NSUserDefaults standardUserDefaults];
+    _trainerButtonBaseAlpha=[trainerDefaults objectForKey:@"GtaivTrainerButtonOpacity"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerButtonOpacity"],.08,1):.94;
+    _trainerPanelBaseAlpha=[trainerDefaults objectForKey:@"GtaivTrainerPanelOpacity"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerPanelOpacity"],.08,1):1;
+    _trainerPanelScale=[trainerDefaults objectForKey:@"GtaivTrainerPanelScale"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerPanelScale"],.62,1.25):1;
+    _trainerButtonSide=[trainerDefaults objectForKey:@"GtaivTrainerButtonSize"]?std::clamp<CGFloat>([trainerDefaults doubleForKey:@"GtaivTrainerButtonSize"],36,100):52;
+    _pcTrainerEditing=NO;
+    _trainerButton.alpha=_trainerButtonBaseAlpha;
     [_trainerButton addTarget:self action:@selector(revealTrainerButton) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(pressTrainerButtonGlass) forControlEvents:UIControlEventTouchDown];
     [_trainerButton addTarget:self action:@selector(toggleTrainerPanel) forControlEvents:UIControlEventTouchUpInside];
@@ -828,6 +842,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerPanel.layer.borderColor = [UIColor colorWithRed:0.30 green:0.66 blue:1 alpha:0.30].CGColor;
     _trainerPanel.layer.shadowColor = UIColor.blackColor.CGColor;
     _trainerPanel.layer.shadowOpacity = 0.42;
+    _trainerPanel.alpha=_trainerPanelBaseAlpha;
     _trainerPanel.layer.shadowRadius = 20;
     _trainerPanel.layer.shadowOffset = CGSizeMake(0, 8);
     _trainerPanel.clipsToBounds = YES;
@@ -1399,11 +1414,11 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensUp.frame = CGRectMake(right - 42, 12, 42, 38);
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
-  // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 64, 12, 52, 52);
-  _trainerButtonGlass.frame = _trainerButton.bounds;
-  _trainerButton.layer.cornerRadius = 26;
-  _trainerButtonGlass.layer.cornerRadius = 26;
+  const CGFloat trainerSide=_trainerButtonSide;
+  _trainerButton.frame=CGRectMake(right-trainerSide-12,12,trainerSide,trainerSide);
+  _trainerButtonGlass.frame=_trainerButton.bounds;
+  _trainerButton.layer.cornerRadius=trainerSide*.5;
+  _trainerButtonGlass.layer.cornerRadius=trainerSide*.5;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -1414,20 +1429,22 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         std::clamp<CGFloat>(cx, halfW, std::max<CGFloat>(halfW, width - halfW)),
         std::clamp<CGFloat>(cy, halfH, std::max<CGFloat>(halfH, height - halfH)));
   }
-  _trainerButtonGlow.frame = CGRectInset(_trainerButton.frame, -4, -4);
-  _trainerButtonGlow.layer.cornerRadius = 30;
-  _trainerButtonGlow.layer.shadowPath =
-      [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:30].CGPath;
+  const CGFloat glowRadius=trainerSide*.5+4;
+  _trainerButtonGlow.frame=CGRectInset(_trainerButton.frame,-4,-4);
+  _trainerButtonGlow.layer.cornerRadius=glowRadius;
+  _trainerButtonGlow.layer.shadowPath=[UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:glowRadius].CGPath;
 
   // Three-column Liquid Glass layout: reference canvas is 926x428 pt.
   // The content block targets 666x261 pt (126 + 14 + 254 + 14 + 256).
-  const CGFloat scale = std::min<CGFloat>(1.0,
-      std::min((width - 24) / 666.0, (height - 82) / 261.0));
-  const CGFloat panelW = 666.0 * std::max<CGFloat>(0.62, scale);
-  const CGFloat panelH = 261.0 * std::max<CGFloat>(0.62, scale);
-  const CGFloat panelX = (width - panelW) * 0.5;
-  const CGFloat panelY = std::max<CGFloat>(54, (height - panelH) * 0.5 + 14);
-  _trainerPanel.frame = CGRectMake(panelX, panelY, panelW, panelH);
+  const CGFloat available=std::min<CGFloat>((width-24)/666.0,(height-82)/261.0);
+  const CGFloat scale=std::max<CGFloat>(.62,std::min(_trainerPanelScale,available));
+  const CGFloat panelW=666.0*scale,panelH=261.0*scale;
+  const CGFloat panelX=(width-panelW)*.5,panelY=std::max<CGFloat>(54,(height-panelH)*.5+14);
+  _trainerPanel.frame=CGRectMake(panelX,panelY,panelW,panelH);
+  if([trainerDefaults objectForKey:@"GtaivTrainerPanelX"]&&[trainerDefaults objectForKey:@"GtaivTrainerPanelY"]){
+    CGFloat hw=panelW*.5,hh=panelH*.5,cx=[trainerDefaults doubleForKey:@"GtaivTrainerPanelX"]*width,cy=[trainerDefaults doubleForKey:@"GtaivTrainerPanelY"]*height;
+    _trainerPanel.center=CGPointMake(std::clamp<CGFloat>(cx,hw,std::max<CGFloat>(hw,width-hw)),std::clamp<CGFloat>(cy,hh,std::max<CGFloat>(hh,height-hh)));
+  }
 
   const CGFloat s = panelW / 666.0;
   const CGFloat sidebarW = 126.0 * s;
@@ -1654,7 +1671,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
       animations:^{
         if (generation != self->_trainerButtonPulseGeneration) return;
-        self->_trainerButton.alpha = 0.68;
+        self->_trainerButton.alpha = self->_trainerButtonBaseAlpha * 0.72;
         self->_trainerButton.layer.shadowOpacity = 0.12;
         self->_trainerButton.layer.shadowRadius = 7.0;
         self->_trainerButton.layer.borderColor =
@@ -1684,7 +1701,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   const NSUInteger generation = _trainerButtonPulseGeneration;
   [_trainerButton.layer removeAllAnimations];
   [_trainerButtonGlow.layer removeAllAnimations];
-  _trainerButton.alpha = 1.0;
+  _trainerButton.alpha = _trainerButtonBaseAlpha;
   _trainerButtonGlow.alpha = 1.0;
   _trainerButtonGlow.backgroundColor =
       [UIColor colorWithRed:0.10 green:0.48 blue:1.0 alpha:0.28];
@@ -1758,7 +1775,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 
 - (void)toggleTrainerPanel {
-  if (_editing) return;
+  if (_editing || _pcTrainerEditing) return;
   if (_trainerMoved) {
     _trainerMoved = NO;
     return;
@@ -3003,7 +3020,80 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   }
 }
 
+- (void)setPCTrainerEditing:(BOOL)editing {
+  if(_pcTrainerEditing==editing)return;
+  _pcTrainerEditing=editing;
+  if(editing){
+    _trainerPanelWasHidden=_trainerPanel.hidden;_trainerPanel.hidden=NO;
+    _trainerButton.hidden=NO;_trainerButtonGlow.hidden=NO;
+    _trainerButton.userInteractionEnabled=NO;_trainerPanel.userInteractionEnabled=NO;
+  }else{
+    _trainerPanel.hidden=_trainerPanelWasHidden;
+    _trainerButton.userInteractionEnabled=YES;_trainerPanel.userInteractionEnabled=YES;
+    _trainerButton.alpha=_trainerButtonBaseAlpha;[self revealTrainerButton];
+  }
+  [self updateMetalGlassGeometry];
+}
+- (int)selectPCTrainerElementAt:(CGPoint)p center:(CGPoint*)center {
+  if(!_pcTrainerEditing)return -1;
+  if(!_trainerButton.hidden&&CGRectContainsPoint(_trainerButton.frame,p)){if(center)*center=_trainerButton.center;return -3;}
+  if(!_trainerPanel.hidden&&CGRectContainsPoint(_trainerPanel.frame,p)){if(center)*center=_trainerPanel.center;return -4;}
+  return -1;
+}
+- (void)movePCTrainerElement:(int)selection center:(CGPoint)c {
+  if(!_pcTrainerEditing)return;
+  if(selection==-3){
+    CGFloat h=_trainerButton.bounds.size.width*.5;
+    _trainerButton.center=CGPointMake(std::clamp<CGFloat>(c.x,h,self.bounds.size.width-h),std::clamp<CGFloat>(c.y,h,self.bounds.size.height-h));
+    _trainerButtonGlow.center=_trainerButton.center;
+  }else if(selection==-4){
+    CGFloat hw=_trainerPanel.bounds.size.width*.5,hh=_trainerPanel.bounds.size.height*.5;
+    _trainerPanel.center=CGPointMake(std::clamp<CGFloat>(c.x,hw,self.bounds.size.width-hw),std::clamp<CGFloat>(c.y,hh,self.bounds.size.height-hh));
+    [self updateMetalGlassGeometry];
+  }
+}
+- (void)savePCTrainerElement:(int)selection {
+  NSUserDefaults*d=NSUserDefaults.standardUserDefaults;
+  if(selection==-3){
+    [d setDouble:_trainerButton.center.x/std::max<CGFloat>(1,self.bounds.size.width) forKey:@"GtaivTrainerButtonX"];
+    [d setDouble:_trainerButton.center.y/std::max<CGFloat>(1,self.bounds.size.height) forKey:@"GtaivTrainerButtonY"];
+  }else if(selection==-4){
+    [d setDouble:_trainerPanel.center.x/std::max<CGFloat>(1,self.bounds.size.width) forKey:@"GtaivTrainerPanelX"];
+    [d setDouble:_trainerPanel.center.y/std::max<CGFloat>(1,self.bounds.size.height) forKey:@"GtaivTrainerPanelY"];
+  }
+}
+- (BOOL)resizePCTrainerElement:(int)selection increase:(BOOL)increase {
+  if(!_pcTrainerEditing)return NO;
+  NSUserDefaults*d=NSUserDefaults.standardUserDefaults;
+  if(selection==-3){
+    _trainerButtonSide=std::clamp<CGFloat>(_trainerButtonSide+(increase?8:-8),36,100);
+    [d setDouble:_trainerButtonSide forKey:@"GtaivTrainerButtonSize"];
+    [self setNeedsLayout];[self layoutIfNeeded];return YES;
+  }
+  if(selection==-4){
+    _trainerPanelScale=std::clamp<CGFloat>(_trainerPanelScale+(increase?.05:-.05),.62,1.25);
+    [d setDouble:_trainerPanelScale forKey:@"GtaivTrainerPanelScale"];
+    [self setNeedsLayout];[self layoutIfNeeded];[self updateMetalGlassGeometry];return YES;
+  }
+  return NO;
+}
+- (BOOL)changePCTrainerElementOpacity:(int)selection increase:(BOOL)increase {
+  if(!_pcTrainerEditing)return NO;
+  CGFloat delta=increase?.08:-.08;NSUserDefaults*d=NSUserDefaults.standardUserDefaults;
+  if(selection==-3){
+    _trainerButtonBaseAlpha=std::clamp<CGFloat>(_trainerButtonBaseAlpha+delta,.08,1);
+    [d setDouble:_trainerButtonBaseAlpha forKey:@"GtaivTrainerButtonOpacity"];
+    _trainerButton.alpha=_trainerButtonBaseAlpha;[self updateMetalGlassGeometry];return YES;
+  }
+  if(selection==-4){
+    _trainerPanelBaseAlpha=std::clamp<CGFloat>(_trainerPanelBaseAlpha+delta,.08,1);
+    [d setDouble:_trainerPanelBaseAlpha forKey:@"GtaivTrainerPanelOpacity"];
+    _trainerPanel.alpha=_trainerPanelBaseAlpha;[self updateMetalGlassGeometry];return YES;
+  }
+  return NO;
+}
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent*)event {
+  if(g_trainer_only&&_pcTrainerEditing)return NO;
   if (!g_trainer_only) return [super pointInside:point withEvent:event];
   if (_trainerButton && !_trainerButton.hidden &&
       CGRectContainsPoint(CGRectInset(_trainerButton.frame, -8, -9), point)) return YES;
@@ -3363,6 +3453,25 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 }
 
 @end
+
+static GtaivTouchView* TrainerViewForPCBridge(){
+  for(UIScene*scene in UIApplication.sharedApplication.connectedScenes){
+    if(![scene isKindOfClass:UIWindowScene.class])continue;
+    for(UIWindow*w in ((UIWindowScene*)scene).windows){
+      if(!w.isKeyWindow||!w.rootViewController.view)continue;
+      for(UIView*v in w.rootViewController.view.subviews)if([v isKindOfClass:GtaivTouchView.class])return (GtaivTouchView*)v;
+    }
+  }return nil;
+}
+extern "C" void GtaivTrainerOverlaySetPCEditing(bool editing){[TrainerViewForPCBridge() setPCTrainerEditing:editing?YES:NO];}
+extern "C" int GtaivTrainerOverlaySelectAt(CGFloat x,CGFloat y,CGFloat*cx,CGFloat*cy){
+  GtaivTouchView*v=TrainerViewForPCBridge();if(!v)return -1;CGPoint c=CGPointZero;
+  int s=[v selectPCTrainerElementAt:CGPointMake(x,y) center:&c];if(cx)*cx=c.x;if(cy)*cy=c.y;return s;
+}
+extern "C" void GtaivTrainerOverlayMoveSelected(int s,CGFloat x,CGFloat y){[TrainerViewForPCBridge() movePCTrainerElement:s center:CGPointMake(x,y)];}
+extern "C" void GtaivTrainerOverlaySaveSelected(int s){[TrainerViewForPCBridge() savePCTrainerElement:s];}
+extern "C" bool GtaivTrainerOverlayResizeSelected(int s,bool up){return [TrainerViewForPCBridge() resizePCTrainerElement:s increase:up?YES:NO];}
+extern "C" bool GtaivTrainerOverlayChangeSelectedOpacity(int s,bool up){return [TrainerViewForPCBridge() changePCTrainerElementOpacity:s increase:up?YES:NO];}
 
 // main.cpp: once the launcher is gone.
 void GtaivTrainerOverlayStart() {

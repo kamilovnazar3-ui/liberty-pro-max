@@ -19,6 +19,12 @@
 // Trainer overlay is implemented in touch_ios.mm and called by the PC-touch driver.
 extern void GtaivTrainerOverlayStart();
 extern void GtaivTrainerOverlayBringToFront();
+extern "C" void GtaivTrainerOverlaySetPCEditing(bool);
+extern "C" int GtaivTrainerOverlaySelectAt(CGFloat,CGFloat,CGFloat*,CGFloat*);
+extern "C" void GtaivTrainerOverlayMoveSelected(int,CGFloat,CGFloat);
+extern "C" void GtaivTrainerOverlaySaveSelected(int);
+extern "C" bool GtaivTrainerOverlayResizeSelected(int,bool);
+extern "C" bool GtaivTrainerOverlayChangeSelectedOpacity(int,bool);
 
 namespace {
 enum Context { kOnFoot, kInVehicle, kMenu };
@@ -458,6 +464,7 @@ NSString* PresetKey(int context) {
 }
 - (void)toggleEdit {
   _editing=!_editing;
+  GtaivTrainerOverlaySetPCEditing(_editing);
   for(UIButton* b in @[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp,_presets])b.hidden=!_editing;
   _sensitivityLabel.hidden=!_editing;
   if(!_editing){[self saveLayout];_selected=-1;_stickRing.hidden=YES;}
@@ -498,6 +505,9 @@ NSString* PresetKey(int context) {
   _defs.erase(_defs.begin()+_selected);_selected=-1;[self saveLayout];
 }
 - (void)resizeControl:(UIButton*)sender {
+  if (_selected == -3 || _selected == -4) {
+    GtaivTrainerOverlayResizeSelected((int)_selected, sender == _larger); return;
+  }
   if(_selected == -1 || _selected < -2 || (_selected >= 0 && _selected >= (NSInteger)_views.count))return;
   CGFloat delta=sender==_larger?8:-8;
   if(_selected==-2){_stickRadius=std::clamp<CGFloat>(_stickRadius+delta,28,110);_stickRing.bounds=CGRectMake(0,0,_stickRadius*2,_stickRadius*2);[NSUserDefaults.standardUserDefaults setDouble:_stickRadius forKey:@"GtaivPCTouchStickRadius"];return;}
@@ -507,6 +517,9 @@ NSString* PresetKey(int context) {
   for(UIView* sub in v.subviews)sub.frame=v.bounds;[self saveControl:_selected];
 }
 - (void)changeOpacity:(UIButton*)sender {
+  if (_selected == -3 || _selected == -4) {
+    GtaivTrainerOverlayChangeSelectedOpacity((int)_selected, sender == _opacityUp); return;
+  }
   if(_selected<0||_selected>=(NSInteger)_views.count)return;
   UIView* v=_views[_selected];v.alpha=std::clamp<CGFloat>(v.alpha+(sender==_opacityUp?.08:-.08),.08,1);
   [self saveControl:_selected];
@@ -552,6 +565,12 @@ NSString* PresetKey(int context) {
   for(UITouch* touch in touches){
     CGPoint p=[touch locationInView:self];Track t;t.start=t.last=t.at=p;
     if(_editing){
+      CGFloat cx=0,cy=0;
+      int trainer=GtaivTrainerOverlaySelectAt(p.x,p.y,&cx,&cy);
+      if(trainer==-3||trainer==-4){
+        t.control=trainer;_selected=trainer;t.offset=CGPointMake(cx-p.x,cy-p.y);
+        _tracks[(__bridge void*)touch]=t;continue;
+      }
       CGFloat best=CGFLOAT_MAX;
       for(NSUInteger i=0;i<_views.count;i++){
         UIView* v=_views[i];CGFloat d=std::hypot(p.x-v.center.x,p.y-v.center.y);
@@ -607,7 +626,9 @@ NSString* PresetKey(int context) {
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track& t=it->second;t.at=[touch locationInView:self];
     if(_editing){
-      if(t.control>=0){
+      if(t.control==-3||t.control==-4){
+        GtaivTrainerOverlayMoveSelected((int)t.control,t.at.x+t.offset.x,t.at.y+t.offset.y);
+      }else if(t.control>=0){
         UIView* v=_views[t.control];CGFloat half=v.bounds.size.width*.5;
         v.center=CGPointMake(std::clamp(t.at.x+t.offset.x,half,self.bounds.size.width-half),
           std::clamp(t.at.y+t.offset.y,half,self.bounds.size.height-half));
@@ -643,7 +664,8 @@ NSString* PresetKey(int context) {
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track t=it->second;_tracks.erase(it);
     if(_editing){
-      if(t.control>=0)[self saveControl:(NSUInteger)t.control];
+      if(t.control==-3||t.control==-4)GtaivTrainerOverlaySaveSelected((int)t.control);
+      else if(t.control>=0)[self saveControl:(NSUInteger)t.control];
       else if(t.leftStick){
         [NSUserDefaults.standardUserDefaults setDouble:_stickX forKey:@"GtaivPCTouchStickX"];
         [NSUserDefaults.standardUserDefaults setDouble:_stickY forKey:@"GtaivPCTouchStickY"];
