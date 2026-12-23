@@ -8,7 +8,7 @@ workflows:
       groups:
         - Dropbox
       vars:
-        SOURCE_SHA: "41f4be327a6367e5391875dece6f9cb317feed08"
+        SOURCE_SHA: "bbe979e22dc252a9cd433b2955a7e37fba4ed5d8"
         CONTROL_VARIANT: pc-touch
     triggering:
       events:
@@ -51,7 +51,7 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
-          for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python; do
+          for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python librsvg; do
             brew list "$package" >/dev/null 2>&1 || brew install "$package"
           done
       - name: Download and verify private GTA IV build inputs
@@ -249,6 +249,10 @@ workflows:
           test -x "$app/gtaiv"
           test -s "$app/Assets.car"
           test -s "$app/LauncherLogo.png"
+          test -s "$app/LauncherBackground.png"
+          background_size="$(sips -g pixelWidth -g pixelHeight "$app/LauncherBackground.png")"
+          echo "$background_size" | grep -q 'pixelWidth: 2400'
+          echo "$background_size" | grep -q 'pixelHeight: 1100'
           diff -qr Resources/VehicleImages "$app/VehicleImages"
           for file in out/apple/build-ios/x86recomp/librecomp_*.dylib out/apple/prefix-ios/lib/libSDL3.0.dylib; do
             test -s "$file"
