@@ -65,6 +65,8 @@ std::atomic<int> gTrainerCurrentVehicleBrakeLevel{0};
 std::atomic<int> gTrainerCurrentVehicleSuspensionLevel{0};
 std::atomic<int> gTrainerCurrentVehicleTractionLevel{0};
 std::atomic<uint32_t> gTrainerCurrentVehicleModelHash{0};
+std::atomic<uint32_t> gTrainerNeonBoundsModelHash{0};
+std::atomic<float> gTrainerNeonBounds[6]{};
 }
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask() {
@@ -90,6 +92,19 @@ extern "C" int GtaivTrainerCurrentVehicleTractionLevel() {
 
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash() {
   return gTrainerCurrentVehicleModelHash.load(std::memory_order_relaxed);
+}
+
+extern "C" bool GtaivTrainerCurrentVehicleNeonBounds(uint32_t modelHash,
+                                                       float bounds[6]) {
+  if (!modelHash || !bounds ||
+      gTrainerNeonBoundsModelHash.load(std::memory_order_acquire) != modelHash)
+    return false;
+  for (unsigned i = 0; i < 6; ++i) {
+    bounds[i] = gTrainerNeonBounds[i].load(std::memory_order_relaxed);
+    if (!std::isfinite(bounds[i])) return false;
+  }
+  return bounds[3] - bounds[0] > 0.1f &&
+         bounds[4] - bounds[1] > 0.1f;
 }
 
 #if defined(__APPLE__)
@@ -645,6 +660,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   if (!dimensions) dimensions = natives::Find(c, GET_MODEL_DIMENSIONS);
   if (dimensionsModel != model) {
     dimensionsModel = model;
+    gTrainerNeonBoundsModelHash.store(0, std::memory_order_release);
     dimMinX = dimMinY = dimMinZ = dimMaxX = dimMaxY = dimMaxZ =
         std::numeric_limits<float>::quiet_NaN();
   }
@@ -667,6 +683,13 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
       neonState.layout = bounds;
       neonState.hasBounds = true;
       neonState.probes = {};
+      gTrainerNeonBounds[0].store(dimMinX, std::memory_order_relaxed);
+      gTrainerNeonBounds[1].store(dimMinY, std::memory_order_relaxed);
+      gTrainerNeonBounds[2].store(dimMinZ, std::memory_order_relaxed);
+      gTrainerNeonBounds[3].store(dimMaxX, std::memory_order_relaxed);
+      gTrainerNeonBounds[4].store(dimMaxY, std::memory_order_relaxed);
+      gTrainerNeonBounds[5].store(dimMaxZ, std::memory_order_relaxed);
+      gTrainerNeonBoundsModelHash.store(model, std::memory_order_release);
     }
   }
 
