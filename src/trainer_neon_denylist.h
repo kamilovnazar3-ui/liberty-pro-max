@@ -130,13 +130,13 @@ inline constexpr bool IsDeniedModel(std::uint32_t modelHash) {
 
 inline constexpr const char* DenyReason(DenyCategory category) {
   switch (category) {
-    case DenyDenyCategory::Bike: return "Motorcycles are excluded.";
-    case DenyDenyCategory::Boat: return "Boats are excluded.";
-    case DenyDenyCategory::Helicopter: return "Helicopters are excluded.";
-    case DenyDenyCategory::Commercial: return "Commercial vehicles are excluded.";
-    case DenyDenyCategory::Industrial: return "Industrial vehicles are excluded.";
-    case DenyDenyCategory::PublicService: return "Public service vehicles are excluded.";
-    case DenyDenyCategory::Emergency: return "Emergency vehicles are excluded.";
+    case DenyCategory::Bike: return "Motorcycles are excluded.";
+    case DenyCategory::Boat: return "Boats are excluded.";
+    case DenyCategory::Helicopter: return "Helicopters are excluded.";
+    case DenyCategory::Commercial: return "Commercial vehicles are excluded.";
+    case DenyCategory::Industrial: return "Industrial vehicles are excluded.";
+    case DenyCategory::PublicService: return "Public service vehicles are excluded.";
+    case DenyCategory::Emergency: return "Emergency vehicles are excluded.";
   }
   return "This vehicle is excluded.";
 }
