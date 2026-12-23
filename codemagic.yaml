@@ -8,7 +8,7 @@ workflows:
       groups:
         - Dropbox
       vars:
-        SOURCE_SHA: "a938b10f94421c2b7e2df867177479ace80f8201"
+        SOURCE_SHA: "2c189a014b264d60f19f17b3cabf0ce9c10c05f1"
         CONTROL_VARIANT: pc-touch
     triggering:
       events:
