@@ -87,7 +87,7 @@ workflows:
           test "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \\n')" = "89504e470d0a1a0a"
           export GTAIV_GAME_DIR="$GAME_DIR" ICONS="$ICON_DIR"
           mkdir -p tools
-          printf 'GTAIV_GAME_DIR=%s\\nICONS=%s\\n' "$GTAIV_GAME_DIR" "$ICONS" > tools/local.env
+          printf 'GTAIV_GAME_DIR=%s\nICONS=%s\n' "$GTAIV_GAME_DIR" "$ICONS" > tools/local.env
           echo "Verified GTAIV.exe, pc/vehicles.img and AppIcon.png from Dropbox."
       - name: Render vehicle previews from the verified game assets
         script: |
