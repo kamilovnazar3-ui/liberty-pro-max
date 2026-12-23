@@ -144,7 +144,7 @@ workflows:
         script: |
           set -euo pipefail
           IOS_PREFIX="$CM_BUILD_DIR/out/apple/prefix-ios"
-          SDL3_CONFIG="$(find "$IOS_PREFIX" -type f \\( -name SDL3Config.cmake -o -name sdl3-config.cmake \\) -print -quit)"
+          SDL3_CONFIG="$(find "$IOS_PREFIX" -type f \( -name SDL3Config.cmake -o -name sdl3-config.cmake \) -print -quit)"
           if [[ -z "$SDL3_CONFIG" ]]; then
             echo "SDL3 CMake package config was not installed under $IOS_PREFIX" >&2
             find "$IOS_PREFIX" -maxdepth 5 -type f | head -80 >&2 || true
