@@ -2067,7 +2067,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       field.keyboardType = UIKeyboardTypeDecimalPad;
     }];
   }
-  __weak typeof(self) weakSelf = self;
+  __weak GtaivTouchView* weakSelf = self;
   [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить"
       style:UIAlertActionStyleDefault
       handler:^(__unused UIAlertAction* action) {
