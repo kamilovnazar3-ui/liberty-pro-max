@@ -25,6 +25,17 @@ int main() {
   assert(comet.Points(Zone::Rear).size() == 1);
 
 
+  // Original DLL ground correction: positive lift only, capped at 0.35 m.
+  assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, -0.40f) - 0.35f) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, -0.10f) - 0.35f) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, 0.20f)) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(-1.01f, 0.0f, -0.40f)) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(2.51f, 0.0f, -0.40f)) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(-1.0f, 0.0f, -0.40f) - 0.35f) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(2.5f, 0.0f, -0.40f) - 0.35f) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(
+      0.0f, 0.0f, std::numeric_limits<float>::quiet_NaN())) < 0.0001f);
+
   const Bounds cometBounds{-1.0f, -2.2f, -0.8f, 1.0f, 2.2f, 0.6f};
   const ModelLayout automatic = GenerateAutomaticLayout(0x3F637729, cometBounds);
   assert(automatic.Valid());
