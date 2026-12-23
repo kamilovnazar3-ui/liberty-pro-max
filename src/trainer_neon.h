@@ -8,9 +8,9 @@
 
 namespace recomp::gen::trainer::neon {
 
-// Existing side/rear probes retain their original indices and geometry.
-// The front receives a separate DLL-style line after those ten probes.
-inline constexpr float kRows[] = {0.20f, 0.35f, 0.50f, 0.65f, 0.80f};
+// Keep the four existing rear/side rows. Replace the former two frontmost
+// rail probes with a DLL-style front bumper line.
+inline constexpr float kRows[] = {0.20f, 0.35f, 0.50f, 0.65f};
 inline constexpr unsigned kSideCount = 2 * std::size(kRows);
 inline constexpr unsigned kMaxFrontCount = 16;
 inline constexpr unsigned kCount = kSideCount + kMaxFrontCount;
