@@ -740,10 +740,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
     }
   }
   const bool hasCustomProfile = !gNeonProfilePoints.empty();
-  unsigned hits = 0, draws = 0, groundChecks = 0;
-  bool collisionRequested = false;
-  bool sideMissPending = false;
-  float sideMissX = 0.0f, sideMissY = 0.0f, sideMissZ = 0.0f;
+  unsigned draws = 0;
   const unsigned pointCount = hasCustomProfile
       ? static_cast<unsigned>(gNeonProfilePoints.size()) : layout.Count();
   if (point && offset) {
@@ -753,76 +750,37 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
       const float localX = custom ? custom->point.x : layout.X(i);
       const float localY = custom ? custom->point.y : layout.Y(i);
       const float localZ = custom ? custom->point.z : layout.Z(i);
-      const bool frontZone = custom
-          ? custom->zone == neon::Zone::Front : i >= neon::kSideCount;
-      neon::Probe& probe = custom ? gNeonProfileProbes[i] : neonState.probes[i];
 
-      // Transform each local point every frame. Only model bounds are static.
+      // Match NeonLights.net.dll: apply ground correction once when the
+      // vehicle profile is initialized, then transform and draw every zone
+      // without per-frame ground probes.
       for (unsigned j = 0; j < 3; ++j) Wr32(base + kOut + 4 * j, invalid);
       natives::Call(c, base, offset,
           {vehicle, Bits(localX), Bits(localY), Bits(localZ),
            base + kOut, base + kOut + 4, base + kOut + 8});
       const float x = Float(Rd32(base + kOut));
       const float y = Float(Rd32(base + kOut + 4));
-      const float modelZ = Float(Rd32(base + kOut + 8));
-      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(modelZ) ||
-          std::fabs(x) > 20000.0f || std::fabs(y) > 20000.0f || std::fabs(modelZ) > 5000.0f) {
+      const float lightZ = Float(Rd32(base + kOut + 8));
+      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(lightZ) ||
+          std::fabs(x) > 20000.0f || std::fabs(y) > 20000.0f ||
+          std::fabs(lightZ) > 5000.0f) {
         if (i < 32) neonState.invalidMask |= 1u << i;
-        probe = {};
         continue;
       }
 
-      float lightZ = modelZ;
-      if (!frontZone) {
-        // The PC DLL transforms each light from its vehicle-local point on
-        // every tick. Ground correction is applied once when the layout is
-        // initialized; repeatedly sampling ground for the front bumper makes
-        // its height depend on transient collision results and can flicker.
-        bool hit = false;
-        float groundZ = 0.0f;
-        if (ground) {
-          ++groundChecks;
-          Wr32(base + kOut + 12, invalid);
-          const uint32_t result = natives::Call(c, base, ground,
-              {Bits(x), Bits(y), Bits(modelZ + 4.0f), base + kOut + 12});
-          groundZ = Float(Rd32(base + kOut + 12));
-          hit = (result & 0xFFu) && neon::GroundInRange(modelZ, groundZ);
-        }
-        if (hit) {
-          ++hits;
-        } else {
-          if (i < 32) neonState.missMask |= 1u << i;
-          if (!sideMissPending) {
-            sideMissX = x;
-            sideMissY = y;
-            sideMissZ = modelZ + 4.0f;
-            sideMissPending = true;
-          }
-        }
-
-        // Preserve the existing side/rear miss policy unchanged.
-        const bool holdHeightOnMiss = custom ? true : false;
-        lightZ = probe.Update(modelZ, hit, groundZ, holdHeightOnMiss);
-      }
       natives::Call(c, base, point,
           {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
            Bits(2.2f), Bits(50.0f)});
       ++draws;
     }
   }
-  if (!collisionRequested && sideMissPending) {
-    Native(c, base, REQUEST_COLLISION_AT_POSN,
-           {Bits(sideMissX), Bits(sideMissY), Bits(sideMissZ)});
-    collisionRequested = true;
-  }
 
-  // Counts describe this frame. Miss masks retain single-frame failures
-  // from the ground-sampled side/rear probes since the previous report.
+  // The original DLL has no per-frame ground-miss state in its draw loop.
   if (neonState.frames++ % 300 == 0) {
-    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u groundQueries=%u groundHits=%u "
+    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u "
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
           "missMask=%03X invalidMask=%03X\n",
-          model, point ? "yes" : "no", ground ? "yes" : "no", draws, groundChecks, hits,
+          model, point ? "yes" : "no", ground ? "yes" : "no", draws,
           red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
           hasCustomProfile ? gNeonProfilePoints.front().point.x : layout.X(0),
           hasCustomProfile ? gNeonProfilePoints.back().point.x : layout.X(1),
