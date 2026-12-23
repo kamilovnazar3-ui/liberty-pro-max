@@ -35,6 +35,26 @@
 #include "trainer_neon_profiles.h"
 #include "trainer_neon_storage.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if !defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE
+// Desktop builds have no UIKit/NSUserDefaults bridge; saved iOS profiles are
+// intentionally unavailable there, so the existing generated layout remains.
+extern "C" bool GtaivTrainerNeonProfileCounts(uint32_t, std::size_t[4]) {
+  return false;
+}
+extern "C" bool GtaivTrainerLoadNeonProfile(uint32_t, float*, std::size_t,
+                                              const std::size_t[4]) {
+  return false;
+}
+extern "C" bool GtaivTrainerSaveNeonProfile(uint32_t, const float*,
+                                              const std::size_t[4]) {
+  return false;
+}
+extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t) { return false; }
+#endif
+
 namespace {
 std::atomic<int> gTrainerCurrentVehicleExtraMask{0};
 std::atomic<int> gTrainerCurrentVehicleExtraActiveMask{0};
