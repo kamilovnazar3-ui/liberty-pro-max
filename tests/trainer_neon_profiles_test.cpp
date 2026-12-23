@@ -41,19 +41,54 @@ int main() {
          automatic.Points(Zone::Right).front().x);
   for (const auto& zone : automatic.zones)
     for (const Point& p : zone) assert(std::fabs(p.z + 0.40f) < 0.0001f);
-  const float rearWheelCenter = cometBounds.minY +
-      (cometBounds.maxY - cometBounds.minY) * 0.22f;
-  for (const Point& p : automatic.Points(Zone::Left)) {
-    assert(std::fabs(p.y - wheelCenter) >
-           (cometBounds.maxY - cometBounds.minY) * 0.10f);
-    assert(std::fabs(p.y - rearWheelCenter) >
-           (cometBounds.maxY - cometBounds.minY) * 0.10f);
-  }
   const float wheelCenter = cometBounds.maxY -
       (cometBounds.maxY - cometBounds.minY) * 0.22f;
-  for (const Point& p : automatic.Points(Zone::Left))
-    assert(std::fabs(p.y - wheelCenter) >
-           (cometBounds.maxY - cometBounds.minY) * 0.10f);
+  const float rearWheelCenter = cometBounds.minY +
+      (cometBounds.maxY - cometBounds.minY) * 0.22f;
+  const float wheelGap = std::clamp(
+      (cometBounds.maxY - cometBounds.minY) * 0.10f, 0.30f, 0.65f);
+  for (const Point& p : automatic.Points(Zone::Left)) {
+    assert(std::fabs(p.y - wheelCenter) > wheelGap);
+    assert(std::fabs(p.y - rearWheelCenter) > wheelGap);
+  }
+  for (const Point& p : automatic.Points(Zone::Right)) {
+    assert(std::fabs(p.y - wheelCenter) > wheelGap);
+    assert(std::fabs(p.y - rearWheelCenter) > wheelGap);
+  }
+
+  const float xMin = cometBounds.minX +
+      (cometBounds.maxX - cometBounds.minX) * 0.12f;
+  const float xMax = cometBounds.maxX -
+      (cometBounds.maxX - cometBounds.minX) * 0.12f;
+  const float yMin = cometBounds.minY +
+      (cometBounds.maxY - cometBounds.minY) * 0.08f;
+  const float yMax = cometBounds.maxY -
+      (cometBounds.maxY - cometBounds.minY) * 0.08f;
+  const float radiusX = std::min(
+      (cometBounds.maxX - cometBounds.minX) * 0.12f,
+      (xMax - xMin) * 0.45f);
+  const float radiusY = std::min(
+      (cometBounds.maxY - cometBounds.minY) * 0.08f,
+      (yMax - yMin) * 0.45f);
+  const float inverseRootTwo = 1.0f / std::sqrt(2.0f);
+  assert(std::fabs(automatic.Points(Zone::Front).front().x -
+      (xMin + radiusX - radiusX * inverseRootTwo)) < 0.0001f);
+  assert(std::fabs(automatic.Points(Zone::Front).front().y -
+      (yMax - radiusY + radiusY * inverseRootTwo)) < 0.0001f);
+
+  const auto samePosition = [](const Point& a, const Point& b) {
+    return std::fabs(a.x - b.x) < 0.001f &&
+           std::fabs(a.y - b.y) < 0.001f &&
+           std::fabs(a.z - b.z) < 0.001f;
+  };
+  for (Zone side : {Zone::Left, Zone::Right}) {
+    for (const Point& p : automatic.Points(side)) {
+      assert(!samePosition(p, automatic.Points(Zone::Front).front()));
+      assert(!samePosition(p, automatic.Points(Zone::Front).back()));
+      assert(!samePosition(p, automatic.Points(Zone::Rear).front()));
+      assert(!samePosition(p, automatic.Points(Zone::Rear).back()));
+    }
+  }
   assert(GenerateAutomaticLayout(0, cometBounds).Empty());
   assert(GenerateAutomaticLayout(0x3F637729, Bounds{}).Empty());
 
