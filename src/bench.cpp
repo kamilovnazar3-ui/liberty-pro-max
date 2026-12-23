@@ -517,6 +517,7 @@ struct RuntimeNeonPoint {
 std::uint32_t gNeonProfileModel = 0;
 std::uint32_t gNeonProfileVehicle = 0;
 bool gNeonProfileChecked = false;
+bool gNeonProfileGenerated = false;
 std::vector<RuntimeNeonPoint> gNeonProfilePoints;
 std::vector<neon::Probe> gNeonProfileProbes;
 
@@ -525,6 +526,7 @@ void LoadNeonProfileForModel(std::uint32_t model) {
   gNeonProfileChecked = true;
   gNeonProfilePoints.clear();
   gNeonProfileProbes.clear();
+  gNeonProfileGenerated = false;
 
   std::size_t counts[4]{};
   if (!GtaivTrainerNeonProfileCounts(model, counts)) return;
@@ -615,6 +617,25 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   if (gNeonProfileVehicle != vehicle) {
     gNeonProfileVehicle = vehicle;
     std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
+  }
+  // A saved model profile always wins. Otherwise create one four-zone
+  // automatic layout from this model's dimensions and cache it until the
+  // model changes. This replaces the old side/rear-only generic point set.
+  if (gNeonProfilePoints.empty() && !gNeonProfileGenerated &&
+      neonState.hasBounds) {
+    const neon::Bounds bounds{layout.minX, layout.minY, layout.minZ,
+                              layout.maxX, layout.maxY, layout.maxZ};
+    const neon::ModelLayout automatic =
+        neon::GenerateAutomaticLayout(model, bounds);
+    gNeonProfileGenerated = true;
+    if (automatic.Valid()) {
+      for (std::size_t zone = 0; zone < neon::kZoneCount; ++zone) {
+        for (const neon::Point& p : automatic.zones[zone])
+          gNeonProfilePoints.push_back(
+              {p, static_cast<neon::Zone>(zone)});
+      }
+      gNeonProfileProbes.resize(gNeonProfilePoints.size());
+    }
   }
   const bool hasCustomProfile = !gNeonProfilePoints.empty();
   unsigned hits = 0, draws = 0;
