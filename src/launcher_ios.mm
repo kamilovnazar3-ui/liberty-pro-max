@@ -268,7 +268,7 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   UIButtonConfiguration* pc = [UIButtonConfiguration filledButtonConfiguration];
   pc.title = UiText(@"Play", _d);
   self.playButton = play;
-  pc.baseBackgroundColor = UIColor.whiteColor;
+  pc.baseBackgroundColor = [UIColor colorWithRed:.88 green:.65 blue:.27 alpha:1];
   pc.baseForegroundColor = UIColor.blackColor;
   pc.cornerStyle = UIButtonConfigurationCornerStyleLarge;
   pc.titleTextAttributesTransformer = ^NSDictionary*(NSDictionary* a) {
@@ -407,7 +407,8 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   }
   UITableViewCell* cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
   cell.selectionStyle = UITableViewCellSelectionStyleNone;
-  cell.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
+  cell.backgroundColor = [UIColor colorWithWhite:0.055 alpha:.92];
+  cell.textLabel.textColor = [UIColor colorWithWhite:.94 alpha:1];
   cell.textLabel.numberOfLines = 0;
   NSString* key;
   if (ip.section == kModsSection) { cell.textLabel.text = UiText(@"Manage Mods", _d); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.selectionStyle = UITableViewCellSelectionStyleDefault; return cell; }
@@ -456,7 +457,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
             if (!controller) return;
             [controller->_d setObject:LauncherLanguageCode(i) forKey:key];
             if (isInterface) {
-              controller.launcherTitle.text = @"GTA IV";
+              controller.launcherTitle.text = controller.showingSettings ? @"SETTINGS" : @"GTA IV";
               UIButtonConfiguration* updated = controller.playButton.configuration;
               updated.title = UiText(@"Play", controller->_d);
               controller.playButton.configuration = updated;
@@ -506,6 +507,9 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     value = [_d integerForKey:key];
   }
   UISegmentedControl* seg = [[UISegmentedControl alloc] initWithItems:items];
+  seg.selectedSegmentTintColor = [UIColor colorWithRed:.82 green:.57 blue:.20 alpha:1];
+  seg.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
+  seg.tintColor = [UIColor colorWithRed:.95 green:.78 blue:.46 alpha:1];
   seg.selectedSegmentIndex = std::clamp<NSInteger>(value, 0, NSInteger(items.count) - 1);
   seg.accessibilityIdentifier = key;
   // Sharpening follows TAA only here (no MetalFX on the iPad): greyed with
