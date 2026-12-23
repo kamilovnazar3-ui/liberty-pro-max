@@ -23,6 +23,8 @@
 #include "trainer_vehicles.h"
 #include "trainer_vehicle_extra_labels.h"
 #include "trainer_glass_metal.h"
+#include "trainer_neon_profiles.h"
+#include "trainer_neon_storage.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
 extern "C" int GtaivTrainerCurrentVehicleExtraActiveMask();
@@ -1012,6 +1014,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         @[@"Следующая ливрея (если есть)",@69],
         @[@"Следующий уровень производительности",@70],@[@"Заводские характеристики",@71],
         @[@"Неоновая подсветка под автомобилем",@82],@[@"Выбрать цвет неона…",@83],
+        @[@"Редактор раскладки неона · по модели",@97],
         @[@"Двигатель · уровень 0/3",@93],@[@"Тормоза · уровень 0/3",@94],
         @[@"Подвеска · уровень 0/3",@95],@[@"Тяга шин · уровень 0/3",@96],
         @[@"Переключить Extra 1 (если есть)",@84],@[@"Переключить Extra 2 (если есть)",@85],
@@ -1800,6 +1803,205 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   [self showTrainerDetail:((UILabel*)row.subviews.firstObject).text command:command enabled:sender.isOn];
 }
 
+- (UIViewController*)trainerPresenter {
+  UIResponder* responder = self;
+  while ((responder = [responder nextResponder])) {
+    if ([responder isKindOfClass:[UIViewController class]])
+      return (UIViewController*)responder;
+  }
+  return nil;
+}
+
+- (void)showNeonProfileEditor {
+  const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
+  if (!modelHash) {
+    _trainerStatusLabel.text = @"Сначала сядьте в автомобиль";
+    _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+    return;
+  }
+  NSMutableArray* zones = [NSMutableArray arrayWithCapacity:4];
+  std::size_t counts[4]{};
+  const bool hasProfile = GtaivTrainerNeonProfileCounts(modelHash, counts);
+  std::size_t total = 0;
+  for (std::size_t count : counts) total += count;
+  std::vector<float> packed(total * 3);
+  if (hasProfile && GtaivTrainerLoadNeonProfile(modelHash, packed.data(), total, counts)) {
+    std::size_t cursor = 0;
+    for (std::size_t zone = 0; zone < 4; ++zone) {
+      NSMutableArray* points = [NSMutableArray arrayWithCapacity:counts[zone]];
+      for (std::size_t i = 0; i < counts[zone]; ++i) {
+        [points addObject:@[@(packed[cursor]), @(packed[cursor + 1]), @(packed[cursor + 2])]];
+        cursor += 3;
+      }
+      [zones addObject:points];
+    }
+  } else {
+    for (NSUInteger zone = 0; zone < 4; ++zone)
+      [zones addObject:[NSMutableArray array]];
+  }
+
+  UIViewController* presenter = [self trainerPresenter];
+  if (!presenter) return;
+  UIAlertController* menu = [UIAlertController
+      alertControllerWithTitle:[NSString stringWithFormat:@"NEON · MODEL %08X", modelHash]
+      message:@"Каждая зона хранит собственные локальные координаты X, Y, Z. Изменения сохраняются для этой модели."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  NSArray* names = @[@"Front · перед", @"Left · левый борт",
+                     @"Right · правый борт", @"Rear · зад"];
+  for (NSUInteger zone = 0; zone < 4; ++zone) {
+    NSString* title = [NSString stringWithFormat:@"%@  ·  %lu точек",
+        names[zone], (unsigned long)[zones[zone] count]];
+    [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      [self showNeonProfileZone:zone modelHash:modelHash zones:zones];
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Закрыть" style:UIAlertActionStyleCancel handler:nil]];
+  menu.popoverPresentationController.sourceView = self;
+  menu.popoverPresentationController.sourceRect = self.bounds;
+  [presenter presentViewController:menu animated:YES completion:nil];
+}
+
+- (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones {
+  if (!modelHash || zones.count != 4) return NO;
+  std::size_t counts[4]{};
+  std::size_t total = 0;
+  for (NSUInteger zone = 0; zone < 4; ++zone) {
+    NSArray* points = zones[zone];
+    if (![points isKindOfClass:NSArray.class] ||
+        points.count > recomp::gen::trainer::neon::kMaxProfilePointsPerZone) return NO;
+    counts[zone] = points.count;
+    total += counts[zone];
+  }
+  if (!total) return NO;
+  std::vector<float> packed;
+  packed.reserve(total * 3);
+  for (NSUInteger zone = 0; zone < 4; ++zone) {
+    for (NSArray* point in zones[zone]) {
+      if (![point isKindOfClass:NSArray.class] || point.count != 3) return NO;
+      for (NSNumber* value in point) {
+        if (![value isKindOfClass:NSNumber.class]) return NO;
+        const float coordinate = value.floatValue;
+        if (!std::isfinite(coordinate) || std::fabs(coordinate) > 20.0f) return NO;
+        packed.push_back(coordinate);
+      }
+    }
+  }
+  return GtaivTrainerSaveNeonProfile(modelHash, packed.data(), counts) ? YES : NO;
+}
+
+- (void)showNeonProfileZone:(NSUInteger)zone modelHash:(uint32_t)modelHash
+                      zones:(NSMutableArray*)zones {
+  if (zone >= 4) return;
+  NSArray* names = @[@"Front", @"Left", @"Right", @"Rear"];
+  NSMutableArray* points = zones[zone];
+  UIViewController* presenter = [self trainerPresenter];
+  if (!presenter) return;
+  UIAlertController* menu = [UIAlertController
+      alertControllerWithTitle:[NSString stringWithFormat:@"%@ · %08X", names[zone], modelHash]
+      message:@"Выберите точку для изменения или добавьте новую."
+      preferredStyle:UIAlertControllerStyleActionSheet];
+  for (NSUInteger index = 0; index < points.count; ++index) {
+    NSArray* p = points[index];
+    NSString* title = [NSString stringWithFormat:@"#%lu  %.3f, %.3f, %.3f",
+        (unsigned long)(index + 1), [p[0] floatValue], [p[1] floatValue], [p[2] floatValue]];
+    [menu addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+      [self showNeonPointEditor:index zone:zone modelHash:modelHash zones:zones];
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"＋ Добавить точку" style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    [self showNeonPointEditor:NSNotFound zone:zone modelHash:modelHash zones:zones];
+  }]];
+  if (points.count) {
+    [menu addAction:[UIAlertAction actionWithTitle:@"Очистить эту зону" style:UIAlertActionStyleDestructive
+        handler:^(__unused UIAlertAction* action) {
+      [points removeAllObjects];
+      if ([self saveNeonProfileModel:modelHash zones:zones]) {
+        GtaivTrainerQueueCommand(97);
+        self->_trainerStatusLabel.text = @"Зона очищена и профиль сохранён";
+      } else {
+        self->_trainerStatusLabel.text = @"Не удалось сохранить профиль";
+      }
+    }]];
+  }
+  [menu addAction:[UIAlertAction actionWithTitle:@"Назад" style:UIAlertActionStyleCancel
+      handler:^(__unused UIAlertAction* action) { [self showNeonProfileEditor]; }]];
+  menu.popoverPresentationController.sourceView = self;
+  menu.popoverPresentationController.sourceRect = self.bounds;
+  [presenter presentViewController:menu animated:YES completion:nil];
+}
+
+- (void)showNeonPointEditor:(NSUInteger)index zone:(NSUInteger)zone
+                  modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones {
+  if (zone >= 4) return;
+  NSMutableArray* points = zones[zone];
+  const BOOL editing = index != NSNotFound && index < points.count;
+  NSArray* existing = editing ? points[index] : nil;
+  UIAlertController* alert = [UIAlertController
+      alertControllerWithTitle:editing ? @"Изменить координаты" : @"Новая точка"
+      message:@"Локальные координаты относительно центра модели."
+      preferredStyle:UIAlertControllerStyleAlert];
+  NSArray* labels = @[@"X", @"Y", @"Z"];
+  for (NSUInteger axis = 0; axis < 3; ++axis) {
+    [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
+      field.placeholder = labels[axis];
+      field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+      field.text = editing ? [NSString stringWithFormat:@"%.3f", [existing[axis] floatValue]]
+                           : (axis == 2 ? @"-0.400" : @"0.000");
+    }];
+  }
+  [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:@"Сохранить" style:UIAlertActionStyleDefault
+      handler:^(__unused UIAlertAction* action) {
+    NSMutableArray* point = [NSMutableArray arrayWithCapacity:3];
+    for (UITextField* field in alert.textFields) {
+      NSString* value = [field.text stringByTrimmingCharactersInSet:
+          NSCharacterSet.whitespaceAndNewlineCharacterSet];
+      if (!value.length) {
+        self->_trainerStatusLabel.text = @"Введите все три координаты";
+        return;
+      }
+      const double coordinate = value.doubleValue;
+      if (!std::isfinite(coordinate) || std::fabs(coordinate) > 20.0) {
+        self->_trainerStatusLabel.text = @"Координата должна быть в диапазоне от -20 до 20";
+        return;
+      }
+      [point addObject:@(coordinate)];
+    }
+    if (editing) points[index] = point;
+    else if (points.count < recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      [points addObject:point];
+    else {
+      self->_trainerStatusLabel.text = @"Достигнут лимит точек в зоне";
+      return;
+    }
+    if ([self saveNeonProfileModel:modelHash zones:zones]) {
+      GtaivTrainerQueueCommand(97);
+      self->_trainerStatusLabel.text = @"Точка сохранена для этой модели";
+      self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+    } else {
+      self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
+      self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
+    }
+  }]];
+  if (editing) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"Удалить точку" style:UIAlertActionStyleDestructive
+        handler:^(__unused UIAlertAction* action) {
+      [points removeObjectAtIndex:index];
+      if ([self saveNeonProfileModel:modelHash zones:zones]) {
+        GtaivTrainerQueueCommand(97);
+        self->_trainerStatusLabel.text = @"Точка удалена";
+      } else {
+        self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
+      }
+    }]];
+  }
+  UIViewController* presenter = [self trainerPresenter];
+  if (presenter) [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)showNeonColorPicker {
   if (@available(iOS 14.0, *)) {
     UIColorPickerViewController* picker = [UIColorPickerViewController new];
@@ -1841,6 +2043,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   const NSInteger command = sender.tag;
   if (command == 83) {
     [self showNeonColorPicker];
+    return;
+  }
+  if (command == 97) {
+    [self showNeonProfileEditor];
     return;
   }
   if (command == -1) {
