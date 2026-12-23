@@ -2,7 +2,7 @@ name: Build Liberty Pro Max iOS IPA
 
 on:
   push:
-    branches: [main, pc-native-touch, trainer-on-55, sharp-image, trainer-liquid-glass-171, trainer-tuning-online, trainer-neon-glass-fix-296, trainer-neon-button-glass-fix-308, trainer-liquid-glass-metal-309]
+    branches: [main, pc-native-touch, trainer-on-55, sharp-image, trainer-liquid-glass-171, trainer-tuning-online, trainer-neon-glass-fix-296, trainer-neon-button-glass-fix-308, trainer-liquid-glass-metal-309, fix/front-neon-dll-layout]
     paths:
       - '.github/workflows/build-ipa.yml'
       - 'src/touch_ios.mm'
@@ -10,6 +10,7 @@ on:
       - 'src/trainer_glass_metal.h'
       - 'tools/apply_trainer_glass_runtime.py'
       - 'src/bench.cpp'
+      - 'src/trainer_neon.h'
       - 'src/main.cpp'
       - 'src/gameplay_misc2.cpp'
       - 'src/trainer_vehicle_natives.h'
