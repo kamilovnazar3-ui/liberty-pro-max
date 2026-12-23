@@ -55,6 +55,10 @@ extern "C" bool GtaivTrainerSaveNeonProfile(uint32_t, const float*,
   return false;
 }
 extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t) { return false; }
+extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t) { return 0.0f; }
+extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t, float) {
+  return false;
+}
 #endif
 
 namespace {
@@ -539,10 +543,12 @@ std::vector<RuntimeNeonPoint> gNeonProfilePoints;
 std::vector<RuntimeNeonPoint> gNeonProfileBasePoints;
 std::vector<neon::Probe> gNeonProfileProbes;
 std::uint32_t gNeonProfileCorrectedVehicle = 0;
+float gNeonProfileHeightOffset = 0.0f;
 
 void LoadNeonProfileForModel(std::uint32_t model) {
   gNeonProfileModel = model;
   gNeonProfileChecked = true;
+  gNeonProfileHeightOffset = GtaivTrainerLoadNeonHeightOffset(model);
   gNeonProfilePoints.clear();
   gNeonProfileBasePoints.clear();
   gNeonProfileProbes.clear();
@@ -751,7 +757,10 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
           hasCustomProfile ? &gNeonProfilePoints[i] : nullptr;
       const float localX = custom ? custom->point.x : layout.X(i);
       const float localY = custom ? custom->point.y : layout.Y(i);
-      const float localZ = custom ? custom->point.z : layout.Z(i);
+      // The DLL applies the model's separate HeightOffset after the
+      // one-shot ground correction, without rewriting stored point Z values.
+      const float localZ =
+          (custom ? custom->point.z : layout.Z(i)) + gNeonProfileHeightOffset;
 
       // Match NeonLights.net.dll: apply ground correction once when the
       // vehicle profile is initialized, then transform and draw every zone
