@@ -8,7 +8,8 @@ workflows:
       groups:
         - Dropbox
       vars:
-        SOURCE_SHA: "bbe979e22dc252a9cd433b2955a7e37fba4ed5d8"
+        SOURCE_SHA: "fee4c745b5f38ac666a563c8d9182ea53eb2b44c"
+        LAUNCHER_BACKGROUND_URL: "https://www.dropbox.com/scl/fi/5o6lxse9fnkvenybkwf9c/wide_cinematic_night_dusk_cityscape_in_the_style_o.png?rlkey=dyysvgibwe2ok71l9989udu9m&st=24pbmyrw&dl=1"
         CONTROL_VARIANT: pc-touch
     triggering:
       events:
@@ -51,7 +52,7 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
-          for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python librsvg; do
+          for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python; do
             brew list "$package" >/dev/null 2>&1 || brew install "$package"
           done
       - name: Download and verify private GTA IV build inputs
@@ -82,12 +83,20 @@ workflows:
           download_dropbox_file "/GTAIV.exe" "$GAME_DIR/GTAIV.exe"
           download_dropbox_file "/vehicles.img" "$GAME_DIR/pc/vehicles.img"
           download_dropbox_file "/AppIcon.png" "$ICON_DIR/icon1024.png"
+          : "${LAUNCHER_BACKGROUND_URL:?Missing public Dropbox launcher background URL}"
+          curl --fail --location --retry 3 --silent --show-error \
+            "$LAUNCHER_BACKGROUND_URL" --output "$INPUTS/LauncherBackground.png"
+          test "$(od -An -tx1 -N8 "$INPUTS/LauncherBackground.png" | tr -d ' \\n')" = "89504e470d0a1a0a"
+          background_size="$(sips -g pixelWidth -g pixelHeight "$INPUTS/LauncherBackground.png")"
+          echo "$background_size"
+          echo "$background_size" | grep -q 'pixelWidth: 1672'
+          echo "$background_size" | grep -q 'pixelHeight: 941'
           test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = "MZ"
           test "$(stat -f %z "$GAME_DIR/pc/vehicles.img")" -eq 90306560
           test "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \\n')" = "89504e470d0a1a0a"
           export GTAIV_GAME_DIR="$GAME_DIR" ICONS="$ICON_DIR"
           mkdir -p tools
-          printf 'GTAIV_GAME_DIR=%s\nICONS=%s\n' "$GTAIV_GAME_DIR" "$ICONS" > tools/local.env
+          printf 'GTAIV_GAME_DIR=%s\nICONS=%s\nLAUNCHER_BACKGROUND=%s\n' "$GTAIV_GAME_DIR" "$ICONS" "$INPUTS/LauncherBackground.png" > tools/local.env
           echo "Verified GTAIV.exe, pc/vehicles.img and AppIcon.png from Dropbox."
       - name: Render vehicle previews from the verified game assets
         script: |
@@ -251,8 +260,8 @@ workflows:
           test -s "$app/LauncherLogo.png"
           test -s "$app/LauncherBackground.png"
           background_size="$(sips -g pixelWidth -g pixelHeight "$app/LauncherBackground.png")"
-          echo "$background_size" | grep -q 'pixelWidth: 2400'
-          echo "$background_size" | grep -q 'pixelHeight: 1100'
+          echo "$background_size" | grep -q 'pixelWidth: 1672'
+          echo "$background_size" | grep -q 'pixelHeight: 941'
           diff -qr Resources/VehicleImages "$app/VehicleImages"
           for file in out/apple/build-ios/x86recomp/librecomp_*.dylib out/apple/prefix-ios/lib/libSDL3.0.dylib; do
             test -s "$file"
