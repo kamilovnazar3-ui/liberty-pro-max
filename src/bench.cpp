@@ -525,8 +525,6 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
     for (unsigned i = 0; i < 6; ++i) Wr32(base + kOut + 4 * i, invalid);
     if (dimensions) {
       natives::Call(c, base, dimensions, {model, base + kOut, base + kOut + 12});
-    } else {
-      WarnF("gtaiv: bench: no native %08X\\n", GET_MODEL_DIMENSIONS);
     }
     dimMinX = Float(Rd32(base + kOut));
     dimMinY = Float(Rd32(base + kOut + 4));
