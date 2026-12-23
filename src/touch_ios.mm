@@ -3024,6 +3024,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   if(_pcTrainerEditing==editing)return;
   _pcTrainerEditing=editing;
   if(editing){
+    _trainerButton.alpha=_trainerButtonBaseAlpha;
     _trainerPanelWasHidden=_trainerPanel.hidden;_trainerPanel.hidden=NO;
     _trainerButton.hidden=NO;_trainerButtonGlow.hidden=NO;
     _trainerButton.userInteractionEnabled=NO;_trainerPanel.userInteractionEnabled=NO;

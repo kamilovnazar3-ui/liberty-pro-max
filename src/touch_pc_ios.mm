@@ -144,8 +144,8 @@ const std::vector<Def>& Catalog() {
     {"LEFT",kKey,VK_LEFT,0,0,54,.40},{"RIGHT",kKey,VK_RIGHT,0,0,54,.40},
     {"ENTER",kKey,0x0D,0,0,58,.40},{"ESC",kKey,VK_ESCAPE,0,0,58,.40},
     {"BACKSPACE",kKey,VK_BACK,0,0,58,.40},
-    {"LMB",kMouseButton,MOUSE_LEFT,0,0,62,.46},
-    {"RMB",kMouseButton,MOUSE_RIGHT,0,0,62,.42},
+    {"FIRE",kMouseButton,MOUSE_LEFT,0,0,62,.46},
+    {"AIM",kMouseButton,MOUSE_RIGHT,0,0,62,.42},
     {"WHEEL +",kWheel,WHEEL_UP,0,0,54,.38},
     {"WHEEL -",kWheel,WHEEL_DOWN,0,0,54,.38}
   };
