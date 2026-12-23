@@ -1242,7 +1242,7 @@ void TrainerFrame(Ctx& c) {
       gNeonProfilePoints.clear();
       gNeonProfileProbes.clear();
       neonState.Select(0, 0);
-      WarnF("gtaiv: trainer: neon model profile cache invalidated\\n");
+      WarnF("gtaiv: trainer: neon model profile cache invalidated\n");
     } else if (command >= 84 && command <= 92) {
       const unsigned extra = unsigned(command - 83);
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
