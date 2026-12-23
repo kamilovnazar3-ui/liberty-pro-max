@@ -79,7 +79,7 @@ struct Probe {
         modelOffset += (fallback - modelOffset) * 0.12f;
       }
       surface = modelZ + modelOffset;
-      if (missFrames < 1000000) ++missFrames;
+      if (missFrames < 8) ++missFrames;
     }
     missed = !hit;
     return surface + kClearance;
