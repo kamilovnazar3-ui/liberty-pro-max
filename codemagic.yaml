@@ -37,19 +37,11 @@ workflows:
       - name: Download GTA IV source assets from Dropbox
         script: |
           set -euo pipefail
-          : "${DROPBOX_APP_KEY:?Missing DROPBOX_APP_KEY in Codemagic group liberty_dropbox}"
-          : "${DROPBOX_APP_SECRET:?Missing DROPBOX_APP_SECRET in Codemagic group liberty_dropbox}"
-          : "${DROPBOX_REFRESH_TOKEN:?Missing DROPBOX_REFRESH_TOKEN in Codemagic group liberty_dropbox}"
+          : "${DROPBOX_ACCESS_TOKEN:?Missing DROPBOX_ACCESS_TOKEN in Codemagic group Dropbox}"
           ASSET_DIR="$CM_BUILD_DIR/.codemagic-assets"
           GAME_DIR="$ASSET_DIR/gtaiv-game"
           ICON_DIR="$ASSET_DIR/icons"
           mkdir -p "$GAME_DIR/pc" "$ICON_DIR"
-          TOKEN_JSON="$(curl --fail --silent --show-error --retry 3 \
-            -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
-            --data-urlencode "grant_type=refresh_token" \
-            --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
-            https://api.dropbox.com/oauth2/token)"
-          DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$TOKEN_JSON")"
           download_dropbox() {
             local remote="$1" output="$2" code
             code="$(curl --silent --show-error --retry 3 --output "$output" --write-out '%{http_code}' \
