@@ -24,6 +24,7 @@
 #include "trainer_vehicle_extra_labels.h"
 #include "trainer_glass_metal.h"
 #include "trainer_neon_profiles.h"
+#include "trainer_neon_denylist.h"
 #include "trainer_neon_storage.h"
 
 extern "C" int GtaivTrainerCurrentVehicleExtraMask();
@@ -1822,6 +1823,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   const uint32_t modelHash = GtaivTrainerCurrentVehicleModelHash();
   if (!modelHash) {
     _trainerStatusLabel.text = @"Сначала сядьте в автомобиль";
+    _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+    return;
+  }
+  if (const char* reason =
+          recomp::gen::trainer::neon::DenyReasonForModel(modelHash)) {
+    _trainerStatusLabel.text = [NSString stringWithUTF8String:reason];
     _trainerStatusLabel.textColor = UIColor.systemOrangeColor;
     return;
   }
