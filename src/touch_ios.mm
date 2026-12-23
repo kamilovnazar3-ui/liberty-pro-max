@@ -1930,8 +1930,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         handler:^(__unused UIAlertAction* action) {
       [points removeAllObjects];
       if ([self saveNeonProfileModel:modelHash zones:zones]) {
-        GtaivTrainerQueueCommand(97);
-        self->_trainerStatusLabel.text = @"Зона очищена и профиль сохранён";
+        if (GtaivTrainerQueueCommand(97))
+          self->_trainerStatusLabel.text = @"Зона очищена и профиль сохранён";
+        else
+          self->_trainerStatusLabel.text = @"Сохранено; для применения пересядьте в другой автомобиль и обратно";
       } else {
         self->_trainerStatusLabel.text = @"Не удалось сохранить профиль";
       }
@@ -1989,9 +1991,13 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
       return;
     }
     if ([self saveNeonProfileModel:modelHash zones:zones]) {
-      GtaivTrainerQueueCommand(97);
-      self->_trainerStatusLabel.text = @"Точка сохранена для этой модели";
-      self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+      if (GtaivTrainerQueueCommand(97)) {
+        self->_trainerStatusLabel.text = @"Точка сохранена для этой модели";
+        self->_trainerStatusLabel.textColor = UIColor.systemGreenColor;
+      } else {
+        self->_trainerStatusLabel.text = @"Сохранено; пересаживание в другой автомобиль применит профиль";
+        self->_trainerStatusLabel.textColor = UIColor.systemOrangeColor;
+      }
     } else {
       self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
       self->_trainerStatusLabel.textColor = UIColor.systemRedColor;
@@ -2002,8 +2008,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         handler:^(__unused UIAlertAction* action) {
       [points removeObjectAtIndex:index];
       if ([self saveNeonProfileModel:modelHash zones:zones]) {
-        GtaivTrainerQueueCommand(97);
-        self->_trainerStatusLabel.text = @"Точка удалена";
+        if (GtaivTrainerQueueCommand(97))
+          self->_trainerStatusLabel.text = @"Точка удалена";
+        else
+          self->_trainerStatusLabel.text = @"Удалено; пересядьте в другой автомобиль для применения";
       } else {
         self->_trainerStatusLabel.text = @"Ошибка сохранения профиля";
       }
