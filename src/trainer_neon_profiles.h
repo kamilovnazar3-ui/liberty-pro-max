@@ -68,6 +68,20 @@ struct Bounds {
   }
 };
 
+// Exact port of NeonLights.net.dll ApplyInitialGroundCorrection.
+// Returns a positive world-space Z shift, or zero when no correction applies.
+inline float InitialGroundCorrection(float vehicleZ, float groundZ,
+                                     float firstPointWorldZ) {
+  if (!std::isfinite(vehicleZ) || !std::isfinite(groundZ) ||
+      !std::isfinite(firstPointWorldZ)) return 0.0f;
+  const float vehicleGroundDelta = vehicleZ - groundZ;
+  if (vehicleGroundDelta < -1.0f || vehicleGroundDelta > 2.5f)
+    return 0.0f;
+  const float correction = groundZ + 0.25f - firstPointWorldZ;
+  if (!(correction > 0.0f)) return 0.0f;
+  return std::min(correction, 0.35f);
+}
+
 // Bounds-only automatic layout using the geometry constants recovered from
 // NeonLights.net.dll. The original DLL uses estimated axle positions and
 // removes two wheel-arch intervals from each side line.
