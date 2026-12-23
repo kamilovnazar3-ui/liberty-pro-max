@@ -54,19 +54,53 @@ workflows:
           for package in cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python; do
             brew list "$package" >/dev/null 2>&1 || brew install "$package"
           done
-      - name: Use the verified Liberty build inputs
+      - name: Download and verify private GTA IV build inputs
         script: |
           cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
-          unset DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN DROPBOX_ACCESS_TOKEN
-          : "${LIBERTY_INPUTS:?Missing LIBERTY_INPUTS build-input directory}"
-          export GTAIV_GAME_DIR="$LIBERTY_INPUTS/game" ICONS="$LIBERTY_INPUTS/icons"
-          test -s "$GTAIV_GAME_DIR/GTAIV.exe"
-          test -s "$GTAIV_GAME_DIR/pc/vehicles.img"
-          test -s "$ICONS/icon1024.png"
+          if [[ -n "${DROPBOX_REFRESH_TOKEN:-}" && -n "${DROPBOX_APP_KEY:-}" && -n "${DROPBOX_APP_SECRET:-}" ]]; then
+            token_response="$(curl --fail --silent --show-error --retry 3 \
+              -u "$DROPBOX_APP_KEY:$DROPBOX_APP_SECRET" \
+              --data-urlencode "grant_type=refresh_token" \
+              --data-urlencode "refresh_token=$DROPBOX_REFRESH_TOKEN" \
+              https://api.dropbox.com/oauth2/token)"
+            DROPBOX_ACCESS_TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' <<< "$token_response")"
+          fi
+          if [[ -z "${DROPBOX_ACCESS_TOKEN:-}" ]]; then
+            echo "Missing Dropbox credentials in Codemagic environment group liberty_dropbox." >&2
+            echo "Set DROPBOX_APP_KEY, DROPBOX_APP_SECRET and DROPBOX_REFRESH_TOKEN; do not use an expired short-lived access token." >&2
+            exit 1
+          fi
+          INPUTS="$CM_BUILD_DIR/.liberty-inputs"
+          GAME_DIR="$INPUTS/game"
+          ICON_DIR="$INPUTS/icons"
+          mkdir -p "$GAME_DIR/pc" "$ICON_DIR"
+          download_dropbox_file() {
+            local remote_path="$1" destination="$2" response="$CM_BUILD_DIR/.dropbox-response"
+            local http_code
+            http_code="$(curl --silent --show-error --retry 3 \
+              --output "$response" --write-out '%{http_code}' \
+              -X POST \
+              -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
+              -H "Dropbox-API-Arg: {\\"path\\":\\"$remote_path\\"}" \
+              https://content.dropboxapi.com/2/files/download || true)"
+            if [[ "$http_code" != "200" ]]; then
+              echo "Dropbox download failed for $remote_path (HTTP $http_code)." >&2
+              cat "$response" >&2 || true
+              exit 1
+            fi
+            mv "$response" "$destination"
+          }
+          download_dropbox_file "/GTAIV.exe" "$GAME_DIR/GTAIV.exe"
+          download_dropbox_file "/vehicles.img" "$GAME_DIR/pc/vehicles.img"
+          download_dropbox_file "/AppIcon.png" "$ICON_DIR/icon1024.png"
+          test "$(dd if="$GAME_DIR/GTAIV.exe" bs=1 count=2 2>/dev/null)" = "MZ"
+          test "$(stat -f %z "$GAME_DIR/pc/vehicles.img")" -eq 90306560
+          test "$(od -An -tx1 -N8 "$ICON_DIR/icon1024.png" | tr -d ' \n')" = "89504e470d0a1a0a"
+          export GTAIV_GAME_DIR="$GAME_DIR" ICONS="$ICON_DIR"
           mkdir -p tools
           printf 'GTAIV_GAME_DIR=%s\nICONS=%s\n' "$GTAIV_GAME_DIR" "$ICONS" > tools/local.env
-          echo "Verified the pre-provisioned GTA IV executable, vehicles archive and app icon."
+          echo "Verified GTAIV.exe, pc/vehicles.img and AppIcon.png from Dropbox."
       - name: Render vehicle previews from the verified game assets
         script: |
           cd "$CM_BUILD_DIR/ios-source"
