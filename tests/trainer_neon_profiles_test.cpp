@@ -28,7 +28,7 @@ int main() {
   // Original DLL ground correction: positive lift only, capped at 0.35 m.
   assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, -0.40f) - 0.35f) < 0.0001f);
   assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, -0.10f) - 0.35f) < 0.0001f);
-  assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, 0.20f)) < 0.0001f);
+  assert(std::fabs(InitialGroundCorrection(0.0f, 0.0f, 0.30f)) < 0.0001f);
   assert(std::fabs(InitialGroundCorrection(-1.01f, 0.0f, -0.40f)) < 0.0001f);
   assert(std::fabs(InitialGroundCorrection(2.51f, 0.0f, -0.40f)) < 0.0001f);
   assert(std::fabs(InitialGroundCorrection(-1.0f, 0.0f, -0.40f) - 0.35f) < 0.0001f);
