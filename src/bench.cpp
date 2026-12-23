@@ -59,6 +59,17 @@ extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t) { return 0.0f; }
 extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t, float) {
   return false;
 }
+extern "C" bool GtaivTrainerLoadNeonModelSettings(uint32_t, int* enabled,
+    float* intensity, int* red, int* green, int* blue) {
+  if (enabled) *enabled = 1;
+  if (intensity) *intensity = 40.0f;
+  if (red) *red = 0;
+  if (green) *green = 100;
+  if (blue) *blue = 255;
+  return false;
+}
+extern "C" bool GtaivTrainerSaveNeonModelSettings(uint32_t, int, float,
+    int, int, int) { return false; }
 #endif
 
 namespace {
