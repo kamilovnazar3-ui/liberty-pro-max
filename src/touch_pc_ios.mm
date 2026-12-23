@@ -564,7 +564,7 @@ NSString* PresetKey(int context) {
       // merely a relative cursor movement. Keep this separate from the
       // on-foot/vehicle camera and movement gestures.
       MoveMouse(p.x-self.bounds.size.width*.5,
-                p.y-self.bounds.size.height*.5,_sensitivity);
+                p.y-self.bounds.size.height*.5,1.0);
       [self setMouseInput:MOUSE_LEFT down:true];
       t.menuClick=true;
     }else if(p.x<self.bounds.size.width*.5){
