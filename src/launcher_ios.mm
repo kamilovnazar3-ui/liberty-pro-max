@@ -428,6 +428,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
     key = keys[ip.row];
     cell.textLabel.text = UiText(titles[ip.row], _d);
     UISwitch* sw = [UISwitch new];
+    sw.onTintColor = [UIColor colorWithRed:.82 green:.57 blue:.20 alpha:1];
     sw.on = [_d boolForKey:key];
     sw.accessibilityIdentifier = key;
     [sw addTarget:self action:@selector(switched:) forControlEvents:UIControlEventValueChanged];
