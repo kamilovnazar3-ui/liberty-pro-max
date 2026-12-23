@@ -35,6 +35,8 @@ extern "C" int GtaivTrainerCurrentVehicleBrakeLevel();
 extern "C" int GtaivTrainerCurrentVehicleSuspensionLevel();
 extern "C" int GtaivTrainerCurrentVehicleTractionLevel();
 extern "C" uint32_t GtaivTrainerCurrentVehicleModelHash();
+extern "C" bool GtaivTrainerCurrentVehicleNeonBounds(uint32_t modelHash,
+                                                        float bounds[6]);
 
 static UIVisualEffect* TrainerLiquidGlassEffect(UIColor* tint, BOOL interactive) {
   if (@available(iOS 26.0, *)) {
@@ -1839,7 +1841,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   std::size_t total = 0;
   for (std::size_t count : counts) total += count;
   std::vector<float> packed(total * 3);
-  if (hasProfile && GtaivTrainerLoadNeonProfile(modelHash, packed.data(), total, counts)) {
+  const bool loadedProfile = hasProfile &&
+      total > 0 &&
+      GtaivTrainerLoadNeonProfile(modelHash, packed.data(), total, counts);
+  if (loadedProfile) {
     std::size_t cursor = 0;
     for (std::size_t zone = 0; zone < 4; ++zone) {
       NSMutableArray* points = [NSMutableArray arrayWithCapacity:counts[zone]];
@@ -1852,6 +1857,24 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   } else {
     for (NSUInteger zone = 0; zone < 4; ++zone)
       [zones addObject:[NSMutableArray array]];
+    // Start the editor from the same model-specific automatic geometry used
+    // by the renderer. The user can adjust it and save a persistent profile.
+    float rawBounds[6]{};
+    if (GtaivTrainerCurrentVehicleNeonBounds(modelHash, rawBounds)) {
+      const recomp::gen::trainer::neon::Bounds bounds{
+          rawBounds[0], rawBounds[1], rawBounds[2],
+          rawBounds[3], rawBounds[4], rawBounds[5]};
+      const auto automatic =
+          recomp::gen::trainer::neon::GenerateAutomaticLayout(modelHash, bounds);
+      if (automatic.Valid()) {
+        for (std::size_t zone = 0; zone < 4; ++zone) {
+          NSMutableArray* points = zones[zone];
+          for (const auto& point : automatic.zones[zone]) {
+            [points addObject:@[@(point.x), @(point.y), @(point.z)]];
+          }
+        }
+      }
+    }
   }
 
   UIViewController* presenter = [self trainerPresenter];
