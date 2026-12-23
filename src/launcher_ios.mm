@@ -339,8 +339,9 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
 // ---- rows
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)t {
-  // All implemented launcher settings are exposed in the dedicated menu.
-  return 8;
+  // All supported iOS launcher sections; work-in-progress FusionFix
+  // shader controls remain hidden until their runtime shader path is enabled.
+  return kSectionCount;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s {
@@ -350,7 +351,6 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   if (s == kModsSection) return UiText(@"Mods", _d);
   if (s == kExtrasSection) return @"GAMEPLAY & EXTRAS";
   if (s == kFixesSection) return @"COMPATIBILITY & FIXES";
-  if (s == kShaders) return @"ADVANCED GRAPHICS";
   return nil;
 }
 
@@ -374,13 +374,9 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
     @[ UiText(@"Resolution", defaults), kIosResolutionKey, res ],
     @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey,
        @[ UiText(@"Off", defaults), @"SMAA", @"MetalFX", @"TAA", @"SMAA + MetalFX" ] ],
-    @[ @"MetalFX render scale", kMetalFXScaleKey,
-       @[ @"Native", @"Quality", @"Balanced", @"Performance" ] ],
-    @[ @"Image sharpening", kTaaSharpeningKey, @[ @"Off", @"Low", @"Medium", @"High" ] ],
     @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey,
        @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
     @[ @"Colour filter", kColourFilterKey, @[ @"Game default", @"Natural", @"Cool" ] ],
-    @[ @"Console gamma", kConsoleGammaKey, @[ @"Off", @"Xbox 360", @"PS3" ] ],
     @[ @"Shadow resolution", kShadowsKey, @[ @"Game", @"High" ] ],
     @[ @"Reflection resolution", kReflectionsKey, @[ @"Game", @"High" ] ],
     @[ @"Extra field of view", kFovKey, @[ @"Default", @"+5°", @"+10°", @"+15°", @"+20°" ] ],
@@ -525,12 +521,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   seg.accessibilityIdentifier = key;
   // Sharpening follows TAA only here (no MetalFX on the iPad): greyed with
   // the others.
-  if ([key isEqualToString:kTaaSharpeningKey])
-    seg.enabled = SharpeningApplies([_d integerForKey:kAntiAliasingKey]);
-  if ([key isEqualToString:kMetalFXScaleKey]) {
-    const NSInteger aa = [_d integerForKey:kAntiAliasingKey];
-    seg.enabled = aa == 2 || aa == 4;
-  }
+
   [seg addTarget:self action:@selector(segmented:) forControlEvents:UIControlEventValueChanged];
   [seg sizeToFit];
   cell.accessoryView = seg;
