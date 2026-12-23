@@ -16,7 +16,9 @@
 // CTheScripts::FindNativeAddress and NativeInvoke), from the main loop,
 // right after it has waited for the render thread (008A1860).
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -33,6 +35,8 @@
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
 void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // touch_ios.mm
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
+extern "C" int GtaivTrainerLoadSetting(int key, int fallback);  // touch_ios.mm
+extern "C" void GtaivTrainerSaveSetting(int key, int value);  // touch_ios.mm
 #endif
 
 namespace recomp::gen {
@@ -50,6 +54,10 @@ enum : uint32_t {
   CONVERT_INT_TO_PLAYERINDEX = 0x5996315E,
   GET_PLAYER_CHAR = 0x511454A9,
   GET_CHAR_COORDINATES = 0x2B5C06E6,
+  GET_FIRST_BLIP_INFO_ID = 0x3BD729E9,
+  GET_BLIP_COORDS = 0x4C1E75DB,
+  GET_GROUND_Z_FOR_3D_COORD = 0x6D902EE3,
+  SET_CAR_COORDINATES = 0x567B6C56,
   GET_CHAR_HEADING = 0x057A3AC7,
   SET_CHAR_COORDINATES = 0x689D0F5F,
   SET_CHAR_HEADING = 0x46B5523B,
@@ -61,6 +69,19 @@ enum : uint32_t {
   IS_PAUSE_MENU_ACTIVE = 0x6C4568A7,
   SET_CHAR_HEALTH = 0x575E2880,
   SET_CHAR_INVINCIBLE = 0x2A58578B,
+  SET_CHAR_MONEY = 0x7B44224F,
+  ADD_ARMOUR_TO_CHAR = 0x1C623537,
+  CLEAR_WANTED_LEVEL = 0x205622AC,
+  GIVE_WEAPON_TO_CHAR = 0x03E90416,
+  SET_CURRENT_CHAR_WEAPON = 0x6CF44DD6,
+  ADD_AMMO_TO_CHAR = 0x1ADA0C3A,
+  FIX_CAR = 0x3D562F78,
+  GET_CAR_CHAR_IS_USING = 0x1B067237,
+  REQUEST_MODEL = 0x502B5185,
+  HAS_MODEL_LOADED = 0x4E61480A,
+  MARK_MODEL_AS_NO_LONGER_NEEDED = 0x0FA0E33,
+  CREATE_CAR = 0x2F1D6843,
+  WARP_CHAR_INTO_CAR = 0x73D3504A,
   GET_TIME_OF_DAY = 0x384B3876,
   GET_INTERIOR_FROM_CHAR = 0x028227F7,
 };
@@ -91,8 +112,30 @@ uint32_t Native(Ctx& c, uint32_t base, uint32_t hash, std::initializer_list<uint
 // Commands are queued by the UIKit overlay and executed here on GTA IV's
 // main thread, where the script-native context and guest stack are valid.
 void TrainerFrame(Ctx& c) {
+  static bool invincible = false;
+  static bool sultanModelPending = false;
+  static unsigned sultanLoadFrames = 0;
+  static uint32_t pendingVehicleModel = 0x39DA2754;
+  static unsigned selectedVehicleIndex = 0;
+  static bool trainerSettingsLoaded = false;
+  static bool applySavedInvincibility = false;
+  static unsigned weatherIndex = 0;
+  static unsigned timePresetIndex = 0;
+  static unsigned selectedWeaponIndex = 0;
+  constexpr uint32_t trainerWeapons[] = {7, 10, 12, 13, 14, 15, 16};
+  constexpr uint32_t kSultanModel = 0x39DA2754;
+  constexpr uint32_t trainerVehicles[] = {0x39DA2754, 0x18F25AC7, 0x8EF34547, 0xC1E908D2, 0x3F637729, 0x79FBB0C5};
+  if (!trainerSettingsLoaded) {
+    invincible = ::GtaivTrainerLoadSetting(1, 0) != 0;
+    weatherIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(2, 0), 0, 9));
+    timePresetIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(3, 0), 0, 3));
+    selectedWeaponIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(4, 0), 0, 6));
+    selectedVehicleIndex = unsigned(std::clamp(::GtaivTrainerLoadSetting(5, 0), 0, 5));
+    trainerSettingsLoaded = true;
+    applySavedInvincibility = true;
+  }
   const int command = ::GtaivTrainerTakeCommand();
-  if (!command) return;
+  if (!command && !sultanModelPending && !applySavedInvincibility) return;
 
   const uint32_t eax = c.eax, ebx = c.ebx, ecx = c.ecx, edx = c.edx;
   const uint32_t esi = c.esi, edi = c.edi, ebp = c.ebp, esp = c.esp;
@@ -106,12 +149,119 @@ void TrainerFrame(Ctx& c) {
   const uint32_t playerChar = Rd32(base + kOut);
 
   if (playerChar) {
-    static bool invincible = false;
+    if (applySavedInvincibility) {
+      Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
+      applySavedInvincibility = false;
+    }
     if (command == 1) {
       invincible = !invincible;
       Native(c, base, SET_CHAR_INVINCIBLE, {playerChar, invincible ? 1u : 0u});
+      ::GtaivTrainerSaveSetting(1, invincible ? 1 : 0);
     } else if (command == 2) {
       Native(c, base, SET_CHAR_HEALTH, {playerChar, 1000u});
+    } else if (command == 3) {
+      Native(c, base, ADD_ARMOUR_TO_CHAR, {playerChar, 100u});
+    } else if (command == 4) {
+      Native(c, base, CLEAR_WANTED_LEVEL, {playerIndex});
+    } else if (command == 5) {
+      constexpr uint32_t weapons[] = {7, 10, 12, 13, 14, 15, 16};
+      for (uint32_t weapon : weapons)
+        Native(c, base, GIVE_WEAPON_TO_CHAR, {playerChar, weapon, 9999u, 1u});
+    } else if (command == 6) {
+      Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+      const uint32_t vehicle = Rd32(base + kOut);
+      if (vehicle) Native(c, base, FIX_CAR, {vehicle});
+    } else if (command == 7 && !sultanModelPending) {
+      pendingVehicleModel = kSultanModel;
+      Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+      sultanModelPending = true;
+      sultanLoadFrames = 0;
+    } else if (command == 8) {
+      // GTA IV weather IDs: extra sunny, sunny, windy, cloudy, rain,
+      // drizzle, fog, lightning, extra sunny 2, sunny windy 2.
+      constexpr uint32_t weatherIds[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+      Native(c, base, FORCE_WEATHER_NOW, {weatherIds[weatherIndex]});
+      weatherIndex = (weatherIndex + 1) % (sizeof(weatherIds) / sizeof(weatherIds[0]));
+      ::GtaivTrainerSaveSetting(2, int(weatherIndex));
+    } else if (command == 9) {
+      constexpr uint32_t hours[] = {6, 12, 18, 0};
+      Native(c, base, FORCE_TIME_OF_DAY, {hours[timePresetIndex], 0});
+      timePresetIndex = (timePresetIndex + 1) % (sizeof(hours) / sizeof(hours[0]));
+      ::GtaivTrainerSaveSetting(3, int(timePresetIndex));
+    } else if (command == 10) {
+      selectedWeaponIndex = (selectedWeaponIndex + 1) %
+                            (sizeof(trainerWeapons) / sizeof(trainerWeapons[0]));
+      ::GtaivTrainerSaveSetting(4, int(selectedWeaponIndex));
+      Native(c, base, SET_CURRENT_CHAR_WEAPON,
+             {playerChar, trainerWeapons[selectedWeaponIndex], 1u});
+    } else if (command == 11) {
+      Native(c, base, ADD_AMMO_TO_CHAR,
+             {playerChar, trainerWeapons[selectedWeaponIndex], 5000u});
+    } else if (command == 12) {
+      Native(c, base, SET_CHAR_MONEY, {playerChar, 1000000u});
+    } else if (command == 14 && !sultanModelPending) {
+      selectedVehicleIndex = (selectedVehicleIndex + 1) %
+          (sizeof(trainerVehicles) / sizeof(trainerVehicles[0]));
+      ::GtaivTrainerSaveSetting(5, int(selectedVehicleIndex));
+      pendingVehicleModel = trainerVehicles[selectedVehicleIndex];
+      Native(c, base, REQUEST_MODEL, {pendingVehicleModel});
+      sultanModelPending = true;
+      sultanLoadFrames = 0;
+    } else if (command == 13) {
+      // GTA IV coordinate blips use type 4; zero means no marker.
+      const uint32_t marker = Native(c, base, GET_FIRST_BLIP_INFO_ID, {4u});
+      if (marker) {
+        Native(c, base, GET_BLIP_COORDS,
+               {marker, base + kOut, base + kOut + 4, base + kOut + 8});
+        const float x = Float(Rd32(base + kOut));
+        const float y = Float(Rd32(base + kOut + 4));
+        const float markerZ = Float(Rd32(base + kOut + 8));
+        if (std::isfinite(x) && std::isfinite(y) && std::isfinite(markerZ)) {
+          const uint32_t foundGround = Native(c, base, GET_GROUND_Z_FOR_3D_COORD,
+                                               {Bits(x), Bits(y), Bits(markerZ + 1000.0f), base + kOut});
+          const float groundZ = Float(Rd32(base + kOut));
+          if ((foundGround & 0xFFu) && std::isfinite(groundZ) && groundZ > -500.0f && groundZ < 2000.0f) {
+            const float targetZ = groundZ + 1.0f;
+            Native(c, base, LOAD_SCENE, {Bits(x), Bits(y), Bits(targetZ)});
+            if (Native(c, base, IS_CHAR_IN_ANY_CAR, {playerChar}) & 0xFFu) {
+              Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
+              const uint32_t vehicle = Rd32(base + kOut);
+              if (vehicle) Native(c, base, SET_CAR_COORDINATES,
+                                  {vehicle, Bits(x), Bits(y), Bits(targetZ)});
+            } else {
+              Native(c, base, SET_CHAR_COORDINATES, {playerChar, Bits(x), Bits(y), Bits(targetZ)});
+            }
+            Native(c, base, SET_CAM_BEHIND_PED, {playerChar});
+          } else {
+            WarnF("gtaiv: trainer: no ground found at map marker\n");
+          }
+        }
+      } else {
+        WarnF("gtaiv: trainer: no coordinate marker found on map\n");
+      }
+    }
+  }
+
+  // Model streaming is polled once per game frame; never stall the render loop.
+  if (sultanModelPending && playerChar) {
+    if (Native(c, base, HAS_MODEL_LOADED, {pendingVehicleModel}) & 0xFF) {
+      Native(c, base, GET_CHAR_COORDINATES,
+             {playerChar, base + kOut, base + kOut + 4, base + kOut + 8});
+      const uint32_t x = Rd32(base + kOut), y = Rd32(base + kOut + 4),
+                     z = Rd32(base + kOut + 8);
+      Native(c, base, CREATE_CAR,
+             {pendingVehicleModel, x, y, z, base + kOut + 12, 1u});
+      const uint32_t vehicle = Rd32(base + kOut + 12);
+      if (vehicle) Native(c, base, WARP_CHAR_INTO_CAR, {playerChar, vehicle});
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+    } else if (++sultanLoadFrames > 600) {
+      // Cancel the pending request after ~10 seconds at 60 fps.
+      Native(c, base, MARK_MODEL_AS_NO_LONGER_NEEDED, {pendingVehicleModel});
+      sultanModelPending = false;
+      sultanLoadFrames = 0;
+      WarnF("gtaiv: trainer: vehicle model streaming timed out (%08X)\n", pendingVehicleModel);
     }
   }
 
