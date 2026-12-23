@@ -280,6 +280,11 @@ NSString* PresetKey(int context) {
     _selected=-1; _layout=-1; _editing=NO;
     _moveW=_moveA=_moveS=_moveD=false;
     _menuCursorValid=NO;
+    _tracks.reserve(12);
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interruptInput:)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(interruptInput:)
+        name:@"LibertyTrainerOpened" object:nil];
     _keyRefs.fill(0); _mouseRefs.fill(0);
     NSUserDefaults* d=NSUserDefaults.standardUserDefaults;
     _stickX=[d objectForKey:@"GtaivPCTouchStickX"]?[d doubleForKey:@"GtaivPCTouchStickX"]:.24;
@@ -370,6 +375,12 @@ NSString* PresetKey(int context) {
   int& refs=_mouseRefs[(NSUInteger)button];
   if(down){if(refs++==0)SetMouseButton(button,true);}
   else if(refs>0){if(--refs==0)SetMouseButton(button,false);}
+}
+- (void)interruptInput:(NSNotification*)notification {
+  [self releaseAll];
+  _tracks.clear();
+  _stickRing.hidden=_stickKnob.hidden=YES;
+  for (NSUInteger i=0;i<_views.count && i<_defs.size();++i) _views[i].alpha=_defs[i].alpha;
 }
 - (void)releaseAll {
   { std::lock_guard<std::mutex> lock(g_pointerLock); g_pointer.reset(SetMouseButton); }
@@ -485,7 +496,9 @@ NSString* PresetKey(int context) {
   if(d.kind==kKey) [self applyKey:d.code down:down];
   else if(d.kind==kMouseButton) [self setMouseInput:d.code down:down];
   else if(d.kind==kWheel && down) MouseWheel(d.code);
-  _views[i].alpha=down?std::min<CGFloat>(1,_defs[i].alpha+.25):_defs[i].alpha;
+  bool held=down || (d.kind==kKey && unsigned(d.code)<_keyRefs.size() && _keyRefs[d.code]) ||
+      (d.kind==kMouseButton && unsigned(d.code)<_mouseRefs.size() && _mouseRefs[d.code]);
+  _views[i].alpha=held?std::min<CGFloat>(1,d.alpha+.32):d.alpha;
 }
 - (void)updateMovement:(CGPoint)p start:(CGPoint)start {
   CGFloat dx=p.x-start.x,dy=p.y-start.y;

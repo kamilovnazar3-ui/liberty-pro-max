@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "unzip.h"
+#include "vehicle_img.h"
 
 namespace liberty_mod {
 namespace fs = std::filesystem;
@@ -33,7 +34,8 @@ inline Status Extract(const fs::path& input, const fs::path& stage, bool& skippe
   std::error_code ec;
   if (!fs::create_directories(stage,ec) || ec) return Status::IO;
   std::vector<char> buf(128*1024);
-  uint64_t required=0;
+  uint64_t required=0, packBytes=0;
+  bool hasData=false;
   for (int pass=0; pass<2; ++pass) {
     int code=unzGoToFirstFile(a.zip);
     for (uint64_t i=0; i<info.number_entry; ++i,code=unzGoToNextFile(a.zip)) {
@@ -66,7 +68,16 @@ inline Status Extract(const fs::path& input, const fs::path& stage, bool& skippe
       if (Plugin(ext)) { skipped=true; continue; }
       if (ext==".img") {
         if (episode || last=="update.img") { skipped=true; continue; }
-      } else if ((!episode && !data) || !rel.has_parent_path()) continue;
+      } else if (!data && !episode && !LooseResource(ext) && !Photo(ext)) {
+        const auto dest=DataPath(last);
+        if(dest.empty()) continue;
+        rel=dest;
+      }
+      if (!Photo(ext) && z.uncompressed_size) hasData=true;
+      if (!pass && LooseResource(ext)) {
+        if(z.uncompressed_size>UINT64_MAX-packBytes) return Status::Space;
+        packBytes+=z.uncompressed_size;
+      }
       if (!pass) {
         if (z.uncompressed_size>UINT64_MAX-required) return Status::Space;
         required+=z.uncompressed_size;
@@ -96,10 +107,10 @@ inline Status Extract(const fs::path& input, const fs::path& stage, bool& skippe
     }
     if (code!=UNZ_END_OF_LIST_OF_FILE) return Status::Invalid;
     if (!pass) {
-      if (!required) return Status::NoData;
+      if (!required || !hasData) return Status::NoData;
       auto space=fs::space(stage,ec);
       if (ec) return Status::IO;
-      if (required>space.available) return Status::Space;
+      if (required>space.available || packBytes>space.available-required) return Status::Space;
     }
   }
   return Status::Ok;

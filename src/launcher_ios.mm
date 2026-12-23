@@ -23,7 +23,7 @@ void PresentIosModsManager(UIViewController* presenter);
 #if !TARGET_OS_TV
 #include "launcher_shader_preparation.h"
 #endif
-
+#include "launcher_text_ios.h"
 namespace {
 
 // The game's resolution (its -width/-height) and frame limit.
@@ -75,15 +75,18 @@ int FrameLimit(NSInteger choice) {
     case 2: return 30;
     case 3: return 0;
     case 4: return 24;
+    case 5: return (int)std::min<NSInteger>(90,UIScreen.mainScreen.maximumFramesPerSecond);
+    case 6: return (int)std::min<NSInteger>(120,UIScreen.mainScreen.maximumFramesPerSecond);
     default: return UIScreen.mainScreen.maximumFramesPerSecond > 60 ? 60 : 0;
   }
 }
 // Keep the old saved value 3 as Unlimited while showing 24 before Unlimited.
 NSInteger FrameLimitSegment(NSInteger stored) {
+  if(stored==5||stored==6) return UIScreen.mainScreen.maximumFramesPerSecond>=120 ? stored : 0;
   return stored == 3 ? 4 : stored == 4 ? 3 : std::clamp<NSInteger>(stored, 0, 2);
 }
 NSInteger FrameLimitStoredValue(NSInteger segment) {
-  return segment == 3 ? 4 : segment == 4 ? 3 : std::clamp<NSInteger>(segment, 0, 2);
+  return FrameLimitSegment(segment);
 }
 
 NSString* const kInterfaceLanguageKey = @"LauncherInterfaceLanguage";
@@ -161,7 +164,9 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Off": @"Выкл.", @"Unlimited": @"Без ограничений", @"Play": @"Играть"
   };
   NSDictionary* tables = @{@"en":en, @"fr":fr, @"de":de, @"it":it, @"es":es, @"ru":ru};
-  return tables[InterfaceLanguageCode(defaults)][key] ?: en[key] ?: key;
+  if(!key) return nil;
+  NSString* code = InterfaceLanguageCode(defaults);
+  return LibertyLabel(key,code) ?: tables[code][key] ?: en[key] ?: key;
 }
 
 bool g_play = false;
@@ -179,14 +184,14 @@ bool g_play = false;
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.view.backgroundColor = UIColor.systemBackgroundColor;
-  UILabel* title = [UILabel new]; title.text = @"Compile Shaders";
+  UILabel* title = [UILabel new]; title.text = UiText(@"Compile Shaders",NSUserDefaults.standardUserDefaults);
   title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle1];
-  self.status = [UILabel new]; self.status.text = @"Reading shader cache…";
+  self.status = [UILabel new]; self.status.text = UiText(@"Reading shader cache…",NSUserDefaults.standardUserDefaults);
   self.status.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
   self.status.numberOfLines = 0; self.status.textAlignment = NSTextAlignmentCenter;
-  self.progress = [UIProgressView new]; self.progress.accessibilityLabel = @"Shader compilation progress";
+  self.progress = [UIProgressView new]; self.progress.accessibilityLabel = UiText(@"Shader compilation progress",NSUserDefaults.standardUserDefaults);
   self.cancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
-  [self.cancelButton setTitle:@"Cancel" forState:UIControlStateNormal];
+  [self.cancelButton setTitle:UiText(@"Cancel",NSUserDefaults.standardUserDefaults) forState:UIControlStateNormal];
   [self.cancelButton addTarget:self action:@selector(cancel:) forControlEvents:UIControlEventTouchUpInside];
   UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[title,self.status,self.progress,self.cancelButton]];
   stack.axis = UILayoutConstraintAxisVertical; stack.spacing = 24; stack.alignment = UIStackViewAlignmentFill;
@@ -299,7 +304,7 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kAdvanced, kTrainerSe
   settings.translatesAutoresizingMaskIntoConstraints = NO;
   settings.tintColor = [UIColor colorWithRed:.91 green:.72 blue:.39 alpha:1];
   [settings setImage:[UIImage systemImageNamed:@"gearshape.fill"] forState:UIControlStateNormal];
-  settings.accessibilityLabel = @"Settings";
+  settings.accessibilityLabel = UiText(@"Settings", _d);
   [settings addTarget:self action:@selector(toggleSettings:) forControlEvents:UIControlEventTouchUpInside];
   self.settingsButton = settings;
 
@@ -399,11 +404,18 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
     @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey,
        @[ UiText(@"Off", defaults), @"SMAA", @"MetalFX", @"TAA", @"SMAA + MetalFX" ] ],
     @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey,
-       @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
+       UIScreen.mainScreen.maximumFramesPerSecond>=120
+       ? @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults), @"90", @"120" ]
+       : @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
     @[ @"Colour filter", kColourFilterKey, @[ @"Game default", @"Natural", @"Cool" ] ],
     @[ @"Shadow resolution", kShadowsKey, @[ @"Game", @"High" ] ],
     @[ @"Reflection resolution", kReflectionsKey, @[ @"Game", @"High" ] ],
     @[ @"Extra field of view", kFovKey, @[ @"Default", @"+5°", @"+10°", @"+15°", @"+20°" ] ],
+    @[ @"Bloom", @"Bloom", @[] ],
+    @[ @"Depth of field", @"DepthOfField", @[] ],
+    @[ @"High detail reflections (GPU intensive)", @"HighDetailReflections", @[] ],
+    @[ @"Stable night shadows", @"NightShadowStable", @[] ],
+    @[ @"Metal HUD", kHudKey, @[] ],
   ];
 }
 
@@ -428,7 +440,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   if (ip.section == kGame && ip.row == NSInteger(GameRows(_d).count)) {
     UITableViewCell* cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.textLabel.text = UiText(@"Compile Shaders", _d);
-    cell.detailTextLabel.text = self.shaderPreparation.note;
+    cell.detailTextLabel.text = UiText(self.shaderPreparation.note,_d);
     cell.detailTextLabel.numberOfLines = 0;
     cell.textLabel.textColor = self.shaderPreparation.canCompile ? UIColor.labelColor : UIColor.secondaryLabelColor;
     cell.selectionStyle = self.shaderPreparation.canCompile ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
@@ -468,7 +480,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
     return cell;
   }
   if (ip.section == kExtrasSection && ip.row == ExtraCount()) {
-    cell.textLabel.text = @"Achievements";
+    cell.textLabel.text = UiText(@"Achievements", _d);
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
@@ -522,7 +534,8 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
     } else {
       const Fix& f = ip.section == kExtrasSection ? ExtraAt(ip.row) : ShownFix(ip.row);
       // (On the iPad the saves go through iCloud Drive: save_cloud.mm.)
-      cell.textLabel.text = [f.key isEqualToString:@"SaveSync"] ? @"Saves synced with your Mac through iCloud Drive" : f.title;
+      cell.textLabel.text = LibertyLabel(f.key,InterfaceLanguageCode(_d)) ?:
+          ([f.key isEqualToString:@"SaveSync"] ? @"Saves synced with your Mac through iCloud Drive" : f.title);
       key = f.key;
     }
     UISwitch* sw = [UISwitch new];
@@ -539,6 +552,15 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
     cell.textLabel.text = UiText(row[0], _d);
     key = row[1];
     items = row[2];
+    if(!items.count) {
+      cell.textLabel.text=LibertyLabel(key,InterfaceLanguageCode(_d)) ?: cell.textLabel.text;
+      UISwitch* sw=[UISwitch new];
+      sw.on=[_d boolForKey:key];
+      sw.accessibilityIdentifier=key;
+      [sw addTarget:self action:@selector(switched:) forControlEvents:UIControlEventValueChanged];
+      cell.accessoryView=sw;
+      return cell;
+    }
     value = [key isEqualToString:kAntiAliasingKey] ? AaSegment([_d integerForKey:key])
             : [key isEqualToString:kIosFrameLimitKey] ? FrameLimitSegment([_d integerForKey:key])
                                                       : [_d integerForKey:key];
@@ -549,7 +571,33 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
     items = sc.items;
     value = [_d integerForKey:key];
   }
-  UISegmentedControl* seg = [[UISegmentedControl alloc] initWithItems:items];
+  NSMutableArray* labels=[NSMutableArray array];
+  for(NSString* item in items) [labels addObject:UiText(item,_d)];
+  if([key isEqualToString:kIosFrameLimitKey] || [key isEqualToString:kIosResolutionKey] || [key isEqualToString:kAntiAliasingKey]) {
+    UIButton* button=[UIButton buttonWithType:UIButtonTypeSystem];
+    button.accessibilityIdentifier=key;
+    button.tintColor=t.tintColor;
+    [button setTitle:[labels[std::clamp<NSInteger>(value,0,NSInteger(labels.count)-1)] stringByAppendingString:@"  ▾"] forState:UIControlStateNormal];
+    NSMutableArray* choices=[NSMutableArray array];
+    __weak LpmLauncher* owner=self;
+    for(NSInteger j=0;j<(NSInteger)labels.count;++j) {
+      UIAction* a=[UIAction actionWithTitle:labels[j] image:nil identifier:nil handler:^(UIAction* action) {
+        LpmLauncher* launcher=owner;
+        if(!launcher) return;
+        NSInteger saved=[key isEqualToString:kIosFrameLimitKey] ? FrameLimitStoredValue(j) : j;
+        [launcher->_d setInteger:saved forKey:key];
+        [launcher.table reloadData];
+      }];
+      a.state=j==value ? UIMenuElementStateOn : UIMenuElementStateOff;
+      [choices addObject:a];
+    }
+    button.menu=[UIMenu menuWithTitle:cell.textLabel.text children:choices];
+    button.showsMenuAsPrimaryAction=YES;
+    [button sizeToFit];
+    cell.accessoryView=button;
+    return cell;
+  }
+  UISegmentedControl* seg = [[UISegmentedControl alloc] initWithItems:labels];
   seg.selectedSegmentTintColor = [UIColor colorWithRed:.82 green:.57 blue:.20 alpha:1];
   seg.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
   seg.tintColor = [UIColor colorWithRed:.95 green:.78 blue:.46 alpha:1];
@@ -566,6 +614,11 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
 
 - (void)switched:(UISwitch*)sw {
   [_d setBool:sw.on forKey:sw.accessibilityIdentifier];
+  for(UITableViewCell* cell in self.table.visibleCells) {
+    UISwitch* other=(UISwitch*)cell.accessoryView;
+    if([other isKindOfClass:UISwitch.class] && other!=sw && [other.accessibilityIdentifier isEqualToString:sw.accessibilityIdentifier])
+      other.on=sw.on;
+  }
 }
 
 - (void)segmented:(UISegmentedControl*)seg {
@@ -592,10 +645,10 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   const auto status = self.shaderPreparation.status;
   using Phase = recomp::gfx::PrewarmStatus::Phase;
   NSString* detail = status.phase == Phase::Shaders
-      ? [NSString stringWithFormat:@"Preparing shader functions: %zu / %zu",status.functions_done,status.functions_total]
-      : status.phase == Phase::Saving ? @"Saving compiled pipelines…" : @"Compiling remaining pipelines…";
-  self.shaderProgress.status.text = self.shaderPreparation.cancelling ? self.shaderPreparation.note
-      : [NSString stringWithFormat:@"Pipelines prepared: %zu / %zu\n%@",status.pipelines_ready,status.pipelines_total,detail];
+      ? [NSString stringWithFormat:@"%@  %zu / %zu",UiText(@"Shaders",_d),status.functions_done,status.functions_total]
+      : status.phase == Phase::Saving ? UiText(@"Saving compiled pipelines…",NSUserDefaults.standardUserDefaults) : UiText(@"Compiling remaining pipelines…",NSUserDefaults.standardUserDefaults);
+  self.shaderProgress.status.text = self.shaderPreparation.cancelling ? UiText(self.shaderPreparation.note,_d)
+      : [NSString stringWithFormat:@"%@  %zu / %zu\n%@",UiText(@"Pipelines",_d),status.pipelines_ready,status.pipelines_total,detail];
   self.shaderProgress.progress.progress = status.pipelines_total ? float(status.pipelines_ready) / status.pipelines_total : 0;
   self.shaderProgress.cancelButton.enabled = !self.shaderPreparation.cancelling;
 }
@@ -652,7 +705,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   _place = [UIButton buttonWithType:UIButtonTypeSystem];
   _place.translatesAutoresizingMaskIntoConstraints = NO;
   [_place addTarget:self action:@selector(cyclePlace:) forControlEvents:UIControlEventTouchUpInside];
-  _filter = [[UISegmentedControl alloc] initWithItems:@[ @"All", @"Unlocked", @"Locked" ]];
+  _filter = [[UISegmentedControl alloc] initWithItems:@[ UiText(@"All",NSUserDefaults.standardUserDefaults), UiText(@"Unlocked",NSUserDefaults.standardUserDefaults), UiText(@"Locked",NSUserDefaults.standardUserDefaults) ]];
   _filter.selectedSegmentIndex = 0;
   _filter.translatesAutoresizingMaskIntoConstraints = NO;
   [_filter addTarget:self action:@selector(reload) forControlEvents:UIControlEventValueChanged];
@@ -662,11 +715,11 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   _table.backgroundColor = UIColor.blackColor;
   _table.translatesAutoresizingMaskIntoConstraints = NO;
   UIButton* close = [UIButton buttonWithType:UIButtonTypeSystem];
-  [close setTitle:@"Done" forState:UIControlStateNormal];
+  [close setTitle:UiText(@"Done",NSUserDefaults.standardUserDefaults) forState:UIControlStateNormal];
   close.translatesAutoresizingMaskIntoConstraints = NO;
   [close addTarget:self action:@selector(close:) forControlEvents:UIControlEventTouchUpInside];
   UIButton* reset = [UIButton buttonWithType:UIButtonTypeSystem];
-  [reset setTitle:@"Reset" forState:UIControlStateNormal];
+  [reset setTitle:UiText(@"Reset",NSUserDefaults.standardUserDefaults) forState:UIControlStateNormal];
   reset.translatesAutoresizingMaskIntoConstraints = NO;
   [reset addTarget:self action:@selector(reset:) forControlEvents:UIControlEventTouchUpInside];
   for (UIView* v in @[ close, _style, _place, _filter, _summary, _table, reset ]) [self.view addSubview:v];
@@ -698,7 +751,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
 
 - (void)showStyle {
   const NSInteger i = AchievementStyleIndex([_d stringForKey:kAchievementStyleKey]);
-  [_style setTitle:[NSString stringWithFormat:@"Style: %@", AchievementStyleTitles()[i]] forState:UIControlStateNormal];
+  [_style setTitle:[NSString stringWithFormat:@"%@ · %@", UiText(@"Style",_d),UiText(AchievementStyleTitles()[i],_d)] forState:UIControlStateNormal];
 }
 
 - (void)cycleStyle:(id)sender {
@@ -710,7 +763,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
 
 - (void)showPlace {
   const NSInteger i = AchievementPositionIndex([_d stringForKey:kAchievementPositionKey]);
-  [_place setTitle:[NSString stringWithFormat:@"Position: %@", AchievementPositionTitles()[i]]
+  [_place setTitle:[NSString stringWithFormat:@"%@ · %@", UiText(@"Position",_d),UiText(AchievementPositionTitles()[i],_d)]
           forState:UIControlStateNormal];
 }
 
@@ -747,7 +800,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
         when = [NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:row.unlocked_at]
                                                dateStyle:NSDateFormatterMediumStyle
                                                timeStyle:NSDateFormatterShortStyle];
-      NSString* side = row.points < 0 ? (row.unlocked ? @"Unlocked" : @"Locked")
+      NSString* side = row.points < 0 ? (row.unlocked ? UiText(@"Unlocked",NSUserDefaults.standardUserDefaults) : UiText(@"Locked",NSUserDefaults.standardUserDefaults))
                                       : [NSString stringWithFormat:@"%d G", row.points];
       if (row.unlocked && when.length) side = [side stringByAppendingFormat:@"\n%@", when];
       else if (!row.unlocked) side = [side stringByAppendingString:@"\nLocked"];
@@ -758,7 +811,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
     NSString* title = game == gtaiv::achievements::Game::iv ? @"GTA IV"
                       : game == gtaiv::achievements::Game::tlad ? @"The Lost and Damned"
                       : game == gtaiv::achievements::Game::tbogt ? @"The Ballad of Gay Tony"
-                                                                : @"Other";
+                                                                : UiText(@"Other",NSUserDefaults.standardUserDefaults);
     [summary appendFormat:@"%@: %d/%d, %d/%d G\n", title, open, total, earned, points];
     if (items.count == 0) continue;
     [_groups addObject:@{
@@ -766,7 +819,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
       @"rows" : items,
     }];
   }
-  _summary.text = summary.length ? summary : @"No achievements in the table.";
+  _summary.text = summary.length ? summary : UiText(@"No achievements in the table.",NSUserDefaults.standardUserDefaults);
   [_table reloadData];
 }
 
@@ -808,11 +861,11 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
 }
 
 - (void)reset:(id)sender {
-  UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Reset local achievements?"
-      message:@"This clears the list stored on this device. Save files are not changed. Achievements already earned in a save are not added back here until the game awards them again."
+  UIAlertController* alert = [UIAlertController alertControllerWithTitle:UiText(@"Reset local achievements?",NSUserDefaults.standardUserDefaults)
+      message:UiText(@"This clears the list stored on this device. Save files are not changed. Achievements already earned in a save are not added back here until the game awards them again.",NSUserDefaults.standardUserDefaults)
       preferredStyle:UIAlertControllerStyleAlert];
-  [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-  [alert addAction:[UIAlertAction actionWithTitle:@"Reset" style:UIAlertActionStyleDestructive handler:^(UIAlertAction*) {
+  [alert addAction:[UIAlertAction actionWithTitle:UiText(@"Cancel",NSUserDefaults.standardUserDefaults) style:UIAlertActionStyleCancel handler:nil]];
+  [alert addAction:[UIAlertAction actionWithTitle:UiText(@"Reset",NSUserDefaults.standardUserDefaults) style:UIAlertActionStyleDestructive handler:^(UIAlertAction*) {
     auto store = gtaiv::achievements::Store::Load(gtaiv::achievements::DefaultPath());
     store.Clear();
     if (!store.Save()) std::fprintf(stderr, "achievement: could not reset %s\n", store.path.c_str());
@@ -902,6 +955,7 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
       }
     }
     setenv("RECOMP_METAL_HUD", [d boolForKey:kHudKey] ? "1" : "0", 1);
+    if([d boolForKey:kHudKey]) setenv("GTAIV_PERF", "1", 1);
     window.hidden = YES;
     window.rootViewController = nil;
 
