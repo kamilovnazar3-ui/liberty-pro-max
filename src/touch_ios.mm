@@ -597,7 +597,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
                   modelHash:(uint32_t)modelHash zones:(NSMutableArray*)zones;
 - (BOOL)saveNeonProfileModel:(uint32_t)modelHash zones:(NSArray*)zones;
 - (UIViewController*)trainerPresenter;
-- (void)setPCTrainerEditing:(BOOL);
+- (void)setPCTrainerEditing:(BOOL)editing;
 - (int)selectPCTrainerElementAt:(CGPoint)point center:(CGPoint*)center;
 - (void)movePCTrainerElement:(int)selection center:(CGPoint)center;
 - (void)savePCTrainerElement:(int)selection;
