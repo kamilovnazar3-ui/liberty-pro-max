@@ -207,6 +207,8 @@ bool g_play = false;
 @property(strong) LpmShaderProgress* shaderProgress;
 @property(strong) UILabel* launcherTitle;
 @property(strong) UIButton* playButton;
+@property(strong) UIButton* settingsButton;
+@property(nonatomic) BOOL showingSettings;
 @end
 
 @implementation LpmLauncher {
@@ -229,6 +231,28 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   [self.shaderPreparation refresh];
   self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
   self.view.backgroundColor = UIColor.blackColor;
+
+  // Optional cinematic background asset. The dark overlay keeps controls
+  // legible; if the asset is not present the launcher remains fully usable.
+  UIImageView* backdrop = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"LauncherBackground"]];
+  backdrop.contentMode = UIViewContentModeScaleAspectFill;
+  backdrop.clipsToBounds = YES;
+  backdrop.translatesAutoresizingMaskIntoConstraints = NO;
+  UIView* shade = [UIView new];
+  shade.backgroundColor = [UIColor colorWithWhite:0 alpha:.48];
+  shade.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:backdrop];
+  [self.view addSubview:shade];
+  [NSLayoutConstraint activateConstraints:@[
+    [backdrop.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+    [backdrop.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+    [backdrop.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+    [backdrop.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    [shade.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+    [shade.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+    [shade.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+    [shade.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+  ]];
 
   UIImageView* logo = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"LauncherLogo.png"]];
   logo.contentMode = UIViewContentModeScaleAspectFit;
@@ -259,27 +283,51 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   self.table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
   self.table.dataSource = self;
   self.table.delegate = self;
-  self.table.backgroundColor = UIColor.blackColor;
+  self.table.backgroundColor = UIColor.clearColor;
+  self.table.separatorColor = [UIColor colorWithWhite:1 alpha:.12];
   self.table.translatesAutoresizingMaskIntoConstraints = NO;
+  self.table.hidden = YES;
 
-  for (UIView* v in @[ logo, title, self.table, play ]) [self.view addSubview:v];
+  UIButton* settings = [UIButton buttonWithType:UIButtonTypeSystem];
+  settings.translatesAutoresizingMaskIntoConstraints = NO;
+  settings.tintColor = [UIColor colorWithRed:.91 green:.72 blue:.39 alpha:1];
+  [settings setImage:[UIImage systemImageNamed:@"gearshape.fill"] forState:UIControlStateNormal];
+  settings.accessibilityLabel = @"Settings";
+  [settings addTarget:self action:@selector(toggleSettings:) forControlEvents:UIControlEventTouchUpInside];
+  self.settingsButton = settings;
+
+  for (UIView* v in @[ logo, title, self.table, play, settings ]) [self.view addSubview:v];
   UILayoutGuide* g = self.view.safeAreaLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
     [logo.topAnchor constraintEqualToAnchor:g.topAnchor constant:16],
-    [logo.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:32],
-    [logo.widthAnchor constraintEqualToConstant:96],
-    [logo.heightAnchor constraintEqualToConstant:96],
+    [logo.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:24],
+    [logo.widthAnchor constraintEqualToConstant:82],
+    [logo.heightAnchor constraintEqualToConstant:82],
     [title.centerYAnchor constraintEqualToAnchor:logo.centerYAnchor],
-    [title.leadingAnchor constraintEqualToAnchor:logo.trailingAnchor constant:20],
-    [play.centerYAnchor constraintEqualToAnchor:logo.centerYAnchor],
-    [play.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-32],
+    [title.leadingAnchor constraintEqualToAnchor:logo.trailingAnchor constant:16],
+    [settings.topAnchor constraintEqualToAnchor:g.topAnchor constant:18],
+    [settings.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-24],
+    [settings.widthAnchor constraintEqualToConstant:52],
+    [settings.heightAnchor constraintEqualToConstant:52],
+    [play.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-28],
+    [play.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-22],
     [play.widthAnchor constraintEqualToConstant:220],
     [play.heightAnchor constraintEqualToConstant:64],
-    [self.table.topAnchor constraintEqualToAnchor:logo.bottomAnchor constant:12],
-    [self.table.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
-    [self.table.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
-    [self.table.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    [self.table.topAnchor constraintEqualToAnchor:g.topAnchor constant:78],
+    [self.table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
+    [self.table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+    [self.table.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
   ]];
+}
+
+- (void)toggleSettings:(id)sender {
+  self.showingSettings = !self.showingSettings;
+  self.table.hidden = !self.showingSettings;
+  self.playButton.hidden = self.showingSettings;
+  self.launcherTitle.text = self.showingSettings ? @"SETTINGS" : @"GTA IV";
+  [self.settingsButton setImage:[UIImage systemImageNamed:self.showingSettings ? @"xmark" : @"gearshape.fill"]
+                       forState:UIControlStateNormal];
+  if (self.showingSettings) [self.table reloadData];
 }
 
 - (void)play:(id)sender {
@@ -291,9 +339,8 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
 // ---- rows
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)t {
-  // The other sections remain implemented and their settings are preserved,
-  // but are deliberately hidden from this simplified launcher.
-  return 4;
+  // All implemented launcher settings are exposed in the dedicated menu.
+  return 8;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s {
@@ -301,6 +348,9 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   if (s == kGraphics) return UiText(@"Graphics", _d);
   if (s == kTrainerSection) return UiText(@"Trainer", _d);
   if (s == kModsSection) return UiText(@"Mods", _d);
+  if (s == kExtrasSection) return @"GAMEPLAY & EXTRAS";
+  if (s == kFixesSection) return @"COMPATIBILITY & FIXES";
+  if (s == kShaders) return @"ADVANCED GRAPHICS";
   return nil;
 }
 
@@ -328,10 +378,13 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 }
 
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
-  if (s == kGame) return GameRows(_d).count;
+  if (s == kGame) return GameRows(_d).count + 1;
   if (s == kGraphics) return GraphicsRows(_d).count;
   if (s == kTrainerSection) return 2;
   if (s == kModsSection) return 1;
+  if (s == kExtrasSection) return ExtraCount() + 1;
+  if (s == kFixesSection) return ShownFixCount();
+  if (s == kShaders) return sizeof(kShaderChoices) / sizeof(kShaderChoices[0]);
   return 0;
 }
 
