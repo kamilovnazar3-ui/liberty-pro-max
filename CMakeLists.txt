@@ -278,6 +278,9 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_trainer_neon_test tests/trainer_neon_test.cpp)
   target_include_directories(gtaiv_trainer_neon_test PRIVATE src)
   add_test(NAME trainer_neon COMMAND gtaiv_trainer_neon_test)
+  add_executable(gtaiv_trainer_neon_profiles_test tests/trainer_neon_profiles_test.cpp)
+  target_include_directories(gtaiv_trainer_neon_profiles_test PRIVATE src)
+  add_test(NAME trainer_neon_profiles COMMAND gtaiv_trainer_neon_profiles_test)
   # What the game culls while shadows are ray traced (src/rt_anticull.h): the
   # near rule of the sphere test.
   add_executable(gtaiv_rt_anticull_test tests/rt_anticull_test.cpp)
