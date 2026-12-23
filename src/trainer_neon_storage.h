@@ -21,3 +21,11 @@ extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t modelHash);
 extern "C" float GtaivTrainerLoadNeonHeightOffset(uint32_t modelHash);
 extern "C" bool GtaivTrainerSaveNeonHeightOffset(uint32_t modelHash,
                                                    float offset);
+
+
+// Per-model metadata mirrored from NeonLights.net.dll: Enabled, Intensity,
+// and RGB Color. A false load result means use the DLL defaults.
+extern "C" bool GtaivTrainerLoadNeonModelSettings(uint32_t modelHash,
+    int* enabled, float* intensity, int* red, int* green, int* blue);
+extern "C" bool GtaivTrainerSaveNeonModelSettings(uint32_t modelHash,
+    int enabled, float intensity, int red, int green, int blue);
