@@ -233,7 +233,7 @@ extern "C" void GtaivTrainerSaveSetting(int key, int value) {
   [defaults setInteger:value forKey:name];
 }
 
-#include "trainer_neon_profiles.h"
+
 #include "trainer_neon_storage.h"
 
 // Profiles are stored by GTA model hash, with each zone kept as an independent
