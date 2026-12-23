@@ -640,10 +640,17 @@ NSString* PresetKey(int context) {
       continue;
     }
     if(t.control>=0){
-      // LMB and RMB remain held while the same finger drags to move the camera.
-      // Keyboard and wheel controls keep their normal tap/hold behavior.
-      if(_defs[(NSUInteger)t.control].kind==kMouseButton)
-        MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,_sensitivity);
+      // Mouse controls can also drag the pointer. In menus, keep pointer motion
+      // at a 1:1 touch scale and synchronize the absolute touch position so the
+      // next menu tap does not start from a stale cursor estimate.
+      if(_defs[(NSUInteger)t.control].kind==kMouseButton) {
+        const CGFloat pointerScale = (_layout == kMenu) ? 1.0 : _sensitivity;
+        MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,pointerScale);
+        if (_layout == kMenu) {
+          _menuCursor = t.at;
+          _menuCursorValid = YES;
+        }
+      }
       t.last=t.at;
       continue;
     }
