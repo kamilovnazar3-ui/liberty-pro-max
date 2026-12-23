@@ -231,6 +231,113 @@ extern "C" void GtaivTrainerSaveSetting(int key, int value) {
   [defaults setInteger:value forKey:name];
 }
 
+#include "trainer_neon_profiles.h"
+
+// Profiles are stored by GTA model hash, with each zone kept as an independent
+// array of XYZ triples. The game thread only copies bounded POD data across
+// this bridge; Foundation objects never escape this Objective-C++ file.
+extern "C" bool GtaivTrainerNeonProfileCounts(uint32_t modelHash,
+                                               size_t counts[4]) {
+  if (!modelHash || !counts) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"];
+  NSString* modelKey = [NSString stringWithFormat:@"%08X", modelHash];
+  NSDictionary* model = [root[modelKey] isKindOfClass:NSDictionary.class] ? root[modelKey] : nil;
+  if (!model) return false;
+  static NSString* const zoneKeys[] = {@"front", @"left", @"right", @"rear"};
+  size_t total = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    id raw = model[zoneKeys[z]];
+    if (![raw isKindOfClass:NSArray.class]) return false;
+    NSArray* points = (NSArray*)raw;
+    if (points.count > recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      return false;
+    counts[z] = points.count;
+    total += counts[z];
+  }
+  return total != 0;
+}
+
+extern "C" bool GtaivTrainerLoadNeonProfile(uint32_t modelHash, float* xyz,
+                                              size_t capacity,
+                                              const size_t counts[4]) {
+  if (!modelHash || !xyz || !counts) return false;
+  size_t total = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    if (counts[z] > recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      return false;
+    total += counts[z];
+  }
+  if (!total || total > capacity) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSDictionary* root = [defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"];
+  NSString* modelKey = [NSString stringWithFormat:@"%08X", modelHash];
+  NSDictionary* model = [root[modelKey] isKindOfClass:NSDictionary.class] ? root[modelKey] : nil;
+  if (!model) return false;
+  static NSString* const zoneKeys[] = {@"front", @"left", @"right", @"rear"};
+  size_t cursor = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    id raw = model[zoneKeys[z]];
+    if (![raw isKindOfClass:NSArray.class] || [(NSArray*)raw count] != counts[z])
+      return false;
+    for (id value in (NSArray*)raw) {
+      if (![value isKindOfClass:NSArray.class] || [(NSArray*)value count] != 3)
+        return false;
+      for (NSUInteger axis = 0; axis < 3; ++axis) {
+        id component = value[axis];
+        if (![component isKindOfClass:NSNumber.class]) return false;
+        const float v = [component floatValue];
+        if (!std::isfinite(v)) return false;
+        xyz[cursor++] = v;
+      }
+    }
+  }
+  return true;
+}
+
+extern "C" bool GtaivTrainerSaveNeonProfile(uint32_t modelHash,
+                                              const float* xyz,
+                                              const size_t counts[4]) {
+  if (!modelHash || !xyz || !counts) return false;
+  size_t total = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    if (counts[z] > recomp::gen::trainer::neon::kMaxProfilePointsPerZone)
+      return false;
+    total += counts[z];
+  }
+  if (!total) return false;
+  NSMutableDictionary* model = [NSMutableDictionary dictionary];
+  static NSString* const zoneKeys[] = {@"front", @"left", @"right", @"rear"};
+  size_t cursor = 0;
+  for (size_t z = 0; z < 4; ++z) {
+    NSMutableArray* points = [NSMutableArray arrayWithCapacity:counts[z]];
+    for (size_t i = 0; i < counts[z]; ++i) {
+      const float x = xyz[cursor++], y = xyz[cursor++], zc = xyz[cursor++];
+      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(zc))
+        return false;
+      [points addObject:@[@(x), @(y), @(zc)]];
+    }
+    model[zoneKeys[z]] = points;
+  }
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root = [[defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"] mutableCopy];
+  if (!root) root = [NSMutableDictionary dictionary];
+  root[[NSString stringWithFormat:@"%08X", modelHash]] = model;
+  [defaults setObject:root forKey:@"GtaivTrainerNeonProfilesV1"];
+  return true;
+}
+
+extern "C" bool GtaivTrainerDeleteNeonProfile(uint32_t modelHash) {
+  if (!modelHash) return false;
+  NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary* root = [[defaults dictionaryForKey:@"GtaivTrainerNeonProfilesV1"] mutableCopy];
+  NSString* key = [NSString stringWithFormat:@"%08X", modelHash];
+  if (!root || !root[key]) return false;
+  [root removeObjectForKey:key];
+  [defaults setObject:root forKey:@"GtaivTrainerNeonProfilesV1"];
+  return true;
+}
+
 extern "C" int GtaivTrainerTakeCommand() {
   const unsigned tail = g_trainer_tail.load(std::memory_order_relaxed);
   if (tail == g_trainer_head.load(std::memory_order_acquire)) return 0;
