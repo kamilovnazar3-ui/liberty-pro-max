@@ -79,8 +79,7 @@ inline ModelLayout GenerateAutomaticLayout(std::uint32_t modelHash,
   result.modelHash = modelHash;
   if (!modelHash || !bounds.Valid()) return result;
 
-  constexpr float kMinimumGroundClearance = 0.25f;
-  constexpr float kMaximumAutomaticZCorrection = 0.35f;
+  constexpr float kZOffset = -0.40f;
   constexpr float kTargetSpacing = 0.30f;
   constexpr float kBumperTargetSpacing = 0.40f;
   constexpr float kMarginX = 0.12f;
@@ -94,9 +93,7 @@ inline ModelLayout GenerateAutomaticLayout(std::uint32_t modelHash,
 
   const float width = bounds.maxX - bounds.minX;
   const float length = bounds.maxY - bounds.minY;
-  const float z = std::clamp(bounds.minZ + kMinimumGroundClearance,
-                             -1.10f, 0.20f);
-  (void)kMaximumAutomaticZCorrection;
+  const float z = kZOffset;
   const float xMin = bounds.minX + width * kMarginX;
   const float xMax = bounds.maxX - width * kMarginX;
   const float yMin = bounds.minY + length * kMarginY;
@@ -166,19 +163,23 @@ inline ModelLayout GenerateAutomaticLayout(std::uint32_t modelHash,
     }
   }
 
-  // Remove coincident points within each zone and shared bumper/side
-  // corner coordinates, mirroring the DLL's RemoveSharedCorners pass.
+  // Remove duplicate coordinates both inside a zone and across zones.
+  // The DLL's SamePosition comparison uses a 0.001-unit tolerance.
+  std::vector<Point> accepted;
   for (auto& zone : result.zones) {
     std::vector<Point> unique;
     unique.reserve(zone.size());
     for (const Point& p : zone) {
-      const bool duplicate = std::any_of(unique.begin(), unique.end(),
+      const bool duplicate = std::any_of(accepted.begin(), accepted.end(),
           [&](const Point& q) {
-            return std::fabs(p.x-q.x) < 0.001f &&
-                   std::fabs(p.y-q.y) < 0.001f &&
-                   std::fabs(p.z-q.z) < 0.001f;
+            return std::fabs(p.x-q.x) <= 0.001f &&
+                   std::fabs(p.y-q.y) <= 0.001f &&
+                   std::fabs(p.z-q.z) <= 0.001f;
           });
-      if (!duplicate) unique.push_back(p);
+      if (!duplicate) {
+        unique.push_back(p);
+        accepted.push_back(p);
+      }
     }
     zone.swap(unique);
   }
