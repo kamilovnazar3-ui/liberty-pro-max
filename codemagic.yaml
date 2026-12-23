@@ -186,9 +186,33 @@ workflows:
           echo "Configuring app against iPhoneOS SDK: $IOS_SDK"
           SDL3_DIR="$CM_BUILD_DIR/out/apple/prefix-ios/lib/cmake/SDL3"
           test -s "$SDL3_DIR/SDL3Config.cmake"
+          CONFIG_LOG="$CM_BUILD_DIR/iphoneos-configure.log"
+          BUILD_LOG="$CM_BUILD_DIR/iphoneos-build.log"
+
+          echo "=== CMake configure: iphoneos ==="
+          set +e
           cmake --preset iphoneos -DCMAKE_OSX_SYSROOT="$IOS_SDK" \
-            -DSDL3_DIR="$SDL3_DIR" -DLIBERTY_PC_TOUCH="$PC_TOUCH"
-          cmake --build --preset iphoneos --parallel 3
+            -DSDL3_DIR="$SDL3_DIR" -DLIBERTY_PC_TOUCH="$PC_TOUCH" \
+            2>&1 | tee "$CONFIG_LOG"
+          CONFIG_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [[ "$CONFIG_STATUS" -ne 0 ]]; then
+            echo "CMake configure failed with exit code $CONFIG_STATUS; last 160 log lines:"
+            tail -n 160 "$CONFIG_LOG"
+            exit "$CONFIG_STATUS"
+          fi
+
+          echo "=== CMake build: iphoneos (verbose) ==="
+          set +e
+          cmake --build --preset iphoneos --parallel 3 --verbose \
+            2>&1 | tee "$BUILD_LOG"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [[ "$BUILD_STATUS" -ne 0 ]]; then
+            echo "CMake build failed with exit code $BUILD_STATUS; last 200 log lines:"
+            tail -n 200 "$BUILD_LOG"
+            exit "$BUILD_STATUS"
+          fi
       - name: Bundle, ad-hoc sign and package IPA for SideStore
         script: |
           cd "$CM_BUILD_DIR/ios-source"
