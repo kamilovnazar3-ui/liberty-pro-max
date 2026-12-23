@@ -525,12 +525,15 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   const auto& layout = neonState.layout;
   unsigned hits = 0, draws = 0;
   bool collisionRequested = false;
+  bool sideMissPending = false;
+  float sideMissX = 0.0f, sideMissY = 0.0f, sideMissZ = 0.0f;
   if (point && offset) {
-    for (unsigned i = 0; i < neon::kCount; ++i) {
+    const unsigned pointCount = layout.Count();
+    for (unsigned i = 0; i < pointCount; ++i) {
       // Transform each local point every frame. Only model bounds are static.
       for (unsigned j = 0; j < 3; ++j) Wr32(base + kOut + 4 * j, invalid);
       natives::Call(c, base, offset,
-          {vehicle, Bits(layout.X(i)), Bits(layout.Y(i)), Bits(layout.Z()),
+          {vehicle, Bits(layout.X(i)), Bits(layout.Y(i)), Bits(layout.Z(i)),
            base + kOut, base + kOut + 4, base + kOut + 8});
       const float x = Float(Rd32(base + kOut));
       const float y = Float(Rd32(base + kOut + 4));
@@ -556,9 +559,17 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
         ++hits;
       } else {
         neonState.missMask |= 1u << i;
-        if (!collisionRequested) {
-          Native(c, base, REQUEST_COLLISION_AT_POSN, {Bits(x), Bits(y), Bits(modelZ + 4.0f)});
+        if (i >= neon::kSideCount && !collisionRequested) {
+          // Prefer the front bumper sample: side/rear misses must not consume
+          // this frame's single collision request before front probes run.
+          Native(c, base, REQUEST_COLLISION_AT_POSN,
+                 {Bits(x), Bits(y), Bits(modelZ + 4.0f)});
           collisionRequested = true;
+        } else if (i < neon::kSideCount && !sideMissPending) {
+          sideMissX = x;
+          sideMissY = y;
+          sideMissZ = modelZ + 4.0f;
+          sideMissPending = true;
         }
       }
 
@@ -569,17 +580,22 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
       ++draws;
     }
   }
+  if (!collisionRequested && sideMissPending) {
+    Native(c, base, REQUEST_COLLISION_AT_POSN,
+           {Bits(sideMissX), Bits(sideMissY), Bits(sideMissZ)});
+    collisionRequested = true;
+  }
 
   // Counts describe the current frame. The masks retain even single-frame
-  // failures since the previous report (bits 8 and 9 are the front pair).
+  // failures since the previous report (front probes start at bit 10).
   if (neonState.frames++ % 300 == 0) {
     WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u "
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
           "missMask=%03X invalidMask=%03X\n",
           model, point ? "yes" : "no", ground ? "yes" : "no", draws, hits, draws - hits,
           red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
-          layout.X(0), layout.X(1), layout.Y(0), layout.Y(neon::kCount - 1), layout.Z(),
-          neonState.missMask, neonState.invalidMask);
+          layout.X(0), layout.X(1), layout.Y(0), layout.Y(pointCount ? pointCount - 1 : 0),
+          layout.Z(0), neonState.missMask, neonState.invalidMask);
     neonState.missMask = neonState.invalidMask = 0;
   }
 }
