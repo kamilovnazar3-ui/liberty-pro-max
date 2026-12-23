@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1100" viewBox="0 0 2400 1100">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#07111c"/><stop offset=".48" stop-color="#182637"/><stop offset="1" stop-color="#080d15"/></linearGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#182b3a"/><stop offset="1" stop-color="#05090f"/></linearGradient>
+ <linearGradient id="road" x2="0" y2="1"><stop stop-color="#20252c"/><stop offset="1" stop-color="#080b10"/></linearGradient>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffd27b"/><stop offset="1" stop-color="#9a5d21"/></linearGradient>
+ <linearGradient id="car" x2="0" y2="1"><stop stop-color="#59636b"/><stop offset=".45" stop-color="#202a33"/><stop offset="1" stop-color="#090e14"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#e4a34c" stop-opacity=".42"/><stop offset="1" stop-color="#e4a34c" stop-opacity="0"/></radialGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="26"/></filter>
+ <filter id="soft"><feGaussianBlur stdDeviation="8"/></filter>
+ <pattern id="rain" width="54" height="70" patternUnits="userSpaceOnUse" patternTransform="skewX(-18)"><path d="M8 0L-5 38M38 22L25 60" stroke="#b9d1e2" stroke-opacity=".20" stroke-width="2"/></pattern>
+</defs>
+<rect width="2400" height="1100" fill="url(#sky)"/>
+<ellipse cx="1550" cy="500" rx="720" ry="360" fill="url(#glow)" filter="url(#blur)"/>
+<!-- distant skyline -->
+<g fill="#101d2a" stroke="#243445" stroke-width="5">
+ <path d="M0 620V420h95v-90h80v290h60V460h75v-80h65v240h55V300h92v320h42V440h95v-90h72v270h60V390h90v230h55V270h105v350h54V410h70v-90h100v300h48V370h95v250h70V450h90v-90h70v260h80V410h95v210h75V330h90v290h80V430h80v190h80V350h105v270h70V450h100v170h80V390h100v230h120v480H0z"/>
+</g>
+<g fill="#dca65a" opacity=".55">
+ <path d="M72 375h8v18h-8zm24 0h8v18h-8zm155 105h8v14h-8zm25 0h8v14h-8zm273-160h8v18h-8zm25 0h8v18h-8zm160 130h8v18h-8zm25 0h8v18h-8zm250-125h8v18h-8zm26 0h8v18h-8zm315 105h8v18h-8zm25 0h8v18h-8zm300-85h8v18h-8zm25 0h8v18h-8zm180 125h8v18h-8zm25 0h8v18h-8z"/>
+</g>
+<!-- tall central towers -->
+<g>
+ <path d="M1010 620V185l34-65h120l35 65v435z" fill="#101a25" stroke="#344555" stroke-width="7"/>
+ <path d="M1050 200h110M1050 255h110M1050 310h110M1050 365h110M1050 420h110M1050 475h110" stroke="#d4a15b" stroke-opacity=".45" stroke-width="5"/>
+ <path d="M1110 120V55" stroke="#8395a3" stroke-width="8"/>
+ <path d="M1250 620V280l38-55h125l35 55v340z" fill="#152331" stroke="#3b4b59" stroke-width="7"/>
+ <path d="M1290 310h120M1290 365h120M1290 420h120M1290 475h120M1290 530h120" stroke="#e0b26c" stroke-opacity=".38" stroke-width="5"/>
+</g>
+<!-- bridge silhouette -->
+<path d="M0 665Q500 510 900 650T1700 640T2400 620V700H0Z" fill="#0b131c" stroke="#46515a" stroke-width="8"/>
+<path d="M180 635Q640 330 1110 625M1110 625Q1600 330 2200 600" fill="none" stroke="#68727b" stroke-width="9" opacity=".7"/>
+<g stroke="#53616c" stroke-width="5" opacity=".75">
+ <path d="M260 595V700M390 540V700M520 500V700M650 475V700M780 480V700M910 530V700M1230 545V700M1370 495V700M1510 465V700M1650 470V700M1790 495V700M1930 535V700M2070 570V700"/>
+</g>
+<!-- waterfront -->
+<path d="M0 700Q500 665 1000 710T1800 700T2400 680V850H0Z" fill="url(#water)"/>
+<g stroke="#c58b4d" stroke-opacity=".32" stroke-width="5">
+ <path d="M100 755h360m120-22h220m-90 62h460m170-55h330m-190 76h420M40 820h240m350-5h300m450-10h210m260 8h330"/>
+</g>
+<!-- foreground boulevard -->
+<path d="M0 865L760 730H1700L2400 865V1100H0Z" fill="url(#road)"/>
+<path d="M0 865L760 730M1700 730L2400 865" stroke="#7d8992" stroke-opacity=".5" stroke-width="8"/>
+<path d="M0 1015L880 790M2400 1015L1520 790" stroke="#d6a35c" stroke-opacity=".32" stroke-width="7"/>
+<path d="M1120 1100l65-310h28l-32 310m300 0l-32-310h28l65 310" fill="#b9c1c8" opacity=".28"/>
+<!-- vehicle silhouette -->
+<ellipse cx="1190" cy="945" rx="540" ry="95" fill="#000" opacity=".75" filter="url(#soft)"/>
+<path d="M650 930l70-105q32-45 100-60l170-65q65-25 150-20l220 20q80 8 130 60l95 90 90 30 35 65-45 55H640Z" fill="url(#car)" stroke="#66727a" stroke-width="9"/>
+<path d="M900 825l130-95q42-27 110-25l190 15q56 5 92 42l62 73z" fill="#0a1823" stroke="#75828c" stroke-width="7"/>
+<path d="M1080 710l-10 115m165-110 25 110" stroke="#65727e" stroke-width="7"/>
+<path d="M690 910l145-24m740 12 95 35" stroke="#d7a35a" stroke-width="15" opacity=".85"/>
+<path d="M650 940h-55m1220 12h70" stroke="#ffcb78" stroke-width="20" opacity=".8" filter="url(#soft)"/>
+<g fill="#05080c" stroke="#69747d" stroke-width="10"><circle cx="850" cy="1000" r="85"/><circle cx="1570" cy="1000" r="85"/></g>
+<g fill="#29343c"><circle cx="850" cy="1000" r="38"/><circle cx="1570" cy="1000" r="38"/></g>
+<!-- distant street lights -->
+<g stroke="#b5a18a" stroke-width="7" fill="none" opacity=".7"><path d="M370 700V525l55-30m0 0 40 35M2050 690V505l-55-30m0 0-40 35"/></g>
+<g fill="#ffcc78" filter="url(#soft)"><circle cx="425" cy="530" r="16"/><circle cx="1995" cy="510" r="16"/><circle cx="1850" cy="700" r="10"/><circle cx="560" cy="710" r="10"/></g>
+<rect width="2400" height="1100" fill="url(#rain)"/>
+<rect width="2400" height="1100" fill="#030810" opacity=".18"/>
+<rect x="0" y="0" width="2400" height="1100" fill="none" stroke="#02050a" stroke-width="110" opacity=".45"/>
+</svg>
