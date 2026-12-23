@@ -2075,6 +2075,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     if (!strongSelf) return;
     NSArray<UITextField*>* fields = alert.textFields;
     int parsed[5]{};
+    double parsedValues[5]{};
     for (NSUInteger index = 0; index < 5; ++index) {
       NSString* raw = [fields[index].text stringByReplacingOccurrencesOfString:@"," withString:@"."];
       NSScanner* scanner = [NSScanner scannerWithString:raw];
@@ -2098,9 +2099,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         return;
       }
       parsed[index] = (int)value;
+      parsedValues[index] = value;
     }
     const BOOL saved = GtaivTrainerSaveNeonModelSettings(
-        modelHash, parsed[0], (float)std::strtod(fields[1].text.UTF8String, nullptr),
+        modelHash, parsed[0], (float)parsedValues[1],
         parsed[2], parsed[3], parsed[4]);
     const BOOL queued = saved && GtaivTrainerQueueCommand(97);
     strongSelf->_trainerStatusLabel.text = queued
