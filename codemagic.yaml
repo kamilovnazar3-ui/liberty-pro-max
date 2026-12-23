@@ -8,7 +8,7 @@ workflows:
       groups:
         - liberty_dropbox
       vars:
-        SOURCE_SHA: "8ed35f5136998b6559f3a285618fcd46ef45528e"
+        SOURCE_SHA: "b517ae808332a7704bb993f2c0c014aa8f271172"
         CONTROL_VARIANT: pc-touch
     triggering:
       events:
