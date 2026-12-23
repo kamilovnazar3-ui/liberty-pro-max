@@ -143,18 +143,9 @@ workflows:
       - name: Compile native iOS ARM64 app
         script: |
           set -euo pipefail
-          IOS_PREFIX="$CM_BUILD_DIR/out/apple/prefix-ios"
-          SDL3_CONFIG="$(find "$IOS_PREFIX" -type f \( -name SDL3Config.cmake -o -name sdl3-config.cmake \) -print -quit)"
-          if [[ -z "$SDL3_CONFIG" ]]; then
-            echo "SDL3 CMake package config was not installed under $IOS_PREFIX" >&2
-            find "$IOS_PREFIX" -maxdepth 5 -type f | head -80 >&2 || true
-            exit 1
-          fi
-          SDL3_DIR="$(dirname "$SDL3_CONFIG")"
-          echo "Using iOS SDL3 CMake package: $SDL3_CONFIG"
           PC_TOUCH=OFF
           if [[ "$CONTROL_VARIANT" == "pc-touch" ]]; then PC_TOUCH=ON; fi
-          cmake --preset iphoneos -DSDL3_DIR="$SDL3_DIR" -DLIBERTY_PC_TOUCH="$PC_TOUCH"
+          cmake --preset iphoneos -DLIBERTY_PC_TOUCH="$PC_TOUCH"
           cmake --build --preset iphoneos --parallel 3
       - name: Bundle, ad-hoc sign and package IPA for SideStore
         script: |
