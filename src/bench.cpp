@@ -653,7 +653,9 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
   Native(c, base, GET_CAR_MODEL, {vehicle, base + kOut});
   const uint32_t model = Rd32(base + kOut);
   neonState.Select(vehicle, model);
-  if (!model || neon::IsDeniedModel(model)) return;
+  // The PC denylist is used by Liberty City Customs to block kit purchases,
+  // not by NeonScript_Tick to suppress rendering for an already configured model.
+  if (!model) return;
 
   static gaddr point = 0, ground = 0, offset = 0, dimensions = 0;
   static uint32_t dimensionsModel = 0;
