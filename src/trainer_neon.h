@@ -72,7 +72,8 @@ struct Probe {
   bool missed = false;
   unsigned missFrames = 0;
 
-  float Update(float modelZ, bool hit, float groundZ) {
+  float Update(float modelZ, bool hit, float groundZ,
+                bool holdHeightOnMiss = false) {
     constexpr float fallback = -0.20f;
     if (hit) {
       if (!valid) {
@@ -94,7 +95,7 @@ struct Probe {
     } else {
       if (!valid) {
         modelOffset = fallback;
-      } else if (missFrames >= 8) {
+      } else if (!holdHeightOnMiss && missFrames >= 8) {
         modelOffset += (fallback - modelOffset) * 0.12f;
       }
       surface = modelZ + modelOffset;
