@@ -740,7 +740,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
     }
   }
   const bool hasCustomProfile = !gNeonProfilePoints.empty();
-  unsigned hits = 0, draws = 0;
+  unsigned hits = 0, draws = 0, groundChecks = 0;
   bool collisionRequested = false;
   bool sideMissPending = false;
   float sideMissX = 0.0f, sideMissY = 0.0f, sideMissZ = 0.0f;
@@ -772,37 +772,38 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
         continue;
       }
 
-      bool hit = false;
-      float groundZ = 0.0f;
-      if (ground) {
-        Wr32(base + kOut + 12, invalid);
-        const uint32_t result = natives::Call(c, base, ground,
-            {Bits(x), Bits(y), Bits(modelZ + 4.0f), base + kOut + 12});
-        groundZ = Float(Rd32(base + kOut + 12));
-        hit = (result & 0xFFu) && neon::GroundInRange(modelZ, groundZ);
-      }
-      if (hit) {
-        ++hits;
-      } else {
-        if (i < 32) neonState.missMask |= 1u << i;
-        if (frontZone && !collisionRequested) {
-          Native(c, base, REQUEST_COLLISION_AT_POSN,
-                 {Bits(x), Bits(y), Bits(modelZ + 4.0f)});
-          collisionRequested = true;
-        } else if (!frontZone && !sideMissPending) {
-          sideMissX = x;
-          sideMissY = y;
-          sideMissZ = modelZ + 4.0f;
-          sideMissPending = true;
+      float lightZ = modelZ;
+      if (!frontZone) {
+        // The PC DLL transforms each light from its vehicle-local point on
+        // every tick. Ground correction is applied once when the layout is
+        // initialized; repeatedly sampling ground for the front bumper makes
+        // its height depend on transient collision results and can flicker.
+        bool hit = false;
+        float groundZ = 0.0f;
+        if (ground) {
+          ++groundChecks;
+          Wr32(base + kOut + 12, invalid);
+          const uint32_t result = natives::Call(c, base, ground,
+              {Bits(x), Bits(y), Bits(modelZ + 4.0f), base + kOut + 12});
+          groundZ = Float(Rd32(base + kOut + 12));
+          hit = (result & 0xFFu) && neon::GroundInRange(modelZ, groundZ);
         }
-      }
+        if (hit) {
+          ++hits;
+        } else {
+          if (i < 32) neonState.missMask |= 1u << i;
+          if (!sideMissPending) {
+            sideMissX = x;
+            sideMissY = y;
+            sideMissZ = modelZ + 4.0f;
+            sideMissPending = true;
+          }
+        }
 
-      // All four zones in a generated or saved model profile use the
-      // same miss policy. Keep the legacy fallback policy only for the
-      // emergency bounds-free layout.
-      const bool holdHeightOnMiss = custom ? true : frontZone;
-      const float lightZ =
-          probe.Update(modelZ, hit, groundZ, holdHeightOnMiss);
+        // Preserve the existing side/rear miss policy unchanged.
+        const bool holdHeightOnMiss = custom ? true : false;
+        lightZ = probe.Update(modelZ, hit, groundZ, holdHeightOnMiss);
+      }
       natives::Call(c, base, point,
           {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
            Bits(2.2f), Bits(50.0f)});
@@ -818,10 +819,10 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
   // Counts describe the current frame. The masks retain even single-frame
   // failures since the previous report (front probes start at bit 10).
   if (neonState.frames++ % 300 == 0) {
-    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u "
+    WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u groundQueries=%u groundHits=%u "
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
           "missMask=%03X invalidMask=%03X\n",
-          model, point ? "yes" : "no", ground ? "yes" : "no", draws, hits, draws - hits,
+          model, point ? "yes" : "no", ground ? "yes" : "no", draws, groundChecks, hits,
           red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
           hasCustomProfile ? gNeonProfilePoints.front().point.x : layout.X(0),
           hasCustomProfile ? gNeonProfilePoints.back().point.x : layout.X(1),
