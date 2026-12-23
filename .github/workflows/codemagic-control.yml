@@ -1,0 +1,147 @@
+name: Codemagic API control
+run-name: Codemagic ${{ inputs.operation }} — ${{ inputs.source_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Codemagic action
+        required: true
+        type: choice
+        options:
+          - start
+          - status
+          - cancel
+        default: start
+      source_sha:
+        description: Exact source commit to build (used by start)
+        required: true
+        type: string
+        default: 459466902c2072481a45a5f4baf25bc543080b86
+      control_variant:
+        description: Touch control profile (used by start)
+        required: true
+        type: choice
+        options:
+          - pc-touch
+          - gamepad
+        default: pc-touch
+      build_id:
+        description: Codemagic build ID (required for status or cancel)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  codemagic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate inputs
+        shell: bash
+        env:
+          OPERATION: ${{ inputs.operation }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          set -euo pipefail
+          if [[ "$OPERATION" == "start" && ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_sha must be a full lowercase 40-character commit SHA."
+            exit 1
+          fi
+          if [[ "$OPERATION" != "start" && -z "$BUILD_ID" ]]; then
+            echo "::error::build_id is required for status and cancel."
+            exit 1
+          fi
+          if [[ -n "$BUILD_ID" && ! "$BUILD_ID" =~ ^[A-Za-z0-9_-]{8,80}$ ]]; then
+            echo "::error::build_id has an unexpected format."
+            exit 1
+          fi
+
+      - name: Start Codemagic build
+        if: inputs.operation == 'start'
+        id: start
+        shell: bash
+        env:
+          CM_API_TOKEN: ${{ secrets.CM_API_TOKEN }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          CONTROL_VARIANT: ${{ inputs.control_variant }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CM_API_TOKEN" ]]; then
+            echo "::error::GitHub repository secret CM_API_TOKEN is not configured."
+            exit 1
+          fi
+          payload="$(jq -n \
+            --arg sha "$SOURCE_SHA" \
+            --arg variant "$CONTROL_VARIANT" \
+            '{workflowId:"liberty-ios", branch:"main", environment:{variables:{SOURCE_SHA:$sha, CONTROL_VARIANT:$variant}}}')"
+          response="$(mktemp)"
+          http_code="$(curl --silent --show-error \
+            --output "$response" --write-out '%{http_code}' \
+            --request POST \
+            --header "x-auth-token: $CM_API_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data "$payload" \
+            https://api.codemagic.io/api/v3/apps/6b2abef0c22987faa0ffe277/builds)"
+          if [[ "$http_code" -lt 200 || "$http_code" -ge 300 ]]; then
+            echo "::error::Codemagic API returned HTTP $http_code."
+            cat "$response"
+            exit 1
+          fi
+          build_id="$(jq -r '.data.id // .data.buildId // .buildId // .id // empty' "$response")"
+          if [[ -z "$build_id" ]]; then
+            echo "::error::Codemagic accepted the request but response did not contain a recognized build ID."
+            cat "$response"
+            exit 1
+          fi
+          echo "build_id=$build_id" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Codemagic build started"
+            echo "- Build ID: `$build_id`"
+            echo "- Source SHA: `$SOURCE_SHA`"
+            echo "- Control profile: `$CONTROL_VARIANT`"
+            echo "- [Open Codemagic app](https://codemagic.io/app/6b2abef0c22987faa0ffe277)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$response"
+
+      - name: Read Codemagic build status and actions
+        if: inputs.operation == 'status'
+        shell: bash
+        env:
+          CM_API_TOKEN: ${{ secrets.CM_API_TOKEN }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CM_API_TOKEN" ]]; then
+            echo "::error::GitHub repository secret CM_API_TOKEN is not configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --header "x-auth-token: $CM_API_TOKEN" \
+            "https://api.codemagic.io/api/v3/builds/$BUILD_ID" | tee /tmp/codemagic-build.json
+          echo
+          curl --fail-with-body --silent --show-error \
+            --header "x-auth-token: $CM_API_TOKEN" \
+            "https://api.codemagic.io/api/v3/builds/$BUILD_ID/actions"
+          echo
+
+      - name: Cancel Codemagic build
+        if: inputs.operation == 'cancel'
+        shell: bash
+        env:
+          CM_API_TOKEN: ${{ secrets.CM_API_TOKEN }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CM_API_TOKEN" ]]; then
+            echo "::error::GitHub repository secret CM_API_TOKEN is not configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "x-auth-token: $CM_API_TOKEN" \
+            "https://api.codemagic.io/api/v3/builds/$BUILD_ID/cancel"
+          echo "Codemagic cancellation request accepted for build $BUILD_ID."
