@@ -32,6 +32,8 @@
 #include "script_natives.h"
 #include "trainer_neon.h"
 #include "trainer_vehicle_extras.h"
+#include "trainer_neon_profiles.h"
+#include "trainer_neon_storage.h"
 
 namespace {
 std::atomic<int> gTrainerCurrentVehicleExtraMask{0};
@@ -485,6 +487,52 @@ bool TrainerSetVehicleExtraEnabled(Ctx& c, uint32_t base, uint32_t vehicle,
 namespace neon = trainer::neon;
 neon::State neonState;
 
+namespace {
+struct RuntimeNeonPoint {
+  neon::Point point;
+  neon::Zone zone;
+};
+
+std::uint32_t gNeonProfileModel = 0;
+std::uint32_t gNeonProfileVehicle = 0;
+bool gNeonProfileChecked = false;
+std::vector<RuntimeNeonPoint> gNeonProfilePoints;
+std::vector<neon::Probe> gNeonProfileProbes;
+
+void LoadNeonProfileForModel(std::uint32_t model) {
+  gNeonProfileModel = model;
+  gNeonProfileChecked = true;
+  gNeonProfilePoints.clear();
+  gNeonProfileProbes.clear();
+
+  std::size_t counts[4]{};
+  if (!GtaivTrainerNeonProfileCounts(model, counts)) return;
+  std::size_t total = 0;
+  for (std::size_t count : counts) total += count;
+  if (!total || total > neon::kZoneCount * neon::kMaxProfilePointsPerZone) return;
+
+  std::vector<float> xyz(total * 3);
+  if (!GtaivTrainerLoadNeonProfile(model, xyz.data(), total, counts)) return;
+
+  std::size_t cursor = 0;
+  for (std::size_t zone = 0; zone < neon::kZoneCount; ++zone) {
+    for (std::size_t i = 0; i < counts[zone]; ++i) {
+      neon::Point point{xyz[cursor], xyz[cursor + 1], xyz[cursor + 2]};
+      cursor += 3;
+      // Reject implausible local offsets before they reach game natives.
+      if (!point.Valid() || std::fabs(point.x) > 20.0f ||
+          std::fabs(point.y) > 20.0f || std::fabs(point.z) > 10.0f) {
+        gNeonProfilePoints.clear();
+        return;
+      }
+      gNeonProfilePoints.push_back(
+          {point, static_cast<neon::Zone>(zone)});
+    }
+  }
+  gNeonProfileProbes.resize(gNeonProfilePoints.size());
+}
+}  // namespace
+
 // Called only by TrainerFrame with its guest scratch space. Native pointer
 // outputs at kOut are not cleared by natives::Call, even on a failed lookup.
 void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green, int blue) {
@@ -541,25 +589,41 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   }
 
   const auto& layout = neonState.layout;
+  if (!gNeonProfileChecked || gNeonProfileModel != model)
+    LoadNeonProfileForModel(model);
+  if (gNeonProfileVehicle != vehicle) {
+    gNeonProfileVehicle = vehicle;
+    std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
+  }
+  const bool hasCustomProfile = !gNeonProfilePoints.empty();
   unsigned hits = 0, draws = 0;
   bool collisionRequested = false;
   bool sideMissPending = false;
   float sideMissX = 0.0f, sideMissY = 0.0f, sideMissZ = 0.0f;
-  const unsigned pointCount = layout.Count();
+  const unsigned pointCount = hasCustomProfile
+      ? static_cast<unsigned>(gNeonProfilePoints.size()) : layout.Count();
   if (point && offset) {
     for (unsigned i = 0; i < pointCount; ++i) {
+      const RuntimeNeonPoint* custom =
+          hasCustomProfile ? &gNeonProfilePoints[i] : nullptr;
+      const float localX = custom ? custom->point.x : layout.X(i);
+      const float localY = custom ? custom->point.y : layout.Y(i);
+      const float localZ = custom ? custom->point.z : layout.Z(i);
+      const bool frontZone = custom
+          ? custom->zone == neon::Zone::Front : i >= neon::kSideCount;
+      neon::Probe& probe = custom ? gNeonProfileProbes[i] : neonState.probes[i];
+
       // Transform each local point every frame. Only model bounds are static.
       for (unsigned j = 0; j < 3; ++j) Wr32(base + kOut + 4 * j, invalid);
       natives::Call(c, base, offset,
-          {vehicle, Bits(layout.X(i)), Bits(layout.Y(i)), Bits(layout.Z(i)),
+          {vehicle, Bits(localX), Bits(localY), Bits(localZ),
            base + kOut, base + kOut + 4, base + kOut + 8});
       const float x = Float(Rd32(base + kOut));
       const float y = Float(Rd32(base + kOut + 4));
       const float modelZ = Float(Rd32(base + kOut + 8));
-      auto& probe = neonState.probes[i];
       if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(modelZ) ||
           std::fabs(x) > 20000.0f || std::fabs(y) > 20000.0f || std::fabs(modelZ) > 5000.0f) {
-        neonState.invalidMask |= 1u << i;
+        if (i < 32) neonState.invalidMask |= 1u << i;
         probe = {};
         continue;
       }
@@ -576,14 +640,12 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
       if (hit) {
         ++hits;
       } else {
-        neonState.missMask |= 1u << i;
-        if (i >= neon::kSideCount && !collisionRequested) {
-          // Prefer the front bumper sample: side/rear misses must not consume
-          // this frame's single collision request before front probes run.
+        if (i < 32) neonState.missMask |= 1u << i;
+        if (frontZone && !collisionRequested) {
           Native(c, base, REQUEST_COLLISION_AT_POSN,
                  {Bits(x), Bits(y), Bits(modelZ + 4.0f)});
           collisionRequested = true;
-        } else if (i < neon::kSideCount && !sideMissPending) {
+        } else if (!frontZone && !sideMissPending) {
           sideMissX = x;
           sideMissY = y;
           sideMissZ = modelZ + 4.0f;
@@ -591,7 +653,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
         }
       }
 
-      const float lightZ = probe.Update(modelZ, hit, groundZ, i >= neon::kSideCount);
+      const float lightZ = probe.Update(modelZ, hit, groundZ, frontZone);
       natives::Call(c, base, point,
           {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
            Bits(2.2f), Bits(50.0f)});
@@ -612,8 +674,12 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
           "missMask=%03X invalidMask=%03X\n",
           model, point ? "yes" : "no", ground ? "yes" : "no", draws, hits, draws - hits,
           red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
-          layout.X(0), layout.X(1), layout.Y(0), layout.Y(pointCount ? pointCount - 1 : 0),
-          layout.Z(0), neonState.missMask, neonState.invalidMask);
+          hasCustomProfile ? gNeonProfilePoints.front().point.x : layout.X(0),
+          hasCustomProfile ? gNeonProfilePoints.back().point.x : layout.X(1),
+          hasCustomProfile ? gNeonProfilePoints.front().point.y : layout.Y(0),
+          hasCustomProfile ? gNeonProfilePoints.back().point.y : layout.Y(pointCount ? pointCount - 1 : 0),
+          hasCustomProfile ? gNeonProfilePoints.front().point.z : layout.Z(0),
+          neonState.missMask, neonState.invalidMask);
     WarnF("gtaiv: trainer neon dimensions: model=%08X native=%s rawMin=%.3f,%.3f,%.3f "
           "rawMax=%.3f,%.3f,%.3f valid=%s\n",
           model, dimensions ? "yes" : "no",
