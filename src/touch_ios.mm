@@ -751,7 +751,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlow.userInteractionEnabled = NO;
     _trainerButtonGlow.backgroundColor =
         [UIColor colorWithRed:0.10 green:0.48 blue:1.0 alpha:0.22];
-    _trainerButtonGlow.layer.cornerRadius = 16;
+    _trainerButtonGlow.layer.cornerRadius = 26;
     _trainerButtonGlow.layer.borderWidth = 1.2;
     _trainerButtonGlow.layer.borderColor =
         [UIColor colorWithRed:0.28 green:0.66 blue:1 alpha:0.0].CGColor;
@@ -768,7 +768,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButton.titleLabel.adjustsFontSizeToFitWidth = YES;
     [_trainerButton setTitleColor:[UIColor colorWithRed:0.88 green:0.96 blue:1 alpha:1] forState:UIControlStateNormal];
     _trainerButton.backgroundColor = UIColor.clearColor;
-    _trainerButton.layer.cornerRadius = 13;
+    _trainerButton.layer.cornerRadius = 26;
     _trainerButton.layer.borderWidth = 1.0;
     _trainerButton.layer.borderColor = [UIColor colorWithRed:0.30 green:0.68 blue:1 alpha:0.62].CGColor;
     _trainerButton.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.48 blue:1 alpha:1].CGColor;
@@ -780,7 +780,7 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     _trainerButtonGlass.frame = _trainerButton.bounds;
     _trainerButtonGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _trainerButtonGlass.userInteractionEnabled = NO;
-    _trainerButtonGlass.layer.cornerRadius = 13;
+    _trainerButtonGlass.layer.cornerRadius = 26;
     _trainerButtonGlass.layer.borderWidth = 0.8;
     _trainerButtonGlass.layer.borderColor =
         [UIColor colorWithWhite:1 alpha:0.48].CGColor;
@@ -1400,9 +1400,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
   _sensLabel.frame = CGRectMake(right - 42 - 6 - 54, 12, 54, 38);
   _sensDown.frame = CGRectMake(right - groupWidth, 12, 42, 38);
   // Slim horizontal shortcut: wider left-to-right, shorter vertically.
-  _trainerButton.frame = CGRectMake(right - 150, 16, 150, 26);
+  _trainerButton.frame = CGRectMake(right - 64, 12, 52, 52);
   _trainerButtonGlass.frame = _trainerButton.bounds;
-  _trainerButtonGlass.layer.cornerRadius = 13;
+  _trainerButton.layer.cornerRadius = 26;
+  _trainerButtonGlass.layer.cornerRadius = 26;
   NSUserDefaults* trainerDefaults = [NSUserDefaults standardUserDefaults];
   if ([trainerDefaults objectForKey:@"GtaivTrainerButtonX"] && [trainerDefaults objectForKey:@"GtaivTrainerButtonY"]) {
     const CGFloat cx = [trainerDefaults doubleForKey:@"GtaivTrainerButtonX"] * width;
@@ -1413,10 +1414,10 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         std::clamp<CGFloat>(cx, halfW, std::max<CGFloat>(halfW, width - halfW)),
         std::clamp<CGFloat>(cy, halfH, std::max<CGFloat>(halfH, height - halfH)));
   }
-  _trainerButtonGlow.frame = CGRectInset(_trainerButton.frame, -3, -4);
-  _trainerButtonGlow.layer.cornerRadius = 16;
+  _trainerButtonGlow.frame = CGRectInset(_trainerButton.frame, -4, -4);
+  _trainerButtonGlow.layer.cornerRadius = 30;
   _trainerButtonGlow.layer.shadowPath =
-      [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:16].CGPath;
+      [UIBezierPath bezierPathWithRoundedRect:_trainerButtonGlow.bounds cornerRadius:30].CGPath;
 
   // Three-column Liquid Glass layout: reference canvas is 926x428 pt.
   // The content block targets 666x261 pt (126 + 14 + 254 + 14 + 256).
@@ -1604,7 +1605,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
 
   if (_trainerButton && !_trainerButton.hidden) {
     appendShape([self convertRect:_trainerButton.bounds fromView:_trainerButton],
-                13.0, [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.17]);
+                CGRectGetHeight(_trainerButton.bounds) * 0.5,
+                [UIColor colorWithRed:0.08 green:0.42 blue:0.90 alpha:0.17]);
   }
 
   if (_trainerPanel && !_trainerPanel.hidden && _trainerGlass) {
