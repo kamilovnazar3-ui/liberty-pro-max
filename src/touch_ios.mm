@@ -1984,9 +1984,12 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
         self->_trainerStatusLabel.text = @"Введите все три координаты";
         return;
       }
-      const double coordinate = value.doubleValue;
-      if (!std::isfinite(coordinate) || std::fabs(coordinate) > 20.0) {
-        self->_trainerStatusLabel.text = @"Координата должна быть в диапазоне от -20 до 20";
+      NSString* normalized = [value stringByReplacingOccurrencesOfString:@"," withString:@"."];
+      NSScanner* scanner = [NSScanner scannerWithString:normalized];
+      double coordinate = 0.0;
+      if (![scanner scanDouble:&coordinate] || !scanner.isAtEnd ||
+          !std::isfinite(coordinate) || std::fabs(coordinate) > 20.0) {
+        self->_trainerStatusLabel.text = @"Введите число от -20 до 20 (например, 0.125)";
         return;
       }
       [point addObject:@(coordinate)];
