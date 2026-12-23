@@ -502,7 +502,6 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   if (!model) return;
 
   static gaddr point = 0, ground = 0, offset = 0, dimensions = 0;
-  static bool dimensionsLookupDone = false;
   static uint32_t dimensionsModel = 0;
   static float dimMinX = std::numeric_limits<float>::quiet_NaN();
   static float dimMinY = std::numeric_limits<float>::quiet_NaN();
@@ -513,10 +512,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   if (!point) point = natives::Find(c, DRAW_LIGHT_WITH_RANGE);
   if (!ground) ground = natives::Find(c, GET_GROUND_Z_FOR_3D_COORD);
   if (!offset) offset = natives::Find(c, GET_OFFSET_FROM_CAR_IN_WORLD_COORDS);
-  if (!dimensionsLookupDone) {
-    dimensions = natives::Find(c, GET_MODEL_DIMENSIONS);
-    dimensionsLookupDone = true;
-  }
+  if (!dimensions) dimensions = natives::Find(c, GET_MODEL_DIMENSIONS);
   if (dimensionsModel != model) {
     dimensionsModel = model;
     dimMinX = dimMinY = dimMinZ = dimMaxX = dimMaxY = dimMaxZ =
@@ -529,6 +525,8 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
     for (unsigned i = 0; i < 6; ++i) Wr32(base + kOut + 4 * i, invalid);
     if (dimensions) {
       natives::Call(c, base, dimensions, {model, base + kOut, base + kOut + 12});
+    } else {
+      WarnF("gtaiv: bench: no native %08X\\n", GET_MODEL_DIMENSIONS);
     }
     dimMinX = Float(Rd32(base + kOut));
     dimMinY = Float(Rd32(base + kOut + 4));
