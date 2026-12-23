@@ -1234,6 +1234,15 @@ void TrainerFrame(Ctx& c) {
       neonBlue = std::clamp(::GtaivTrainerLoadSetting(122, neonBlue), 0, 255);
       WarnF("gtaiv: trainer: underbody neon colour rgb=%d,%d,%d\n",
             neonRed, neonGreen, neonBlue);
+    } else if (command == 97) {
+      // The UI saved or deleted this model's profile. Reload it on the game
+      // thread before the next neon draw; no UI-thread cache mutation.
+      gNeonProfileChecked = false;
+      gNeonProfileModel = 0;
+      gNeonProfilePoints.clear();
+      gNeonProfileProbes.clear();
+      neonState.Select(0, 0);
+      WarnF("gtaiv: trainer: neon model profile cache invalidated\\n");
     } else if (command >= 84 && command <= 92) {
       const unsigned extra = unsigned(command - 83);
       Native(c, base, GET_CAR_CHAR_IS_USING, {playerChar, base + kOut});
