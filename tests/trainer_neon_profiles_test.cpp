@@ -51,6 +51,12 @@ int main() {
          automatic.Points(Zone::Rear).size());
   assert(automatic.Points(Zone::Left).front().x !=
          automatic.Points(Zone::Right).front().x);
+  // The original DLL creates each side rail from maxY toward minY.
+  // Wheel-gap and shared-corner removal may remove endpoints, but not order.
+  assert(automatic.Points(Zone::Left).front().y >
+         automatic.Points(Zone::Left).back().y);
+  assert(automatic.Points(Zone::Right).front().y >
+         automatic.Points(Zone::Right).back().y);
   for (const auto& zone : automatic.zones)
     for (const Point& p : zone) assert(std::fabs(p.z + 0.40f) < 0.0001f);
   const float wheelCenter = cometBounds.maxY -
