@@ -50,9 +50,18 @@ for p in $platforms; do
                 -DCMAKE_OSX_DEPLOYMENT_TARGET=$target -DCMAKE_BUILD_TYPE=Release
                 -DCMAKE_INSTALL_PREFIX=$prefix)
   echo "== $p: SDL3"
-  cmake -S SDL3-3.4.18 -B $w/deps-$p/sdl3 $cmake_common -DSDL_SHARED=ON -DSDL_STATIC=OFF \
-        -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF > $w/deps-$p-sdl3.log
-  cmake --build $w/deps-$p/sdl3 >> $w/deps-$p-sdl3.log && cmake --install $w/deps-$p/sdl3 > /dev/null
+  cmake -S SDL3-3.4.18 -B $w/deps-$p/sdl3 $cmake_common \
+        -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_FRAMEWORK=OFF -DSDL_INSTALL=ON \
+        -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF \
+        -DSDL_INSTALL_CMAKEDIR_ROOT=lib/cmake/SDL3 > $w/deps-$p-sdl3.log
+  cmake --build $w/deps-$p/sdl3 >> $w/deps-$p-sdl3.log
+  cmake --install $w/deps-$p/sdl3 > /dev/null
+  if [[ ! -s $prefix/lib/cmake/SDL3/SDL3Config.cmake ]]; then
+    echo "SDL3 CMake package was not installed at $prefix/lib/cmake/SDL3" >&2
+    find $prefix -name 'SDL3Config.cmake' -o -name 'sdl3-config.cmake' >&2
+    tail -100 $w/deps-$p-sdl3.log >&2
+    exit 1
+  fi
 
   echo "== $p: glslang, SPIRV-Cross"
   cmake -S glslang -B $w/deps-$p/glslang $cmake_common -DBUILD_SHARED_LIBS=OFF \
