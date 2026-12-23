@@ -234,7 +234,9 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
 
   // Optional cinematic background asset. The dark overlay keeps controls
   // legible; if the asset is not present the launcher remains fully usable.
-  UIImageView* backdrop = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"LauncherBackground"]];
+  UIImage* background = [UIImage imageNamed:@"LauncherBackground"];
+  if (!background) background = [UIImage imageNamed:@"LauncherLogo.png"];
+  UIImageView* backdrop = [[UIImageView alloc] initWithImage:background];
   backdrop.contentMode = UIViewContentModeScaleAspectFill;
   backdrop.clipsToBounds = YES;
   backdrop.translatesAutoresizingMaskIntoConstraints = NO;
