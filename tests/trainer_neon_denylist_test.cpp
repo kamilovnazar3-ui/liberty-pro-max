@@ -10,6 +10,27 @@ using namespace recomp::gen::trainer::neon;
 
 int main() {
   static_assert(kDenylistCount == 95);
+  std::size_t categoryCounts[7]{};
+  for (std::size_t i = 0; i < kDenylistCount; ++i) {
+    switch (kDenylist[i].category) {
+      case DenyCategory::Bike: ++categoryCounts[0]; break;
+      case DenyCategory::Boat: ++categoryCounts[1]; break;
+      case DenyCategory::Helicopter: ++categoryCounts[2]; break;
+      case DenyCategory::Commercial: ++categoryCounts[3]; break;
+      case DenyCategory::Industrial: ++categoryCounts[4]; break;
+      case DenyCategory::PublicService: ++categoryCounts[5]; break;
+      case DenyCategory::Emergency: ++categoryCounts[6]; break;
+    }
+    for (std::size_t j = i + 1; j < kDenylistCount; ++j)
+      assert(kDenylist[i].modelHash != kDenylist[j].modelHash);
+  }
+  assert(categoryCounts[0] == 26);
+  assert(categoryCounts[1] == 11);
+  assert(categoryCounts[2] == 7);
+  assert(categoryCounts[3] == 15);
+  assert(categoryCounts[4] == 6);
+  assert(categoryCounts[5] == 15);
+  assert(categoryCounts[6] == 15);
   assert(IsDeniedModel(0x5D0AAC8Fu));  // AIRTUG
   assert(FindDenyEntry(0x5D0AAC8Fu)->category == DenyCategory::PublicService);
   assert(IsDeniedModel(0x47B9138Au));  // NRG900
