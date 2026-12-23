@@ -8,7 +8,7 @@ workflows:
       groups:
         - Dropbox
       vars:
-        SOURCE_SHA: "6cdd093c16e291d16c707309dc99a30449e94031"
+        SOURCE_SHA: "71f2f3661581beb5fa6429c792e355ee9b2b1b5f"
         LAUNCHER_BACKGROUND_URL: "https://www.dropbox.com/scl/fi/5o6lxse9fnkvenybkwf9c/wide_cinematic_night_dusk_cityscape_in_the_style_o.png?rlkey=dyysvgibwe2ok71l9989udu9m&st=24pbmyrw&dl=1"
         CONTROL_VARIANT: pc-touch
     triggering:
