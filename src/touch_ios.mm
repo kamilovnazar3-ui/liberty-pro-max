@@ -2175,8 +2175,8 @@ extern "C" int GtaivTrainerTakeVehicleCommand() {
     UIColorPickerViewController* picker = [UIColorPickerViewController new];
     picker.delegate = self;
     picker.supportsAlpha = NO;
-    const CGFloat r = GtaivTrainerLoadSetting(120, 48) / 255.0;
-    const CGFloat g = GtaivTrainerLoadSetting(121, 142) / 255.0;
+    const CGFloat r = GtaivTrainerLoadSetting(120, 0) / 255.0;
+    const CGFloat g = GtaivTrainerLoadSetting(121, 100) / 255.0;
     const CGFloat b = GtaivTrainerLoadSetting(122, 255) / 255.0;
     picker.selectedColor = [UIColor colorWithRed:r green:g blue:b alpha:1];
     UIResponder* responder = self;
