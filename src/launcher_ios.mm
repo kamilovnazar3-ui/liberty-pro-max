@@ -372,8 +372,18 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
   for (const Resolution& r : Resolutions()) [res addObject:r.title];
   return @[
     @[ UiText(@"Resolution", defaults), kIosResolutionKey, res ],
-    @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey, @[ UiText(@"Off", defaults), @"SMAA", @"TAA" ] ],
-    @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey, @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
+    @[ UiText(@"Anti-aliasing", defaults), kAntiAliasingKey,
+       @[ UiText(@"Off", defaults), @"SMAA", @"MetalFX", @"TAA", @"SMAA + MetalFX" ] ],
+    @[ @"MetalFX render scale", kMetalFXScaleKey,
+       @[ @"Native", @"Quality", @"Balanced", @"Performance" ] ],
+    @[ @"Image sharpening", kTaaSharpeningKey, @[ @"Off", @"Low", @"Medium", @"High" ] ],
+    @[ UiText(@"Frame limit", defaults), kIosFrameLimitKey,
+       @[ @"60", @"40", @"30", @"24", UiText(@"Unlimited", defaults) ] ],
+    @[ @"Colour filter", kColourFilterKey, @[ @"Game default", @"Natural", @"Cool" ] ],
+    @[ @"Console gamma", kConsoleGammaKey, @[ @"Off", @"Xbox 360", @"PS3" ] ],
+    @[ @"Shadow resolution", kShadowsKey, @[ @"Game", @"High" ] ],
+    @[ @"Reflection resolution", kReflectionsKey, @[ @"Game", @"High" ] ],
+    @[ @"Extra field of view", kFovKey, @[ @"Default", @"+5°", @"+10°", @"+15°", @"+20°" ] ],
   ];
 }
 
@@ -390,8 +400,8 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 
 // The anti-aliasing control's segment for the stored value (0 off, 1 SMAA,
 // 3 TAA on the Mac's scale) and back.
-static NSInteger AaSegment(NSInteger v) { return v == 1 ? 1 : v == 3 ? 2 : 0; }
-static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0; }
+static NSInteger AaSegment(NSInteger v) { return std::clamp<NSInteger>(v, 0, 4); }
+static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4); }
 
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)ip {
   if (ip.section == kGame && ip.row == NSInteger(GameRows(_d).count)) {
@@ -514,7 +524,12 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   seg.accessibilityIdentifier = key;
   // Sharpening follows TAA only here (no MetalFX on the iPad): greyed with
   // the others.
-  if ([key isEqualToString:kTaaSharpeningKey]) seg.enabled = SharpeningApplies([_d integerForKey:kAntiAliasingKey]);
+  if ([key isEqualToString:kTaaSharpeningKey])
+    seg.enabled = SharpeningApplies([_d integerForKey:kAntiAliasingKey]);
+  if ([key isEqualToString:kMetalFXScaleKey]) {
+    const NSInteger aa = [_d integerForKey:kAntiAliasingKey];
+    seg.enabled = aa == 2 || aa == 4;
+  }
   [seg addTarget:self action:@selector(segmented:) forControlEvents:UIControlEventValueChanged];
   [seg sizeToFit];
   cell.accessoryView = seg;
