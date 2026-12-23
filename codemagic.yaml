@@ -21,9 +21,9 @@ workflows:
     scripts:
       - name: Prepare exact source revision
         script: |
-          cd "$CM_BUILD_DIR/ios-source"
+          cd "$CM_BUILD_DIR"
           set -euo pipefail
-          : "\${SOURCE_SHA:?SOURCE_SHA must be pinned to a full commit SHA}"
+          : "${SOURCE_SHA:?SOURCE_SHA must be pinned to a full commit SHA}"
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git fetch origin "$SOURCE_SHA"
           git worktree add --detach "$CM_BUILD_DIR/ios-source" "$SOURCE_SHA"
@@ -49,10 +49,9 @@ workflows:
       - name: Use the verified Liberty build inputs
         script: |
           cd "$CM_BUILD_DIR/ios-source"
-          cd "$CM_BUILD_DIR/ios-source"
           set -euo pipefail
           unset DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN DROPBOX_ACCESS_TOKEN
-          : "\${LIBERTY_INPUTS:?Missing LIBERTY_INPUTS build-input directory}"
+          : "${LIBERTY_INPUTS:?Missing LIBERTY_INPUTS build-input directory}"
           export GTAIV_GAME_DIR="$LIBERTY_INPUTS/game" ICONS="$LIBERTY_INPUTS/icons"
           test -s "$GTAIV_GAME_DIR/GTAIV.exe"
           test -s "$GTAIV_GAME_DIR/pc/vehicles.img"
