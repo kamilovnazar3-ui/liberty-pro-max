@@ -587,7 +587,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player, int red, int green,
   }
 
   // Counts describe the current frame. The masks retain even single-frame
-  // failures since the previous report (front probes start at bit 8).
+  // failures since the previous report (front probes start at bit 10).
   if (neonState.frames++ % 300 == 0) {
     WarnF("gtaiv: trainer neon: model=%08X point=%s ground=%s lights=%u hits=%u fallback=%u "
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
