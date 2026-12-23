@@ -82,7 +82,7 @@ workflows:
               --output "$response" --write-out '%{http_code}' \
               -X POST \
               -H "Authorization: Bearer $DROPBOX_ACCESS_TOKEN" \
-              -H "Dropbox-API-Arg: {\\"path\\":\\"$remote_path\\"}" \
+              -H "Dropbox-API-Arg: {\"path\":\"$remote_path\"}" \
               https://content.dropboxapi.com/2/files/download || true)"
             if [[ "$http_code" != "200" ]]; then
               echo "Dropbox download failed for $remote_path (HTTP $http_code)." >&2
