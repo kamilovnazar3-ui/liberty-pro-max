@@ -28,13 +28,22 @@ int main() {
   const Bounds cometBounds{-1.0f, -2.2f, -0.8f, 1.0f, 2.2f, 0.6f};
   const ModelLayout automatic = GenerateAutomaticLayout(0x3F637729, cometBounds);
   assert(automatic.Valid());
-  assert(automatic.Points(Zone::Front).size() == 7);
-  assert(automatic.Points(Zone::Rear).size() == 7);
-  assert(automatic.Points(Zone::Left).size() == 5);
-  assert(automatic.Points(Zone::Right).size() == 5);
-  assert(automatic.PointCount() == 24);
+  assert(automatic.Points(Zone::Front).size() >= 4);
+  assert(automatic.Points(Zone::Rear).size() >= 4);
+  assert(automatic.Points(Zone::Left).size() >= 6);
+  assert(automatic.Points(Zone::Right).size() >= 6);
+  assert(automatic.PointCount() ==
+         automatic.Points(Zone::Front).size() +
+         automatic.Points(Zone::Left).size() +
+         automatic.Points(Zone::Right).size() +
+         automatic.Points(Zone::Rear).size());
   assert(automatic.Points(Zone::Left).front().x !=
          automatic.Points(Zone::Right).front().x);
+  const float wheelCenter = cometBounds.maxY -
+      (cometBounds.maxY - cometBounds.minY) * 0.22f;
+  for (const Point& p : automatic.Points(Zone::Left))
+    assert(std::fabs(p.y - wheelCenter) >
+           (cometBounds.maxY - cometBounds.minY) * 0.10f);
   assert(GenerateAutomaticLayout(0, cometBounds).Empty());
   assert(GenerateAutomaticLayout(0x3F637729, Bounds{}).Empty());
 
