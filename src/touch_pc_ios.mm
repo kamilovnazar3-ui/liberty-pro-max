@@ -592,6 +592,19 @@ NSString* PresetKey(int context) {
       if(d<v.bounds.size.width*.55&&d<best){best=d;t.control=(NSInteger)i;}
     }
     if(t.control>=0){
+      // In menu layouts, an LMB/RMB touch is a click at the finger position,
+      // not a click at the cursor's previous location. Move the relative mouse
+      // pointer first, then press; subsequent movement remains tracked below.
+      if (_layout == kMenu &&
+          _defs[(NSUInteger)t.control].kind == kMouseButton) {
+        if (!_menuCursorValid) {
+          _menuCursor = CGPointMake(self.bounds.size.width * 0.5,
+                                    self.bounds.size.height * 0.5);
+          _menuCursorValid = YES;
+        }
+        MoveMouse(p.x - _menuCursor.x, p.y - _menuCursor.y, 1.0);
+        _menuCursor = p;
+      }
       [self press:t.control down:true];
     }else if(_layout==kMenu){
       // In game menus a direct screen tap must be a real mouse click, not
