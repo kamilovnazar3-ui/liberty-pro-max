@@ -150,6 +150,10 @@ NSString* UiText(NSString* key, NSUserDefaults* defaults) {
     @"Off": @"Desactivado", @"Unlimited": @"Sin límite", @"Play": @"Jugar"
   };
   NSDictionary* ru = @{
+    @"Settings": @"Настройки", @"Advanced": @"Дополнительно", @"Compile Shaders": @"Компиляция шейдеров",
+    @"Gameplay & Extras": @"Игровой процесс", @"Compatibility & Fixes": @"Совместимость и исправления",
+    @"Colour filter": @"Цветовой фильтр", @"Shadow resolution": @"Разрешение теней",
+    @"Reflection resolution": @"Разрешение отражений", @"Extra field of view": @"Угол обзора",
     @"Same as the system": @"Как в системе", @"Game": @"Игра", @"Trainer": @"Трейнер", @"God mode": @"Бессмертие", @"Auto-heal": @"Авто-лечение", @"Mods": @"Моды", @"Manage Mods": @"Управление модами",
     @"Game language": @"Язык игры", @"Interface language": @"Язык интерфейса",
     @"Graphics": @"Графика", @"Resolution": @"Разрешение",
@@ -209,6 +213,7 @@ bool g_play = false;
 @property(strong) UIButton* playButton;
 @property(strong) UIButton* settingsButton;
 @property(nonatomic) BOOL showingSettings;
+@property(nonatomic) BOOL advancedExpanded;
 @end
 
 @implementation LpmLauncher {
@@ -216,7 +221,7 @@ bool g_play = false;
 }
 
 // (kShaders is not shown: FixShown.)
-typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kModsSection, kExtrasSection, kFixesSection, kSectionCount, kShaders };
+typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kAdvanced, kTrainerSection, kModsSection, kExtrasSection, kFixesSection, kSectionCount, kShaders };
 
 - (instancetype)init {
   if ((self = [super init])) _d = NSUserDefaults.standardUserDefaults;
@@ -235,7 +240,6 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   // Optional cinematic background asset. The dark overlay keeps controls
   // legible; if the asset is not present the launcher remains fully usable.
   UIImage* background = [UIImage imageNamed:@"LauncherBackground"];
-  if (!background) background = [UIImage imageNamed:@"LauncherLogo.png"];
   UIImageView* backdrop = [[UIImageView alloc] initWithImage:background];
   backdrop.contentMode = UIViewContentModeScaleAspectFill;
   backdrop.clipsToBounds = YES;
@@ -256,14 +260,11 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
     [shade.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
   ]];
 
-  UIImageView* logo = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"LauncherLogo.png"]];
-  logo.contentMode = UIViewContentModeScaleAspectFit;
-  logo.translatesAutoresizingMaskIntoConstraints = NO;
   UILabel* title = [UILabel new];
-  title.text = @"GTA IV";
+  title.hidden = YES;
   self.launcherTitle = title;
-  title.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
-  title.textColor = UIColor.whiteColor;
+  title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+  title.textColor = [UIColor colorWithRed:.95 green:.78 blue:.46 alpha:1];
   title.translatesAutoresizingMaskIntoConstraints = NO;
 
   UIButton* play = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -286,7 +287,11 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   self.table.dataSource = self;
   self.table.delegate = self;
   self.table.backgroundColor = UIColor.clearColor;
-  self.table.separatorColor = [UIColor colorWithWhite:1 alpha:.12];
+  self.table.tintColor = [UIColor colorWithRed:.91 green:.72 blue:.39 alpha:1];
+  self.table.separatorColor = [self.table.tintColor colorWithAlphaComponent:.18];
+  self.table.rowHeight = UITableViewAutomaticDimension;
+  self.table.estimatedRowHeight = 56;
+  self.table.sectionHeaderTopPadding = 6;
   self.table.translatesAutoresizingMaskIntoConstraints = NO;
   self.table.hidden = YES;
 
@@ -298,15 +303,11 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   [settings addTarget:self action:@selector(toggleSettings:) forControlEvents:UIControlEventTouchUpInside];
   self.settingsButton = settings;
 
-  for (UIView* v in @[ logo, title, self.table, play, settings ]) [self.view addSubview:v];
+  for (UIView* v in @[ title, self.table, play, settings ]) [self.view addSubview:v];
   UILayoutGuide* g = self.view.safeAreaLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
-    [logo.topAnchor constraintEqualToAnchor:g.topAnchor constant:16],
-    [logo.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:24],
-    [logo.widthAnchor constraintEqualToConstant:82],
-    [logo.heightAnchor constraintEqualToConstant:82],
-    [title.centerYAnchor constraintEqualToAnchor:logo.centerYAnchor],
-    [title.leadingAnchor constraintEqualToAnchor:logo.trailingAnchor constant:16],
+    [title.centerYAnchor constraintEqualToAnchor:settings.centerYAnchor],
+    [title.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:32],
     [settings.topAnchor constraintEqualToAnchor:g.topAnchor constant:18],
     [settings.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-24],
     [settings.widthAnchor constraintEqualToConstant:52],
@@ -316,8 +317,8 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
     [play.widthAnchor constraintEqualToConstant:220],
     [play.heightAnchor constraintEqualToConstant:64],
     [self.table.topAnchor constraintEqualToAnchor:g.topAnchor constant:78],
-    [self.table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-    [self.table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
+    [self.table.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:12],
+    [self.table.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-12],
     [self.table.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-8],
   ]];
 }
@@ -326,10 +327,15 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   self.showingSettings = !self.showingSettings;
   self.table.hidden = !self.showingSettings;
   self.playButton.hidden = self.showingSettings;
-  self.launcherTitle.text = self.showingSettings ? @"SETTINGS" : @"GTA IV";
+  self.launcherTitle.hidden = !self.showingSettings;
+  self.launcherTitle.text = UiText(@"Settings", _d);
+  self.advancedExpanded = NO;
   [self.settingsButton setImage:[UIImage systemImageNamed:self.showingSettings ? @"xmark" : @"gearshape.fill"]
                        forState:UIControlStateNormal];
-  if (self.showingSettings) [self.table reloadData];
+  if (self.showingSettings) {
+    [self.table reloadData];
+    [self.table setContentOffset:CGPointMake(0, -self.table.adjustedContentInset.top) animated:NO];
+  }
 }
 
 - (void)play:(id)sender {
@@ -343,7 +349,7 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)t {
   // All supported iOS launcher sections; work-in-progress FusionFix
   // shader controls remain hidden until their runtime shader path is enabled.
-  return kSectionCount;
+  return self.advancedExpanded ? kSectionCount : kAdvanced + 1;
 }
 
 - (NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s {
@@ -351,9 +357,25 @@ typedef NS_ENUM(NSInteger, LpmSection) { kGame, kGraphics, kTrainerSection, kMod
   if (s == kGraphics) return UiText(@"Graphics", _d);
   if (s == kTrainerSection) return UiText(@"Trainer", _d);
   if (s == kModsSection) return UiText(@"Mods", _d);
-  if (s == kExtrasSection) return @"GAMEPLAY & EXTRAS";
-  if (s == kFixesSection) return @"COMPATIBILITY & FIXES";
+  if (s == kExtrasSection) return UiText(@"Gameplay & Extras", _d);
+  if (s == kFixesSection) return UiText(@"Compatibility & Fixes", _d);
   return nil;
+}
+
+- (void)tableView:(UITableView*)table willDisplayHeaderView:(UIView*)view forSection:(NSInteger)section {
+  if (![view isKindOfClass:UITableViewHeaderFooterView.class]) return;
+  UILabel* label = ((UITableViewHeaderFooterView*)view).textLabel;
+  label.textColor = table.tintColor;
+  label.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+}
+
+- (void)tableView:(UITableView*)table willDisplayCell:(UITableViewCell*)cell forRowAtIndexPath:(NSIndexPath*)ip {
+  cell.backgroundColor = ip.section == kAdvanced
+      ? [UIColor colorWithRed:.19 green:.14 blue:.075 alpha:.97]
+      : [UIColor colorWithRed:.065 green:.064 blue:.075 alpha:.95];
+  cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+  if ([cell.accessoryView isKindOfClass:UISwitch.class])
+    ((UISwitch*)cell.accessoryView).onTintColor = [UIColor colorWithRed:.79 green:.54 blue:.19 alpha:1];
 }
 
 - (NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s {
@@ -388,6 +410,7 @@ static NSArray* GraphicsRows(NSUserDefaults* defaults) {
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
   if (s == kGame) return GameRows(_d).count + 1;
   if (s == kGraphics) return GraphicsRows(_d).count;
+  if (s == kAdvanced) return 1;
   if (s == kTrainerSection) return 2;
   if (s == kModsSection) return 1;
   if (s == kExtrasSection) return ExtraCount() + 1;
@@ -404,7 +427,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
 - (UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)ip {
   if (ip.section == kGame && ip.row == NSInteger(GameRows(_d).count)) {
     UITableViewCell* cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text = @"Compile Shaders";
+    cell.textLabel.text = UiText(@"Compile Shaders", _d);
     cell.detailTextLabel.text = self.shaderPreparation.note;
     cell.detailTextLabel.numberOfLines = 0;
     cell.textLabel.textColor = self.shaderPreparation.canCompile ? UIColor.labelColor : UIColor.secondaryLabelColor;
@@ -418,6 +441,17 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   cell.backgroundColor = [UIColor colorWithWhite:0.055 alpha:.92];
   cell.textLabel.textColor = [UIColor colorWithWhite:.94 alpha:1];
   cell.textLabel.numberOfLines = 0;
+  if (ip.section == kAdvanced) {
+    cell.textLabel.text = UiText(@"Advanced", _d);
+    cell.textLabel.textColor = t.tintColor;
+    cell.imageView.image = [UIImage systemImageNamed:@"slider.horizontal.3"];
+    cell.accessoryView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:
+        self.advancedExpanded ? @"chevron.up" : @"chevron.down"]];
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    cell.accessibilityTraits |= UIAccessibilityTraitButton;
+    cell.accessibilityValue = self.advancedExpanded ? @"−" : @"+";
+    return cell;
+  }
   NSString* key;
   if (ip.section == kModsSection) { cell.textLabel.text = UiText(@"Manage Mods", _d); cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator; cell.selectionStyle = UITableViewCellSelectionStyleDefault; return cell; }
   if (ip.section == kTrainerSection) {
@@ -466,7 +500,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
             if (!controller) return;
             [controller->_d setObject:LauncherLanguageCode(i) forKey:key];
             if (isInterface) {
-              controller.launcherTitle.text = controller.showingSettings ? @"SETTINGS" : @"GTA IV";
+              controller.launcherTitle.text = UiText(@"Settings", controller->_d);
               UIButtonConfiguration* updated = controller.playButton.configuration;
               updated.title = UiText(@"Play", controller->_d);
               controller.playButton.configuration = updated;
@@ -502,7 +536,7 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
   NSInteger value;
   if (ip.section == kGraphics) {
     NSArray* row = GraphicsRows(_d)[ip.row];
-    cell.textLabel.text = row[0];
+    cell.textLabel.text = UiText(row[0], _d);
     key = row[1];
     items = row[2];
     value = [key isEqualToString:kAntiAliasingKey] ? AaSegment([_d integerForKey:key])
@@ -567,6 +601,13 @@ static NSInteger AaValue(NSInteger seg) { return std::clamp<NSInteger>(seg, 0, 4
 }
 - (void)tableView:(UITableView*)table didSelectRowAtIndexPath:(NSIndexPath*)ip {
   [table deselectRowAtIndexPath:ip animated:YES];
+  if (ip.section == kAdvanced) {
+    self.advancedExpanded = !self.advancedExpanded;
+    [table reloadData];
+    if (self.advancedExpanded)
+      [table scrollToRowAtIndexPath:ip atScrollPosition:UITableViewScrollPositionTop animated:YES];
+    return;
+  }
   if (ip.section == kModsSection) { PresentIosModsManager(self); return; }
   if (ip.section == kExtrasSection && ip.row == ExtraCount()) {
     LpmAchievements* list = [LpmAchievements new];

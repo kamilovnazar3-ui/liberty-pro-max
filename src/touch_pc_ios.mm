@@ -369,25 +369,103 @@ NSString* PresetKey(int context) {
 - (void)applyKey:(int)vk down:(bool)down {
   [self setKeyInput:vk down:down];
 }
-- (NSString*)symbolForControl:(NSString*)label {
-  static NSDictionary<NSString*,NSString*>* symbols;
-  static dispatch_once_t once;
-  dispatch_once(&once, ^{
-    symbols = @{
-      @"W":@"arrow.up", @"A":@"arrow.left", @"S":@"arrow.down", @"D":@"arrow.right",
-      @"LMB":@"hand.tap", @"RMB":@"hand.point.up.right",
-      @"FIRE":@"target", @"AIM":@"scope", @"RUN":@"figure.run",
-      @"GAS":@"pedal.accelerator", @"BRAKE":@"pedal.brake",
-      @"WHEEL +":@"arrow.up.to.line", @"WHEEL -":@"arrow.down.to.line",
-      @"ENTER":@"return", @"ESC":@"xmark", @"BACKSPACE":@"delete.left",
-      @"SPACE":@"rectangle.wide", @"SHIFT":@"arrow.up.to.line",
-      @"CTRL":@"command", @"PHONE":@"phone.fill",
-      @"F":@"car.side.fill", @"E":@"figure.walk", @"Q":@"eye",
-      @"R":@"arrow.clockwise", @"1":@"1.circle", @"2":@"2.circle",
-      @"3":@"3.circle", @"4":@"4.circle"
-    };
-  });
-  return symbols[label] ?: @"keyboard";
+// Resolve the binding in the active context, including user presets.
+- (void)decorateControl:(UIView*)view index:(NSUInteger)index {
+  const Def& d = _defs[index];
+  NSString* key = [NSString stringWithUTF8String:d.label.c_str()];
+  NSString* symbol = nil;
+  NSString* caption = key;
+  BOOL vehicle = _layout == kInVehicle;
+  if (d.kind == kMouseButton) {
+    BOOL left = d.code == MOUSE_LEFT;
+    if (_layout == kMenu) {
+      symbol = left ? @"hand.tap.fill" : @"cursorarrow.click.2";
+      caption = left ? @"LMB" : @"RMB";
+    } else {
+      symbol = left ? @"burst.fill" : @"scope";
+      caption = left ? @"FIRE" : @"AIM";
+    }
+  } else if (d.kind == kWheel) {
+    symbol = d.code == WHEEL_UP ? @"chevron.up.2" : @"chevron.down.2";
+    if (vehicle) {
+      symbol = d.code == WHEEL_UP ? @"forward.end.circle.fill" : @"backward.end.circle.fill";
+      caption = d.code == WHEEL_UP ? @"FM +" : @"FM −";
+    }
+  } else {
+    switch (d.code) {
+      case VK_ESCAPE: symbol = @"arrow.uturn.backward"; break;
+      case VK_BACK: symbol = @"delete.left"; break;
+      case 0x0D: symbol = @"return"; break;
+      case VK_UP: symbol = [key isEqualToString:@"PHONE"] ? @"phone.fill" : @"arrow.up"; break;
+      case VK_DOWN: symbol = @"arrow.down"; break;
+      case VK_LEFT: symbol = @"arrow.left"; break;
+      case VK_RIGHT: symbol = @"arrow.right"; break;
+      case 'W': symbol = vehicle ? @"speedometer" : @"arrow.up"; break;
+      case 'S': symbol = vehicle ? @"stop.circle.fill" : @"arrow.down"; break;
+      case 'A': symbol = @"arrow.left"; break;
+      case 'D': symbol = @"arrow.right"; break;
+    }
+    if (_layout != kMenu) {
+      switch (d.code) {
+        case 'F': symbol = vehicle ? @"rectangle.portrait.and.arrow.right" : @"car.fill"; break;
+        case 'C': symbol = @"arrow.uturn.down"; break;
+        case 'V': symbol = @"camera.rotate.fill"; break;
+        case 'T': symbol = @"plus.magnifyingglass"; break;
+        case VK_SPACE: symbol = vehicle ? @"parkingsign.circle.fill" : @"arrow.up.to.line"; break;
+      }
+      if (vehicle) {
+        if (d.code == 'X') symbol = @"speaker.slash.fill";
+        if (d.code == 'B') symbol = @"backward.fill";
+        if (d.code == 'N') symbol = @"forward.fill";
+        if (d.code == VK_CAPS) symbol = @"film.fill";
+        if (d.code == VK_SHIFT) symbol = @"arrow.up.forward";
+        if (d.code == VK_CONTROL) symbol = @"arrow.down.backward";
+        if (d.code == 'H') symbol = @"lightbulb.fill";
+        if (d.code == 'G') symbol = @"speaker.wave.3.fill";
+        if (d.code == 'Q' || d.code == 'Z')
+          symbol = d.code == 'Q' ? @"forward.end.fill" : @"backward.end.fill";
+      } else {
+        switch (d.code) {
+          case VK_SHIFT: symbol = @"figure.run"; break;
+          case VK_CONTROL: symbol = @"arrow.down.to.line"; break;
+          case 'E': symbol = @"hand.raised.fill"; break;
+          case 'Q': symbol = @"shield.lefthalf.filled"; break;
+          case 'R': symbol = @"arrow.clockwise"; break;
+        }
+      }
+    }
+    if (!symbol && d.code >= '0' && d.code <= '9')
+      symbol = [NSString stringWithFormat:@"%c.circle.fill", d.code];
+  }
+  for (UIView* old in view.subviews) [old removeFromSuperview];
+  CGFloat size = view.bounds.size.width;
+  UIImage* icon = symbol ? [UIImage systemImageNamed:symbol] : nil;
+  if (!icon && d.kind == kMouseButton)
+    icon = [UIImage systemImageNamed:_layout == kMenu ? @"hand.tap" : @"target"];
+  if (!icon && d.code == VK_SHIFT && _layout == kOnFoot)
+    icon = [UIImage systemImageNamed:@"figure.walk"];
+  BOOL showKey = !icon || _editing || (vehicle && d.kind == kWheel) || (d.kind == kKey && d.code >= 'A' && d.code <= 'Z')
+      || _layout == kMenu;
+  if (icon) {
+    UIImageView* glyph = [[UIImageView alloc] initWithImage:icon];
+    CGFloat edge = size * (showKey ? .46 : .58);
+    glyph.frame = CGRectMake((size-edge)/2, size*(showKey ? .14 : .21), edge, edge);
+    glyph.contentMode = UIViewContentModeScaleAspectFit;
+    glyph.tintColor = UIColor.whiteColor;
+    [view addSubview:glyph];
+  }
+  if (showKey) {
+    UILabel* label = [[UILabel alloc] initWithFrame:icon ?
+        CGRectMake(size*.12,size*.62,size*.76,size*.24) : CGRectInset(view.bounds,size*.1,0)];
+    label.text = _editing ? key : caption;
+    label.textColor = UIColor.whiteColor;
+    label.font = [UIFont boldSystemFontOfSize:size*(icon ? .18 : .31)];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.adjustsFontSizeToFitWidth = YES;
+    label.minimumScaleFactor = .45;
+    [view addSubview:label];
+  }
+  view.accessibilityLabel = caption;
 }
 
 - (void)press:(NSInteger)i down:(bool)down {
@@ -418,6 +496,7 @@ NSString* PresetKey(int context) {
   _stickRing.hidden=_stickKnob.hidden=YES;
   for(UIView* v in _views)[v removeFromSuperview];
   [_views removeAllObjects];
+  _selected=-1;
   _layout=g_context.load();
   if (_layout == kMenu) {
     _menuCursor = CGPointMake(self.bounds.size.width * 0.5,
@@ -449,14 +528,7 @@ NSString* PresetKey(int context) {
     v.center=CGPointMake(d.x*self.bounds.size.width,d.y*self.bounds.size.height);
     v.layer.cornerRadius=d.size*.5; v.layer.borderColor=[UIColor colorWithWhite:1 alpha:.65].CGColor;
     v.layer.borderWidth=1; v.alpha=d.alpha;
-    UIImageView* glyph=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:[self symbolForControl:[NSString stringWithUTF8String:d.label.c_str()]]]];
-    glyph.frame=CGRectInset(v.bounds,10,10);glyph.contentMode=UIViewContentModeScaleAspectFit;
-    glyph.tintColor=UIColor.whiteColor;glyph.alpha=.22;[v addSubview:glyph];
-    UILabel* label=[[UILabel alloc]initWithFrame:v.bounds];
-    label.text=[NSString stringWithUTF8String:d.label.c_str()];
-    label.textColor=UIColor.whiteColor; label.font=[UIFont boldSystemFontOfSize:12];
-    label.textAlignment=NSTextAlignmentCenter; label.adjustsFontSizeToFitWidth=YES;
-    label.minimumScaleFactor=.6; [v addSubview:label];
+    [self decorateControl:v index:_views.count];
     [self insertSubview:v belowSubview:_stickRing]; [_views addObject:v];
   }
   _stickRing.center=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
@@ -467,8 +539,12 @@ NSString* PresetKey(int context) {
   GtaivTrainerOverlaySetPCEditing(_editing);
   for(UIButton* b in @[_add,_remove,_smaller,_larger,_opacityDown,_opacityUp,_sensitivityDown,_sensitivityUp,_presets])b.hidden=!_editing;
   _sensitivityLabel.hidden=!_editing;
-  if(!_editing){[self saveLayout];_selected=-1;_stickRing.hidden=YES;}
-  else {[self releaseAll];_tracks.clear();[self layoutTools];}
+  [self releaseAll];
+  _tracks.clear();
+  _stickRing.hidden=_stickKnob.hidden=YES;
+  if(!_editing){[self saveLayout];_selected=-1;}
+  else [self layoutTools];
+  for (NSUInteger i=0; i<_views.count; ++i) [self decorateControl:_views[i] index:i];
 }
 - (void)addControl {
   NSMutableArray<NSString*>* titles=[NSMutableArray arrayWithCapacity:Catalog().size()];
@@ -483,14 +559,8 @@ NSString* PresetKey(int context) {
     v.bounds=CGRectMake(0,0,copy.size,copy.size);
     v.center=CGPointMake(copy.x*self.bounds.size.width,copy.y*self.bounds.size.height);
     v.layer.cornerRadius=copy.size*.5;v.alpha=copy.alpha;
-    UIImageView* glyph=[[UIImageView alloc]initWithImage:[UIImage systemImageNamed:[self symbolForControl:[NSString stringWithUTF8String:copy.label.c_str()]]]];
-    glyph.frame=CGRectInset(v.bounds,10,10);glyph.contentMode=UIViewContentModeScaleAspectFit;
-    glyph.tintColor=UIColor.whiteColor;glyph.alpha=.22;[v addSubview:glyph];
-    UILabel* label=[[UILabel alloc]initWithFrame:v.bounds];
-    label.text=[NSString stringWithUTF8String:copy.label.c_str()];
-    label.textColor=UIColor.whiteColor;label.font=[UIFont boldSystemFontOfSize:12];
-    label.textAlignment=NSTextAlignmentCenter;label.adjustsFontSizeToFitWidth=YES;
-    [v addSubview:label];[self insertSubview:v belowSubview:_stickRing];[_views addObject:v];
+    [self decorateControl:v index:_views.count];
+    [self insertSubview:v belowSubview:_stickRing];[_views addObject:v];
     _selected=(NSInteger)_views.count-1;[self saveLayout];
   };
   UINavigationController* navigation=[[UINavigationController alloc]initWithRootViewController:picker];
@@ -502,6 +572,7 @@ NSString* PresetKey(int context) {
 - (void)deleteControl {
   if(_selected<0||_selected>=(NSInteger)_views.count)return;
   [_views[_selected] removeFromSuperview];[_views removeObjectAtIndex:(NSUInteger)_selected];
+  _tracks.clear();
   _defs.erase(_defs.begin()+_selected);_selected=-1;[self saveLayout];
 }
 - (void)resizeControl:(UIButton*)sender {
@@ -514,7 +585,7 @@ NSString* PresetKey(int context) {
   UIView* v=_views[_selected];
   CGFloat size=std::clamp<CGFloat>(v.bounds.size.width+delta,30,180);
   v.bounds=CGRectMake(0,0,size,size);v.layer.cornerRadius=size*.5;
-  for(UIView* sub in v.subviews)sub.frame=v.bounds;[self saveControl:_selected];
+  [self decorateControl:v index:(NSUInteger)_selected];[self saveControl:_selected];
 }
 - (void)changeOpacity:(UIButton*)sender {
   if (_selected == -3 || _selected == -4) {
@@ -561,7 +632,23 @@ NSString* PresetKey(int context) {
   UIViewController* p=self.window.rootViewController;while(p.presentedViewController)p=p.presentedViewController;
   [p presentViewController:a animated:YES completion:nil];
 }
+// Raw mouse events are integral. Retain the position actually emitted so
+// slow, sub-point drags accumulate instead of losing distance at every event.
+- (void)moveMenuPointer:(CGPoint)p {
+  if (!_menuCursorValid) {
+    _menuCursor = CGPointMake(self.bounds.size.width*.5, self.bounds.size.height*.5);
+    _menuCursorValid = YES;
+  }
+  CGFloat dx = std::round(p.x-_menuCursor.x), dy = std::round(p.y-_menuCursor.y);
+  MoveMouse(dx,dy,1.0);
+  _menuCursor.x += dx;
+  _menuCursor.y += dy;
+}
+
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+  // A context change can precede the display-link tick. Discard a transition
+  // touch instead of translating it into a click or a shot in another layout.
+  if (_layout != g_context.load()) { [self rebuild]; return; }
   for(UITouch* touch in touches){
     CGPoint p=[touch locationInView:self];Track t;t.start=t.last=t.at=p;
     if(_editing){
@@ -591,34 +678,14 @@ NSString* PresetKey(int context) {
       UIView* v=_views[i];CGFloat d=std::hypot(p.x-v.center.x,p.y-v.center.y);
       if(d<v.bounds.size.width*.55&&d<best){best=d;t.control=(NSInteger)i;}
     }
+    if (_layout == kMenu && (t.control < 0 || _defs[(NSUInteger)t.control].kind == kMouseButton)) {
+      // Only the owning finger may drag or release this pointer.
+      if (_mouseRefs[MOUSE_LEFT] || _mouseRefs[MOUSE_RIGHT]) continue;
+      [self moveMenuPointer:p];
+    }
     if(t.control>=0){
-      // In menu layouts, an LMB/RMB touch is a click at the finger position,
-      // not a click at the cursor's previous location. Move the relative mouse
-      // pointer first, then press; subsequent movement remains tracked below.
-      if (_layout == kMenu &&
-          _defs[(NSUInteger)t.control].kind == kMouseButton) {
-        if (!_menuCursorValid) {
-          _menuCursor = CGPointMake(self.bounds.size.width * 0.5,
-                                    self.bounds.size.height * 0.5);
-          _menuCursorValid = YES;
-        }
-        MoveMouse(p.x - _menuCursor.x, p.y - _menuCursor.y, 1.0);
-        _menuCursor = p;
-      }
       [self press:t.control down:true];
     }else if(_layout==kMenu){
-      // In game menus a direct screen tap must be a real mouse click, not
-      // merely a relative cursor movement. Keep this separate from the
-      // on-foot/vehicle camera and movement gestures.
-      if (!_menuCursorValid) {
-        _menuCursor = CGPointMake(self.bounds.size.width * 0.5,
-                                  self.bounds.size.height * 0.5);
-        _menuCursorValid = YES;
-      }
-      // Mouse input is relative: move from the last known cursor position to
-      // this tap, rather than repeatedly applying an offset from screen center.
-      MoveMouse(p.x-_menuCursor.x, p.y-_menuCursor.y, 1.0);
-      _menuCursor = p;
       [self setMouseInput:MOUSE_LEFT down:true];
       t.menuClick=true;
     }else if(p.x<self.bounds.size.width*.5){
@@ -635,6 +702,7 @@ NSString* PresetKey(int context) {
   }
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+  if (_layout != g_context.load()) { [self rebuild]; return; }
   for(UITouch* touch in touches){
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track& t=it->second;t.at=[touch locationInView:self];
@@ -657,20 +725,14 @@ NSString* PresetKey(int context) {
       // at a 1:1 touch scale and synchronize the absolute touch position so the
       // next menu tap does not start from a stale cursor estimate.
       if(_defs[(NSUInteger)t.control].kind==kMouseButton) {
-        const CGFloat pointerScale = (_layout == kMenu) ? 1.0 : _sensitivity;
-        MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,pointerScale);
-        if (_layout == kMenu) {
-          _menuCursor = t.at;
-          _menuCursorValid = YES;
-        }
+        if (_layout == kMenu) [self moveMenuPointer:t.at];
+        else MoveMouse(t.at.x-t.last.x,t.at.y-t.last.y,_sensitivity);
       }
       t.last=t.at;
       continue;
     }
     if (t.menuClick) {
-      // Keep the pointer tracking the finger while a menu click is held.
-      MoveMouse(t.at.x-t.last.x, t.at.y-t.last.y, 1.0);
-      _menuCursor = t.at;
+      [self moveMenuPointer:t.at];
       t.last = t.at;
       continue;
     }
@@ -680,6 +742,7 @@ NSString* PresetKey(int context) {
   }
 }
 - (void)endTouches:(NSSet<UITouch*>*)touches {
+  if (_layout != g_context.load()) { [self rebuild]; return; }
   for(UITouch* touch in touches){
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track t=it->second;_tracks.erase(it);
@@ -692,6 +755,9 @@ NSString* PresetKey(int context) {
       }
       continue;
     }
+    if (_layout == kMenu && touch.phase == UITouchPhaseEnded &&
+        (t.menuClick || (t.control>=0 && _defs[(NSUInteger)t.control].kind==kMouseButton)))
+      [self moveMenuPointer:[touch locationInView:self]];
     if(t.control>=0)[self press:t.control down:false];
     if(t.menuClick)[self setMouseInput:MOUSE_LEFT down:false];
     if(t.leftStick&&!t.ignored){
