@@ -127,6 +127,8 @@ extern "C" bool GtaivTrainerCurrentVehicleNeonBounds(uint32_t modelHash,
 #endif
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
 void GtaivTouchContext(bool in_game, bool in_vehicle, bool menu);  // PC touch overlay
+bool GtaivPauseSync(bool paused);
+void GtaivPauseSample(float x, float y, int width, int height);
 void GtaivTrainerOverlayContext(bool in_game, bool in_vehicle, bool menu);  // trainer overlay
 extern "C" int GtaivTrainerTakeCommand();  // touch_ios.mm
 extern "C" int GtaivTrainerTakeVehicleCommand();  // touch_ios.mm
@@ -1925,12 +1927,16 @@ void f_008A1860(Ctx& c) {
   GtaivPadFeedbackFrame(c);
   GtaivAchievementVehicleFrame(c);
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
-  // The touch controls' layout, a few times a second.
+  // Check CMenuManager each frame (same flag as options.cpp). Only poll
+  // vehicle state at the old rate, or immediately on a menu transition.
   static uint32_t touch_frames = 0;
-  if (++touch_frames % 10 == 0) {
+  static bool last_menu = false, paused = false;
+  const bool menu_active = trainer_player_ready && Rd8(0x010FC63F);
+  if (++touch_frames % 10 == 0 || last_menu != menu_active || paused != menu_active) {
+    last_menu = menu_active;
     const uint32_t eax = c.eax, ebx = c.ebx, esi = c.esi, edi = c.edi, ebp = c.ebp;
-    const uint32_t esp = c.esp;
-    const bool in_game = CallGuest(c, kFindPlayerPed, {}) != 0;
+    const uint32_t ecx = c.ecx, edx = c.edx, esp = c.esp;
+    const bool in_game = trainer_player_ready;
     bool in_vehicle = false, menu = false;
     if (in_game) {
       c.esp -= kSize;
@@ -1942,6 +1948,9 @@ void f_008A1860(Ctx& c) {
       in_vehicle = (Native(c, base, IS_CHAR_IN_ANY_CAR, {Rd32(base + kOut)}) & 0xFF) != 0;
       menu = (Native(c, base, IS_PAUSE_MENU_ACTIVE, {}) & 0xFF) != 0;
     }
+    paused = in_game && menu;
+    c.ecx = ecx;
+    c.edx = edx;
     c.eax = eax;
     c.ebx = ebx;
     c.esi = esi;
@@ -1950,6 +1959,21 @@ void f_008A1860(Ctx& c) {
     c.esp = esp;
     ::GtaivTouchContext(in_game, in_vehicle, menu);
     ::GtaivTrainerOverlayContext(in_game, in_vehicle, menu);
+  }
+  if (::GtaivPauseSync(paused)) {
+    // GET_MOUSE_POSITION returns normalized screen coordinates. Sample on
+    // the guest thread, never from UIKit. Render dimensions follow mode changes.
+    const uint32_t eax=c.eax, ebx=c.ebx, ecx=c.ecx, edx=c.edx;
+    const uint32_t esi=c.esi, edi=c.edi, ebp=c.ebp, esp=c.esp;
+    const uint32_t base=(uint32_t(c.esp)-kSize)&~0xFu;
+    c.esp=base;
+    Wr32(base+kOut, Bits(-1.f));
+    Wr32(base+kOut+4, Bits(-1.f));
+    Native(c,base,0x0ECB2DEE,{base+kOut,base+kOut+4});
+    float x=Float(Rd32(base+kOut)), y=Float(Rd32(base+kOut+4));
+    c.eax=eax; c.ebx=ebx; c.ecx=ecx; c.edx=edx;
+    c.esi=esi; c.edi=edi; c.ebp=ebp; c.esp=esp;
+    ::GtaivPauseSample(x,y,int(Rd32(0x010A7518)),int(Rd32(0x010A751C)));
   }
 #endif
   const Scene& s = Config();

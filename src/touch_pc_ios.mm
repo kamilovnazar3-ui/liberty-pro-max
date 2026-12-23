@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "runtime/hle/input_state.h"
+#include "pause_pointer.h"
+#include <mutex>
 
 // Trainer overlay is implemented in touch_ios.mm and called by the PC-touch driver.
 extern void GtaivTrainerOverlayStart();
@@ -29,7 +31,13 @@ extern "C" bool GtaivTrainerOverlayChangeSelectedOpacity(int,bool);
 namespace {
 enum Context { kOnFoot, kInVehicle, kMenu };
 std::atomic<int> g_context{kMenu};
-
+std::mutex g_pointerLock;
+liberty_touch::PausePointer g_pointer;
+std::atomic<bool> g_paused{false};
+liberty_touch::PausePointer::Point Finger(CGPoint p, CGSize size) {
+  return {std::clamp<double>(p.x/std::max<CGFloat>(1,size.width),0,1),
+          std::clamp<double>(p.y/std::max<CGFloat>(1,size.height),0,1)};
+}
 enum InputKind { kKey = 0, kMouseButton = 1, kWheel = 2 };
 struct Def {
   std::string label;
@@ -231,6 +239,7 @@ NSString* PresetKey(int context) {
     bool leftStick = false;
     bool camera = false;
     bool menuClick = false;
+    bool pausePointer = false;
     bool ignored = false;
     CGPoint start{}, last{}, at{}, offset{};
   };
@@ -253,6 +262,7 @@ NSString* PresetKey(int context) {
   NSInteger _selected;
   int _layout;
   BOOL _editing;
+  bool _paused;
   CGFloat _stickX, _stickY, _stickRadius, _sensitivity;
   CGPoint _menuCursor;
   BOOL _menuCursorValid;
@@ -362,6 +372,7 @@ NSString* PresetKey(int context) {
   else if(refs>0){if(--refs==0)SetMouseButton(button,false);}
 }
 - (void)releaseAll {
+  { std::lock_guard<std::mutex> lock(g_pointerLock); g_pointer.reset(SetMouseButton); }
   for(int k=1;k<256;k++)if(_keyRefs[(NSUInteger)k]>0){_keyRefs[(NSUInteger)k]=0;SetKey(uint8_t(k),false);}
   for(int b=0;b<(int)_mouseRefs.size();b++)if(_mouseRefs[(NSUInteger)b]>0){_mouseRefs[(NSUInteger)b]=0;SetMouseButton(b,false);}
   _moveW=_moveA=_moveS=_moveD=false;
@@ -498,6 +509,7 @@ NSString* PresetKey(int context) {
   [_views removeAllObjects];
   _selected=-1;
   _layout=g_context.load();
+  _paused=g_paused.load();
   if (_layout == kMenu) {
     _menuCursor = CGPointMake(self.bounds.size.width * 0.5,
                               self.bounds.size.height * 0.5);
@@ -648,7 +660,7 @@ NSString* PresetKey(int context) {
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   // A context change can precede the display-link tick. Discard a transition
   // touch instead of translating it into a click or a shot in another layout.
-  if (_layout != g_context.load()) { [self rebuild]; return; }
+  if (_layout != g_context.load() || _paused != g_paused.load()) { [self rebuild]; return; }
   for(UITouch* touch in touches){
     CGPoint p=[touch locationInView:self];Track t;t.start=t.last=t.at=p;
     if(_editing){
@@ -681,6 +693,17 @@ NSString* PresetKey(int context) {
     if (_layout == kMenu && (t.control < 0 || _defs[(NSUInteger)t.control].kind == kMouseButton)) {
       // Only the owning finger may drag or release this pointer.
       if (_mouseRefs[MOUSE_LEFT] || _mouseRefs[MOUSE_RIGHT]) continue;
+      if (_paused) {
+        if (std::any_of(_tracks.begin(),_tracks.end(),
+            [](const auto& entry){ return entry.second.pausePointer; })) continue;
+        std::lock_guard<std::mutex> lock(g_pointerLock);
+        int button=t.control<0 ? MOUSE_LEFT : _defs[(NSUInteger)t.control].code;
+        if ((button!=MOUSE_LEFT && button!=MOUSE_RIGHT) ||
+            !g_pointer.begin(Finger(p,self.bounds.size),button)) continue;
+        t.pausePointer=true;
+        _tracks[(__bridge void*)touch]=t;
+        continue;
+      }
       [self moveMenuPointer:p];
     }
     if(t.control>=0){
@@ -702,7 +725,7 @@ NSString* PresetKey(int context) {
   }
 }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
-  if (_layout != g_context.load()) { [self rebuild]; return; }
+  if (_layout != g_context.load() || _paused != g_paused.load()) { [self rebuild]; return; }
   for(UITouch* touch in touches){
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track& t=it->second;t.at=[touch locationInView:self];
@@ -718,6 +741,11 @@ NSString* PresetKey(int context) {
         _stickY=std::clamp<CGFloat>((t.at.y+t.offset.y)/self.bounds.size.height,.05,.95);
         _stickRing.center=CGPointMake(_stickX*self.bounds.size.width,_stickY*self.bounds.size.height);
       }
+      continue;
+    }
+    if (t.pausePointer) {
+      std::lock_guard<std::mutex> lock(g_pointerLock);
+      if (g_pointer.tracking) g_pointer.latest=Finger(t.at,self.bounds.size);
       continue;
     }
     if(t.control>=0){
@@ -742,7 +770,7 @@ NSString* PresetKey(int context) {
   }
 }
 - (void)endTouches:(NSSet<UITouch*>*)touches {
-  if (_layout != g_context.load()) { [self rebuild]; return; }
+  if (_layout != g_context.load() || _paused != g_paused.load()) { [self rebuild]; return; }
   for(UITouch* touch in touches){
     auto it=_tracks.find((__bridge void*)touch);if(it==_tracks.end())continue;
     Track t=it->second;_tracks.erase(it);
@@ -752,6 +780,15 @@ NSString* PresetKey(int context) {
       else if(t.leftStick){
         [NSUserDefaults.standardUserDefaults setDouble:_stickX forKey:@"GtaivPCTouchStickX"];
         [NSUserDefaults.standardUserDefaults setDouble:_stickY forKey:@"GtaivPCTouchStickY"];
+      }
+      continue;
+    }
+    if (t.pausePointer) {
+      std::lock_guard<std::mutex> lock(g_pointerLock);
+      if (touch.phase!=UITouchPhaseEnded) g_pointer.reset(SetMouseButton);
+      else if (g_pointer.tracking) {
+        g_pointer.latest=Finger([touch locationInView:self],self.bounds.size);
+        g_pointer.ended=true;
       }
       continue;
     }
@@ -771,7 +808,7 @@ NSString* PresetKey(int context) {
 - (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {[self endTouches:touches];}
 - (void)tick {
   int wanted=g_context.load();
-  if(wanted!=_layout||_views.count==0)[self rebuild];
+  if(wanted!=_layout || _paused!=g_paused.load() || _views.count==0)[self rebuild];
   if(_editing)return;
 }
 - (void)layoutSubviews {
@@ -813,4 +850,21 @@ void GtaivTouchStart() {
 }
 void GtaivTouchContext(bool in_game,bool in_vehicle,bool menu) {
   g_context.store(!in_game||menu?kMenu:in_vehicle?kInVehicle:kOnFoot);
+}
+
+bool GtaivPauseSync(bool paused) {
+  if (!paused && !g_paused.load()) return false;
+  std::lock_guard<std::mutex> lock(g_pointerLock);
+  if (paused!=g_pointer.active) {
+    g_pointer.reset(SetMouseButton);
+    g_pointer={};
+    g_pointer.active=paused;
+    g_paused.store(paused);
+  }
+  return paused && g_pointer.tracking;
+}
+
+void GtaivPauseSample(float x,float y,int w,int h) {
+  std::lock_guard<std::mutex> lock(g_pointerLock);
+  g_pointer.frame(x,y,w,h,[](int dx,int dy){ MoveMouse(dx,dy,1.0); },SetMouseButton);
 }
