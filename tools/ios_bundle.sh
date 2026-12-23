@@ -66,6 +66,18 @@ if [[ ${PLATFORM:-ios} == tvos ]]; then
 else
   [[ -f $ICONS/icon1024.png ]] || { echo "missing iOS app icon: $ICONS/icon1024.png" >&2; exit 1; }
   cp $ICONS/icon1024.png $app/LauncherLogo.png
+  # Render the source artwork into a real bundled PNG. UIImage imageNamed:
+  # resolves this exact resource name at runtime; keeping SVG as source makes
+  # the artwork reviewable while the IPA contains a native iOS image.
+  background_svg="$here/Resources/LauncherBackground.svg"
+  [[ -s "$background_svg" ]] || { echo "missing launcher background artwork: $background_svg" >&2; exit 1; }
+  command -v rsvg-convert >/dev/null 2>&1 || { echo "rsvg-convert is required (install Homebrew librsvg)" >&2; exit 1; }
+  rsvg-convert --width 2400 --height 1100 --output "$app/LauncherBackground.png" "$background_svg"
+  [[ -s "$app/LauncherBackground.png" ]] || { echo "launcher background render failed" >&2; exit 1; }
+  background_size="$(sips -g pixelWidth -g pixelHeight "$app/LauncherBackground.png")"
+  echo "$background_size"
+  echo "$background_size" | grep -q 'pixelWidth: 2400'
+  echo "$background_size" | grep -q 'pixelHeight: 1100'
   asset_catalog=$OUT/AppIcon.xcassets
   icon_set=$asset_catalog/AppIcon.appiconset
   rm -rf $asset_catalog
