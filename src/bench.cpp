@@ -555,11 +555,24 @@ std::vector<RuntimeNeonPoint> gNeonProfileBasePoints;
 std::vector<neon::Probe> gNeonProfileProbes;
 std::uint32_t gNeonProfileCorrectedVehicle = 0;
 float gNeonProfileHeightOffset = 0.0f;
+bool gNeonModelEnabled = true;
+float gNeonModelIntensity = 40.0f;
+int gNeonModelRed = 0, gNeonModelGreen = 100, gNeonModelBlue = 255;
+bool gNeonModelSettingsOverride = false;
 
 void LoadNeonProfileForModel(std::uint32_t model) {
   gNeonProfileModel = model;
   gNeonProfileChecked = true;
   gNeonProfileHeightOffset = GtaivTrainerLoadNeonHeightOffset(model);
+  int modelEnabled = 1, modelRed = 0, modelGreen = 100, modelBlue = 255;
+  float modelIntensity = 40.0f;
+  gNeonModelSettingsOverride = GtaivTrainerLoadNeonModelSettings(
+      model, &modelEnabled, &modelIntensity, &modelRed, &modelGreen, &modelBlue);
+  gNeonModelEnabled = modelEnabled != 0;
+  gNeonModelIntensity = std::clamp(modelIntensity, 0.0f, 255.0f);
+  gNeonModelRed = std::clamp(modelRed, 0, 255);
+  gNeonModelGreen = std::clamp(modelGreen, 0, 255);
+  gNeonModelBlue = std::clamp(modelBlue, 0, 255);
   gNeonProfilePoints.clear();
   gNeonProfileBasePoints.clear();
   gNeonProfileProbes.clear();
@@ -760,6 +773,13 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
       std::fill(gNeonProfileProbes.begin(), gNeonProfileProbes.end(), neon::Probe{});
     }
   }
+  // PC DLL metadata is loaded per model; absent entries use its defaults.
+  if (!gNeonModelEnabled) return;
+  const int lightRed = gNeonModelSettingsOverride ? gNeonModelRed : red;
+  const int lightGreen = gNeonModelSettingsOverride ? gNeonModelGreen : green;
+  const int lightBlue = gNeonModelSettingsOverride ? gNeonModelBlue : blue;
+  const float lightIntensity = gNeonModelSettingsOverride
+      ? gNeonModelIntensity : 40.0f;
   const bool hasCustomProfile = !gNeonProfilePoints.empty();
   unsigned draws = 0;
   const unsigned pointCount = hasCustomProfile
@@ -795,8 +815,8 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
       // NeonLights.net.dll defaults: Range=1.4, Intensity=40.
       // DRAW_LIGHT_WITH_RANGE takes range before intensity.
       natives::Call(c, base, point,
-          {Bits(x), Bits(y), Bits(lightZ), uint32_t(red), uint32_t(green), uint32_t(blue),
-           Bits(1.4f), Bits(40.0f)});
+          {Bits(x), Bits(y), Bits(lightZ), uint32_t(lightRed), uint32_t(lightGreen), uint32_t(lightBlue),
+           Bits(1.4f), Bits(lightIntensity)});
       ++draws;
     }
   }
@@ -807,7 +827,7 @@ void DrawTrainerNeon(Ctx& c, uint32_t base, uint32_t player,
           "rgb=%d,%d,%d offset=%s bounds=%s railX=%.2f/%.2f spanY=%.2f/%.2f localZ=%.2f "
           "missMask=%03X invalidMask=%03X\n",
           model, point ? "yes" : "no", ground ? "yes" : "no", draws,
-          red, green, blue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
+          lightRed, lightGreen, lightBlue, offset ? "yes" : "no", neonState.hasBounds ? "model" : "default",
           hasCustomProfile ? gNeonProfilePoints.front().point.x : layout.X(0),
           hasCustomProfile ? gNeonProfilePoints.back().point.x : layout.X(1),
           hasCustomProfile ? gNeonProfilePoints.front().point.y : layout.Y(0),
